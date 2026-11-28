@@ -57,9 +57,13 @@ jobs:
     name: Fork registry
     runs-on: ubuntu-latest
     steps:
+      # The full history holds the pull request's base commit, which the
+      # checkout cannot fetch later: the repository is private and keeps no
+      # credentials.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
@@ -91,7 +95,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --depth=1 origin "$BASE_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
           declare -A forks port_only
           while IFS= read -r path; do forks[$path]=1; done < <(jq -r '.[] | keys[]' tools/forks.json)
           while IFS= read -r path; do port_only[$path]=1; done < <(
