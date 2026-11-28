@@ -1,0 +1,29 @@
+// The model sheet: one per machine, written by /setup-pstack. The installer
+// only checks it, and orca-pstack never wrote a copy or a link anywhere else.
+import { existsSync, readFileSync } from "node:fs";
+
+import { checkSheet, parseSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { check } from "./common.mjs";
+
+export { sheetPath } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+
+const SETUP_HINT = "run /orca-pstack:setup-pstack in an Orca chat";
+
+export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
+  if (!existsSync(path)) return [check("model sheet", true, "none, so every role runs on its default")];
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (err) {
+    return [check("model sheet", false, `unreadable: ${err.message}`, SETUP_HINT)];
+  }
+  const problems = checkSheet(parseSheet(text), { roles, defaults: tiers, catalog, retired });
+  return [
+    check(
+      "model sheet",
+      problems.length === 0,
+      problems.length ? problems.join("; ") : catalog ? "every line parses and dispatches" : "every line parses (no --catalog, so entries were not checked against this machine)",
+      SETUP_HINT,
+    ),
+  ];
+}

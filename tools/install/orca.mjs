@@ -1,0 +1,58 @@
+// Orca's side of the install: the agent settings that scope orca-pstack to
+// Orca's sessions (docs/COEXISTENCE.md 4), and whether Orca itself answers.
+// Orca keeps its settings in a private SQLite profile with no CLI to read
+// them, so the installer prints the lines to add in Settings > Agents and
+// checks them only where it can measure the result: from inside an Orca Claude
+// chat, whose own environment carries Orca's Claude agent environment.
+import { execFileSync } from "node:child_process";
+
+import { check } from "./common.mjs";
+import { ENABLE_ARGS } from "./codex.mjs";
+
+export const T3_OFF_SETTINGS = `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'`;
+export const T3_OFF_CODEX = "-c plugins.t3-pstack@t3-pstack.enabled=false";
+
+// The lines to add, as Settings > Agents names them.
+export function settingsLines({ claudeDir, t3InClaude, t3InCodex }) {
+  return [
+    `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with ":" if it already holds a folder)`,
+    ...(t3InClaude ? [`Claude Code, Arguments: ${T3_OFF_SETTINGS}  (t3-pstack is installed in ~/.claude)`] : []),
+    `Codex, Arguments: ${ENABLE_ARGS.join(" ")}${t3InCodex ? ` ${T3_OFF_CODEX}  (t3-pstack is on in a Codex home)` : ""}`,
+  ];
+}
+
+// From an Orca Claude chat, its environment shows Orca's Claude agent
+// environment. Anywhere else the check can only say where to run it.
+export function sessionChecks({ env, claudeDir }) {
+  const inOrcaClaude = Boolean(env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY) && env.CLAUDE_CODE_ENTRYPOINT === "orca";
+  if (!inOrcaClaude) {
+    return [
+      check(
+        "Claude Code environment",
+        false,
+        "not checked here; it is visible only from an Orca Claude chat",
+        "run this doctor from an Orca Claude chat to check CLAUDE_CODE_PLUGIN_DIRS",
+        true,
+      ),
+    ];
+  }
+  const dirs = (env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(":").filter(Boolean);
+  return [
+    check(
+      "Claude Code environment",
+      dirs.includes(claudeDir),
+      dirs.length ? `CLAUDE_CODE_PLUGIN_DIRS=${dirs.join(":")}` : "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat",
+      `add CLAUDE_CODE_PLUGIN_DIRS=${claudeDir} to Orca's Claude Code agent environment, then start a new chat`,
+    ),
+  ];
+}
+
+export function orcaCheck(orca = process.env.ORCA_CLI_COMMAND || "orca") {
+  try {
+    const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] }));
+    const state = status.result?.runtime?.state ?? status.runtime?.state;
+    return check("Orca", state === "ready", state ? `runtime ${state}` : "no runtime state", "open Orca, or run `orca open`", true);
+  } catch {
+    return check("Orca", false, "the orca CLI did not answer", "install Orca, or put its CLI on PATH", true);
+  }
+}
