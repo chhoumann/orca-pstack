@@ -128,7 +128,7 @@ Effort ladders Orca accepts (source):
 
 **F10. Nesting is deeper by default.** Orca allows nested workers to depth 4 by default, set in Settings (source: `NESTED_WORKER_MAX_DEPTH_DEFAULT = 4`). pstack keeps children as leaves unless a brief names a sub-agent, so the extra depth never comes into play unless autopilot owners run their own verifiers.
 
-**F11. Antigravity's plugin home depends on how agy signs in.** Signed in with a Google account, Orca runs `agy` on `~/.gemini`, where `~/.gemini/config/plugins/t3-pstack` is installed today (measured). On any other method, Orca runs `agy` with `--gemini-dir` on its own home, which links the skill folders but not `config/plugins` (source: `antigravity-agy-orca-home.ts`, `antigravity-chat-user-skills.ts`). For that case, the installer should also link the skills into `~/.gemini/config/skills`.
+**F11. Antigravity's plugin home depends on how agy signs in.** Signed in with a Google account, Orca runs `agy` on `~/.gemini`, where `~/.gemini/config/plugins/t3-pstack` is installed today (measured). On any other method, Orca runs `agy` with `--gemini-dir` on its own home, which links the skill folders but not `config/plugins` (source: `antigravity-agy-orca-home.ts`, `antigravity-chat-user-skills.ts`). Do not fill that gap by linking orca-pstack's skills into `~/.gemini/config/skills`. T3's Antigravity profile symlinks that folder (measured), so the skills would leak into T3. Non-Google agy sign-ins in Orca simply go without orca-pstack until Orca links plugins too. See `COEXISTENCE.md`.
 
 **F12. Mailbox reads consume mail.** A plain `orca orchestration check` marks its batch handled, so a script that polls it hides mail from the agent (source: `check` notes). Any pstack loop that watches for workers must not call `check`. In practice the coordinator ends its turn and Orca wakes it, which is what pstack already does on T3.
 
@@ -243,9 +243,9 @@ The migration logic for old t3-pstack sheets (`# defaults: 2|3`, retired roles, 
 
 ### 4.6 Install and discovery
 
-- **Claude Code**: the `orca-pstack@orca-pstack` marketplace in `~/.claude` and `$CLAUDE_CONFIG_DIR`. Orca launches Claude with the inherited `CLAUDE_CONFIG_DIR` or `~/.claude` (source: `claude-accounts/runtime-auth/runtime-paths.ts`).
+- **Claude Code**: a stable copy at `~/.local/share/orca-pstack/plugin`, loaded only by Orca. Orca's Claude Environment setting adds it through `CLAUDE_CODE_PLUGIN_DIRS`, and its Arguments setting turns t3-pstack off with `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'`. Nothing goes into `~/.claude`, so T3 and plain terminals never see orca-pstack (`COEXISTENCE.md`, section 4).
 - **Codex**: the marketplace in `~/.codex`, pinned to the release tag, with the hook trusted the way t3-pstack's `codex.mjs` does it. Orca's managed homes mirror it (measured, section 3.1).
-- **Antigravity**: `agy plugin install <copy>` into `~/.gemini/config/plugins/orca-pstack`, plus skill links in `~/.gemini/config/skills` for non-Google sign-ins (F11). This replaces t3-pstack's T3 private profile copy.
+- **Antigravity**: `agy plugin install <copy>` into `~/.gemini/config/plugins/orca-pstack`, replacing the stray t3-pstack copy there. T3 keeps its own copy in its private profile, and nothing links pstack skills into `~/.gemini/config/skills` (F11).
 - **Kiro**: reuse `kiro.mjs`. Kiro has no skill namespace, so `orca-pstack` and `t3-pstack` cannot both link `poteto-mode` into one Kiro home. The installer refuses and `doctor` says so.
 - **Home discovery**: replace `homes.mjs`'s read of `~/.t3/userdata/settings.json` with `orca agent installed --json`. Install into the agent CLIs Orca can start, plus homes named by flag.
 - `doctor` gains three checks: the Orca CLI is reachable, `orca status` is ready, and the sheet checks clean against a fresh catalog.
@@ -254,7 +254,11 @@ The migration logic for old t3-pstack sheets (`# defaults: 2|3`, retired roles, 
 
 Keep the frozen hooks entries and change only `session-start.sh` and the routing text, so Codex trust follows the same pin mechanism. The script stays silent unless it runs under Orca, which it detects from `$ORCA_AGENT_SESSION_ID` or `$ORCA_CLI_COMMAND`. Both are set in this worker's environment (measured). The routing text names Orca workers and the sheet path, and it says the sheet counts as the user naming models (F8).
 
-t3-pstack needs the mirror-image gate in its own `session-start.sh`. Measured: this Orca worker received t3-pstack's T3 routing text. The T3-side marker variable is not identified in this study and needs checking in T3's provider environment before that fix.
+t3-pstack needs the mirror-image gate in its own `session-start.sh`. Measured: this Orca worker received t3-pstack's T3 routing text. The T3 markers are `T3CODE_THREAD_ID`, `CLAUDE_CODE_ENTRYPOINT=t3-code`, and `CODEX_INTERNAL_ORIGINATOR_OVERRIDE="T3 Code"` (source: t3code, see `COEXISTENCE.md` 1.1).
+
+### 4.8 Coexistence with t3-pstack
+
+Keep two plugins and scope each to its app at launch. On Claude Code, Orca adds orca-pstack with `CLAUDE_CODE_PLUGIN_DIRS` and drops t3-pstack with `--settings enabledPlugins`. On Codex, Orca passes `-c plugins.<name>.enabled=...`. Antigravity is already separate, and Kiro needs a second `KIRO_HOME`. Measured: both disable overrides flip `plugin list` to disabled. The full study, with markers, duplicate counts, the options compared, and the spikes, is in `COEXISTENCE.md`.
 
 ## 5. Phased roadmap
 
