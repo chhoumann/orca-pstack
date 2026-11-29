@@ -1,0 +1,117 @@
+// The session-start hook speaks only in an Orca session that no T3 Code
+// marker claims (docs/COEXISTENCE.md 1.1), and only while the machine's sheet
+// leaves it on. Each case runs session-start.sh the way its runtime's hooks
+// file does, with a clean environment, so the user's own shell decides nothing.
+import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { hooksFile as antigravityHooksFile } from "../tools/install/antigravity.mjs";
+import { sheetCases, writeSheet } from "./session-hook-sheets.mjs";
+
+const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
+const context = readFileSync(join(pluginRoot, "hooks/session-start-context.md"), "utf8");
+const handler = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8")).hooks.SessionStart[0].hooks[0].command;
+
+// Each runtime's command line, as its hooks file writes it.
+const COMMANDS = {
+  claude: handler("hooks/hooks.json"),
+  codex: handler("hooks/codex-hooks.json"),
+  devin: JSON.parse(readFileSync(join(pluginRoot, "hooks.json"), "utf8")).SessionStart[0].hooks[0].command,
+  antigravity: JSON.parse(antigravityHooksFile("darwin"))["orca-pstack"].SessionStart[0].command,
+};
+
+const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "26f15a8b-a27d-4bf4-8453-cae0560bbc29", ORCA_STRUCTURED_SESSION: "1", CLAUDE_CODE_ENTRYPOINT: "orca" };
+const ORCA_PANE = { ORCA_PANE_KEY: "tab-1:leaf-1", ORCA_WORKTREE_ID: "repo::/work" };
+
+function runHook(runtime, env, { sheet } = {}) {
+  const fixture = mkdtempSync(join(tmpdir(), "orca-pstack hook "));
+  try {
+    const plugin = join(fixture, "plugin with spaces");
+    const home = join(fixture, "home");
+    cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+    cpSync(join(pluginRoot, "skills/setup-pstack/scripts"), join(plugin, "skills/setup-pstack/scripts"), { recursive: true });
+    mkdirSync(join(home, ".config/orca-pstack"), { recursive: true });
+    if (sheet !== undefined) writeSheet(join(home, ".config/orca-pstack/models.md"), sheet);
+    const antigravity = runtime === "antigravity";
+    const command = antigravity ? COMMANDS.antigravity : COMMANDS[runtime].replaceAll("${CLAUDE_PLUGIN_ROOT}", plugin);
+    const r = spawnSync("/bin/sh", ["-c", command], {
+      cwd: antigravity ? plugin : fixture,
+      env: { PATH: process.env.PATH, HOME: home, ...(antigravity ? { PLUGIN_ROOT: plugin } : { CLAUDE_PLUGIN_ROOT: plugin }), ...env },
+      encoding: "utf8",
+    });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+}
+
+// What a runtime prints when the hook speaks, and when it stays silent.
+const spoken = (runtime) =>
+  runtime === "antigravity"
+    ? JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }) + "\n"
+    : runtime === "devin"
+      ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) + "\n"
+      : context;
+const silent = (runtime) => (runtime === "antigravity" || runtime === "devin" ? "{}\n" : "");
+
+const T3_MARKERS = [
+  ["T3CODE_THREAD_ID", { T3CODE_THREAD_ID: "thread-1" }],
+  ["T3_ACP_MCP_ENDPOINT", { T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:1/mcp" }],
+  ["CLAUDE_CODE_ENTRYPOINT=t3-code", { CLAUDE_CODE_ENTRYPOINT: "t3-code" }],
+  ['CODEX_INTERNAL_ORIGINATOR_OVERRIDE="T3 Code"', { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "T3 Code" }],
+  ["a T3 Antigravity profile as GEMINI_HOME", { GEMINI_HOME: "/Users/x/.t3/userdata/providers/antigravity/ac0a3dfd" }],
+];
+
+describe.each(Object.keys(COMMANDS))("%s", (runtime) => {
+  test("an Orca chat gets the routing text", () => {
+    const r = runHook(runtime, ORCA_CHAT);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(spoken(runtime));
+  });
+
+  test("an Orca terminal pane gets the routing text", () => {
+    expect(runHook(runtime, ORCA_PANE).stdout).toBe(spoken(runtime));
+  });
+
+  test("a plain terminal outside Orca stays silent", () => {
+    const r = runHook(runtime, {});
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(silent(runtime));
+  });
+
+  test.each(T3_MARKERS)("an Orca session that %s claims stays silent", (_, marker) => {
+    expect(runHook(runtime, { ...ORCA_PANE, ...ORCA_CHAT, ...marker }).stdout).toBe(silent(runtime));
+  });
+
+  // Orca's own environment carries T3CODE_TELEMETRY_ENABLED, so a prefix
+  // check would silence every Orca session.
+  test("a T3CODE_ variable that is not a T3 marker leaves an Orca session on", () => {
+    expect(runHook(runtime, { ...ORCA_CHAT, T3CODE_TELEMETRY_ENABLED: "1", T3CODE_HOME: "/Users/x/.t3" }).stdout).toBe(spoken(runtime));
+  });
+
+  test("an Orca Antigravity home as GEMINI_HOME leaves the session on", () => {
+    const home = { GEMINI_HOME: "/Users/x/Library/Application Support/orca/antigravity-agy-chat" };
+    expect(runHook(runtime, { ...ORCA_CHAT, ...home }).stdout).toBe(spoken(runtime));
+  });
+});
+
+describe("the machine's sheet", () => {
+  test.each(sheetCases.map((c) => [c.name, c]))("%s", (_, { sheet, off }) => {
+    expect(runHook("claude", ORCA_CHAT, { sheet }).stdout).toBe(off ? "" : context);
+  });
+
+  test("an off sheet keeps a JSON runtime's reply valid", () => {
+    expect(runHook("antigravity", ORCA_CHAT, { sheet: "session hook: off\n" }).stdout).toBe("{}\n");
+  });
+});
+
+test("an unknown runtime exits 2 naming the runtimes", () => {
+  const plugin = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
+  const r = spawnSync("/bin/sh", [join(plugin, "hooks/session-start.sh"), "kiro"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+  expect(r.status).toBe(2);
+  expect(r.stderr).toContain("expected claude, codex, antigravity, or devin");
+});

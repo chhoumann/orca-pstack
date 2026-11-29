@@ -1,0 +1,16 @@
+{
+  "name": "orca-pstack",
+  "owner": {
+    "name": "Christian Bager Bach Houmann",
+    "url": "https://github.com/chhoumann"
+  },
+  "description": "pstack for Orca: Lauren Tan's pstack rewritten in place for Orca, with every subagent, panel, and fan-out run as an Orca worker so panels mix Claude, Gemini, GPT, and Grok.",
+  "plugins": [
+    {
+      "name": "orca-pstack",
+      "source": "./plugins/pstack",
+      "description": "pstack for Orca: rigorous agent workflows whose panels and fan-outs run across model families as Orca workers. Original pstack by Lauren Tan (poteto).",
+      "version": "0.1.0"
+    }
+  ]
+}

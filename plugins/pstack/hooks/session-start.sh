@@ -1,0 +1,83 @@
+#!/bin/sh
+set -eu
+
+# Each runtime's hooks file passes its own name.
+# Literal plugin paths, so a static reader of the hooks files can follow them.
+# A runtime that reads a JSON reply sets the text around the context string.
+reply_head=
+reply_tail=
+case "${1:-}" in
+  claude | codex)
+    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    context="${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
+    ;;
+  antigravity)
+    reader="${PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    context="${PLUGIN_ROOT}/hooks/session-start-context.md"
+    # Antigravity injects each step's text as a system message.
+    reply_head='{"injectSteps":[{"systemMessage":{"systemMessage":'
+    reply_tail='}}]}'
+    ;;
+  devin)
+    reader="${CLAUDE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    context="${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
+    # Devin injects SessionStart context only from this JSON on stdout.
+    reply_head='{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":'
+    reply_tail='}}'
+    ;;
+  *)
+    echo "session-start.sh: unknown runtime '${1:-}' (expected claude, codex, antigravity, or devin)" >&2
+    exit 2
+    ;;
+esac
+
+# The routing text names Orca's orchestration, so it speaks only where an agent
+# can reach it. T3 Code runs the same agent CLIs from the same homes, and
+# t3-pstack routes those sessions, so a T3 marker silences this hook even
+# inside an Orca pane. The markers are the exact variables T3 sets on each
+# agent process (docs/COEXISTENCE.md 1.1), never a T3CODE_ prefix: Orca itself
+# exports T3CODE_TELEMETRY_ENABLED.
+in_t3() {
+  [ -n "${T3CODE_THREAD_ID:-}" ] && return 0
+  [ -n "${T3_ACP_MCP_ENDPOINT:-}" ] && return 0
+  [ "${CLAUDE_CODE_ENTRYPOINT:-}" = t3-code ] && return 0
+  [ "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" = "T3 Code" ] && return 0
+  case "${GEMINI_HOME:-}" in
+    */userdata/providers/antigravity/*) return 0 ;;
+  esac
+  return 1
+}
+# A chat Orca starts carries ORCA_AGENT_SESSION_ID; a terminal pane Orca opens
+# carries ORCA_PANE_KEY.
+in_orca() {
+  [ -n "${ORCA_AGENT_SESSION_ID:-}" ] || [ -n "${ORCA_PANE_KEY:-}" ]
+}
+
+speak=true
+if in_t3 || ! in_orca; then
+  speak=false
+fi
+
+# One sheet per machine. A sheet that cannot be decoded counts as missing, so
+# the hook stays on.
+sheet="${XDG_CONFIG_HOME:-$HOME/.config}/orca-pstack/models.md"
+if $speak; then
+  if ! { [ -f "$sheet" ] && [ -r "$sheet" ] && normalized=$(sh "$reader" "$sheet"); }; then
+    normalized=
+  fi
+  if printf '%s\n' "$normalized" | grep -qx 'session hook: off'; then
+    speak=false
+  fi
+fi
+
+if [ -n "$reply_head" ]; then
+  if $speak; then
+    awk -v head="$reply_head" -v tail="$reply_tail" 'BEGIN { printf "%s\"", head }
+      { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r"); printf "%s\\n", $0 }
+      END { print "\"" tail }' "$context"
+  else
+    echo '{}'
+  fi
+elif $speak; then
+  cat "$context"
+fi

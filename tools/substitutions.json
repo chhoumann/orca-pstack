@@ -1,0 +1,956 @@
+{
+  "substitutions": [
+    {
+      "pattern": "Older defaults put another Gemini model, then `gemini-4-neon-high`, in the panel seat. So in any rule, a `gemini-4-neon-high` entry, or a `gemini-4-*` entry other than `gemini-4-neon-*`, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`) is an old default. Each one becomes `gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
+      "files": "^skills/setup-pstack/SKILL\\.md$",
+      "replacement": "Older defaults put another Gemini model in the panel seat. So in any sheet, an Antigravity entry whose model ID matches `gemini-4-*` other than Gemini 4 Neon, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`), is an old default. Each one becomes `antigravity/gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
+      "rationale": "Orca form: The sheet: upstream's move of old Gemini panel entries, Neon at high included, to Gemini 4 Neon at xhigh, in T3 entries."
+    },
+    {
+      "pattern": "A rule without the `# defaults: 3` line comes from an older setup. That setup wrote a line for every role, so some of its values are old defaults, not choices. Before step 3, replace these values:\n\n- An `arena cross-judge pool` list of exactly one `claude-fable-*` entry, one `claude-opus-*` entry, and one `gemini-*` entry, in any order, takes the role's step 5 list. Fable and Opus are one vendor, so the Fable entry could judge only where the Opus entry also could.\n- A `# budget: unlimited` line becomes `large`, because no role runs above `xhigh`.\n- If the rule has no `# defaults: 2` line either, an old slug is one that matches `grok-*`. An old slug in `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, or `swarm workers` takes the role's step 5 default. In a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`), a list of exactly one `claude-opus-*` entry and one old slug, in either order, takes the role's step 5 list. In any other list, each old slug becomes `claude-opus-5-5-high-fast`.\n\nEvery other value is the user's choice and stays, including an old slug in any other role and every `inherit-parent` or `auto` value.",
+      "files": "^skills/setup-pstack/SKILL\\.md$",
+      "replacement": "A sheet without the `# defaults: 1` line was not written by this setup. Treat each of its values as the user's choice, and check it like any other.",
+      "rationale": "Orca form: The sheet: upstream's migration of old defaults in T3 entries."
+    },
+    {
+      "pattern": "So `medium` turns `claude-opus-5-5-xhigh-fast` into `claude-opus-5-5-high-fast` and `claude-opus-5-5-high-fast` into `claude-opus-5-5-medium-fast`, and `small` turns them into `claude-opus-5-5-medium-fast` and `claude-opus-5-5-low-fast`. Opus 5.5 always runs its `-fast` slug, so every Opus 5.5 value ends in `-fast`. Fable 5.2 and Gemini have no fast slug, so never write one. Gemini 4 Neon slugs run from `low` to `xhigh` with no `max` or `fast` slug, so its seat runs at `gemini-4-neon-xhigh`, its top slug. A Gemini 4 Neon entry in a panel role takes its own target, `xhigh` moved by the budget, so `large` keeps `gemini-4-neon-xhigh`, `medium` writes `gemini-4-neon-high`, and `small` writes `gemini-4-neon-medium`.",
+      "files": "^skills/setup-pstack/SKILL\\.md$",
+      "replacement": "So `medium` turns `effort=xhigh` into `effort=high` and `effort=high` into `effort=medium`, and `small` turns them into `effort=medium` and `effort=low`. Opus 5.5 runs at standard speed, so never add a fast-mode setting. Antigravity takes the level in the model ID, never as `effort`. Gemini 4 Neon's levels run from `low` to `xhigh` with no `max`, so its seat runs at `antigravity/gemini-4-neon-xhigh`, its top level. A Gemini 4 Neon entry in a panel role takes its own target, `xhigh` moved by the budget, so `large` keeps `antigravity/gemini-4-neon-xhigh`, `medium` writes `antigravity/gemini-4-neon-high`, and `small` writes `antigravity/gemini-4-neon-medium`.",
+      "rationale": "Orca form: The sheet: a T3 entry carries its reasoning as an option, not a slug suffix."
+    },
+    {
+      "pattern": "with `alwaysApply: true`, the `# defaults: 3` line,",
+      "files": "^skills/setup-pstack/SKILL\\.md$",
+      "replacement": "with the `# defaults: 3` line,",
+      "rationale": "The sheet: a Markdown file, not an always-applied rule"
+    },
+    {
+      "pattern": "### 5. Write the rule\n",
+      "replacement": "### 5. Write the sheet\n",
+      "rationale": "The sheet: names the step the generator stamps the sheet block under",
+      "files": "^skills/setup-pstack/SKILL\\.md$"
+    },
+    {
+      "pattern": "```\n---\ndescription: pstack per-role model choices (overrides skill defaults)\nalwaysApply: true\n---\n",
+      "replacement": "```markdown\n",
+      "rationale": "The sheet: opens the fence the generator stamps with the sheet from models.json, in place of upstream's rule",
+      "files": "^skills/setup-pstack/SKILL\\.md$"
+    },
+    {
+      "pattern": "and mention once that a Custom Mode keeps it on.",
+      "replacement": "and mention once that starting each task with `/poteto-mode` keeps it on.",
+      "rationale": "Custom Modes are Cursor UI (t3-tools Per-skill notes: poteto-help)",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "`https://github.com/cursor/plugins/blob/main/pstack/` followed by its path",
+      "replacement": "`https://github.com/chhoumann/orca-pstack/blob/main/plugins/pstack/` followed by its path",
+      "rationale": "Orca form: the public copy of this port's file (Per-skill notes: poteto-help).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "- No `~/.cursor/rules/pstack-models.mdc` means `/setup-pstack` hasn't run for this user",
+      "replacement": "- No model sheet (`~/.config/orca-pstack/models.md`, see `/setup-pstack`) means `/setup-pstack` hasn't run for this user",
+      "rationale": "Orca form: the T3 sheet replaces the Cursor rule (The sheet).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "When the model rule is missing and it matters",
+      "replacement": "When the model sheet is missing and it matters",
+      "rationale": "the T3 sheet replaces the Cursor rule (The sheet)",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "1. Install with `/add-plugin pstack` in chat, or from Customize in the sidebar.",
+      "replacement": "1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, and Antigravity as Orca runs them, and prints the Orca agent settings that scope it to Orca.",
+      "rationale": "Orca form: Cursor's install UI does not exist on T3 (Per-skill notes: poteto-help).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "maps a model to each role, and writes a rule. The rule applies to new chats.",
+      "replacement": "maps an Orca agent and model to each role, and writes the model sheet. The sheet applies to new chats.",
+      "rationale": "Orca form: the T3 sheet replaces the Cursor rule (The sheet).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "[README](../../README.md)",
+      "replacement": "[README](https://github.com/chhoumann/orca-pstack/blob/main/README.md)",
+      "rationale": "Orca form: the port does not carry Lauren's README.",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "regex": "\\]\\(\\.\\./\\.\\./docs/guide/",
+      "replacement": "](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/",
+      "rationale": "the port does not carry Lauren's guide, so link its public copy",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "which saves tokens when the chat runs on Auto or a cheaper model.",
+      "replacement": "which saves tokens when the chat runs on a cheaper model.",
+      "rationale": "Auto is Cursor's model router",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "pstack is built for Cursor, and it also installs in Claude Code with `/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`. There, each command takes a `pstack:` prefix, such as `/pstack:poteto-mode`. The [Claude Code adapter](../../docs/harness/claude-code.md) maps the Cursor names, and a step that needs a Cursor-only feature, such as Bugbot or Automations, is skipped with a one-line note.\n\nOther tools can read the skills, because they use the Agent Skills format. But most workflow skills, including `/poteto-mode`, `/how`, and `/teach`, spawn Cursor subagents, some with per-role models, and Custom Modes and `/loop` are Cursor features, so those parts may not work there.",
+      "replacement": "orca-pstack is pstack rewritten for Orca, and `npx -y github:chhoumann/orca-pstack install` installs it for every agent Orca runs here.\n\nIts workflow skills, including `/poteto-mode`, `/how`, and `/teach`, dispatch subagents as Orca workers (`orca orchestration worker-start`), some with per-role models, so those parts need an Orca chat or terminal.",
+      "rationale": "Orca form: states where the port runs and how it installs (Precedence).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "- Enter on `/poteto-mode` attaches the skill to one message. It fades as the chat moves on.\n- Option+Enter on Mac or Alt+Enter on Windows, or Use as Mode from the skill entry, makes it a Custom Mode. It stays in context every turn until the user exits the mode, and it stays out of casual turns.\n- Cursor's docs list Custom Modes in the Agents Window and the CLI. Elsewhere, start each new task with `/poteto-mode`.",
+      "replacement": "- Invoking `/poteto-mode` attaches the skill to one message. It fades as the chat moves on, so start each new task with it.\n- Where the agent runs orca-pstack's session-start hook inside Orca, each new chat is told when to enter `/poteto-mode` on its own.\n- Skill names differ by agent: `/orca-pstack:poteto-mode` on Claude Code and Antigravity, and `$orca-pstack:poteto-mode` on Codex. This file writes every skill as `/<name>`.",
+      "rationale": "Orca form: harness-specific invocation (Per-skill notes: poteto-help).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "Link [Cursor's skills docs](https://cursor.com/docs/skills) when this comes up. ",
+      "replacement": "",
+      "rationale": "Cursor docs do not apply",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "To get the same style from a subagent of your own, spawn it with `subagent_type: \"poteto-agent\"`.",
+      "replacement": "To get the same style from a subagent of your own, open its Orca worker spec the way poteto-mode's Subagents section briefs a `poteto-agent`.",
+      "rationale": "Orca form: persona by brief (Subagent policy).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| Run parallel checks over slices, or race workers, as cloud agents |",
+      "replacement": "| Run parallel checks over slices, or race workers, as parallel subagents |",
+      "rationale": "no cloud agents on T3",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| Build a page whose buttons wake a Grok Bot over a webhook | [`/make-bot-ui`](../make-bot-ui/SKILL.md) |\n",
+      "replacement": "",
+      "rationale": "the port excludes make-bot-ui",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n",
+      "replacement": "- `/deslop` ships in this plugin. The team kit's app drivers have no Orca port. The project's verify skill, Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca screenshot`), and `orca emulator` drive apps instead.\n- Loops run on the agent's own timer where it has one, such as Claude Code's `loop` skill, and skill authoring through the agent's own skill-authoring skill.\n",
+      "rationale": "Orca form: team-kit and Cursor built-ins (UI evidence; Tool actions: Schedule).",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "Without `/poteto-mode`, a phrase such as \"babysit this pr\" can start Cursor's own skill for the same job instead. ",
+      "replacement": "",
+      "rationale": "no competing built-in babysit on T3",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "Cursor's Plan Mode works alongside it.",
+      "replacement": "A harness plan mode works alongside it.",
+      "rationale": "Plan Mode is Cursor UI",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| It was started with Enter. Start it as a Custom Mode, or start each task with `/poteto-mode`. |",
+      "replacement": "| It was attached to one message. Start each task with `/poteto-mode`. |",
+      "rationale": "Custom Modes are Cursor UI",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| The rule from `/setup-pstack` applies to new chats. Start one. |",
+      "replacement": "| The sheet from `/setup-pstack` applies to new chats. Start one. |",
+      "rationale": "the T3 sheet replaces the Cursor rule",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| Give each agent its own worktree, or run them as cloud agents, which each get their own machine. |",
+      "replacement": "| Give each agent its own worktree. |",
+      "rationale": "no cloud agents on T3",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "| `/loop` needs a check that can pass or fail, not a duration.",
+      "replacement": "| A scheduled loop needs a check that can pass or fail, not a duration.",
+      "rationale": "loops run through schedule_task (Tool actions: Schedule)",
+      "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "files": "^skills/ketchup/SKILL\\.md$",
+      "pattern": "a chart or diagram from `/visualize`",
+      "replacement": "a chart or diagram, shown inline with the chat's own visuals tool where it has one",
+      "rationale": "Orca form: Per-skill notes: ketchup (/visualize is Cursor's; T3 renders pages inline with html_render)."
+    },
+    {
+      "files": "^skills/ketchup/SKILL\\.md$",
+      "pattern": "a `/visualize` chart for numbers",
+      "replacement": "an `html_render` chart for numbers",
+      "rationale": "Per-skill notes: ketchup"
+    },
+    {
+      "files": "^skills/ketchup/SKILL\\.md$",
+      "pattern": "Check the current state of each PR, CI run, or agent this chat touched.",
+      "replacement": "Check the current state of each PR, CI run, or agent this chat touched, with `orca orchestration worker-list` for the workers it started and `orca reference list --worktree current` for this workspace's PRs.",
+      "rationale": "Orca form: Per-skill notes: ketchup."
+    },
+    {
+      "files": "^skills/ketchup-video/SKILL\\.md$",
+      "pattern": "The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items.",
+      "replacement": "The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items. Link the video by its absolute path.",
+      "rationale": "Orca form: T3 renders a Markdown image whose path ends in a video extension as an inline player, so the reply embeds the video that way."
+    },
+    {
+      "pattern": "- Starting any agent, whether a Task subagent or a Project worker →",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "- Starting any agent as an Orca worker →",
+      "rationale": "Orca form: Tool actions: Dispatch."
+    },
+    {
+      "pattern": "`Read <path>/worker.md before anything else.`",
+      "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, or ~/.gemini/config/plugins/orca-pstack/.`",
+      "rationale": "Orca form: A delegate_task child can run on another provider's host, whose t3-pstack lives in its own config home, or on another machine where the parent's absolute path does not exist, so the pointer names where the child finds its own copy."
+    },
+    {
+      "pattern": ", with `<path>` the absolute path of the folder that holds this file.",
+      "files": "^skills/poteto-mode/worker\\.md$",
+      "replacement": ", with `<path>` the absolute path of the folder that holds this file.\n- On Orca your kickoff is an Orca worker spec under the preamble Orca adds, and you are a leaf. Do the work yourself, and start no worker or subagent unless your kickoff names one. Put a long result in a file and finish with `worker_done --report-path <file>`, because the report body holds three sentences. Report a wait on a PR to the agent that started you instead of watching it.",
+      "rationale": "Orca form: Squares worker.md with poteto-mode's Dispatch on T3: a delegate_task child is a leaf unless its brief names its subagents, and a T3 child never watches a PR."
+    },
+    {
+      "pattern": "Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.\n\nOn Codex, read this file whole before acting, in a shell call of its own with `max_output_tokens: 10000`. A smaller output budget cuts lines out of its middle. If a read of it shows `tokens truncated`, read it again that way.",
+      "rationale": "Codex's model picks a shell read's output budget, often 3000 to 6000 tokens for a SKILL.md, and Codex 0.162.1 then cuts the middle of anything longer, which here is the Subagents section that holds the T3 dispatch rules. The head of a cut read survives, so the instruction sits there. tests/agent-skills.test.mjs keeps the file inside the 10000-token budget it names."
+    },
+    {
+      "pattern": "open its steps at `playbooks/<title>.md`, with the title in kebab case.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "open its steps at `playbooks/<title>.md` from this file (`skills/poteto-mode/playbooks/<title>.md`), with the title in kebab case.",
+      "rationale": "Codex agents that read a playbook in one shell call with sibling skills give it the skills/ base that `../<name>/SKILL.md` names, and open skills/playbooks/<title>.md, which does not exist (#71, by @adryanev). The path gets its base the way bundled skills do, and the parenthetical is a suffix that holds in the plugin cache and in a repo checkout."
+    },
+    {
+      "pattern": "- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.",
+      "replacement": "- Shipping UI / IDE / CLI → the matching control skill. That is the project's verify skill when it has one (`/create-verification-skill` makes one). Otherwise web UIs run through Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca click`, `orca screenshot`), simulators through `orca emulator`, native windows through `orca computer`, and CLIs and TUIs through their own commands. The evidence is the artifact, such as a saved screenshot, a recording, or the real output.",
+      "rationale": "Orca form: UI evidence.",
+      "files": "^skills/poteto-mode/SKILL\\.md$"
+    },
+    {
+      "pattern": "the **Babysit** playbook, not Cursor's built-in babysit skill.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "the **Babysit** playbook.",
+      "rationale": "T3 hosts ship no built-in babysit skill"
+    },
+    {
+      "pattern": "**Use `subagent_type: \"poteto-agent\"` for any subagent you spawn directly inside a playbook step.**",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "**Brief any subagent you spawn directly inside a playbook step as a `poteto-agent`.**",
+      "rationale": "Subagent policy: on T3 a persona is a delegate_task brief, not an agent type"
+    },
+    {
+      "pattern": "set their own `subagent_type`. Respect it.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "set their own brief and role. Respect them.",
+      "rationale": "Subagent policy: on T3 a routed skill sets a delegate_task brief and role, not an agent type"
+    },
+    {
+      "pattern": "**Defaults for every `Task` call.** `run_in_background: true`, agent mode (readonly strips MCP), file pointers not inlined context, and an explicit model per role, Project workers included.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "**Defaults for every Orca worker.** Started from the chat that runs the playbook with `<plugin root>/skills/poteto-mode/scripts/fanout`, a spec file rather than an inline brief, full tool access (a read-only worker gets \"inspect only, change no file\" in its spec), file pointers not inlined context, and an explicit `--agent`, `--model`, and `--effort` per role.",
+      "rationale": "Orca form: Tool actions: Dispatch; Subagent policy (readonly)."
+    },
+    {
+      "pattern": "so omit `model` and spawn `generalPurpose`, because `poteto-agent` defaults to Opus 5.5.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "so `fanout` runs it on your own agent and model, given as `--self <agent>/<model>`.",
+      "rationale": "Orca form: On T3 a poteto-agent is a brief that reads its agent file, and that file pins no model, so an inherit-parent role omits target and keeps the brief."
+    },
+    {
+      "pattern": "so omit `model` and spawn `generalPurpose`",
+      "replacement": "so `fanout` runs it on your own agent and model, given as `--self <agent>/<model>`",
+      "rationale": "Orca form: inherit-parent omits delegate_task's target; a T3 child has no agent type to switch."
+    },
+    {
+      "regex": "- Code, prose, and judgment: `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "- Code, prose, and judgment: each role's entry in [Models](#models).",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "regex": "- Trivial mechanical edits: `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "- Trivial mechanical edits: the `swarm workers` entry in the **swarm** skill's Models section.",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "regex": "- Diverse review and design panels: one runner each on `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)+\\.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "- Diverse review and design panels: one runner each on the panel entries in the **arena** skill's Models section.",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "pattern": "and set the level the job needs.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "and set the level the job needs with the entry's reasoning option (`effort` on Claude, `reasoningEffort` on Codex and Grok, `thought_level` on Antigravity).",
+      "rationale": "The sheet: a T3 entry carries its reasoning level as a provider option, whose ID differs per provider"
+    },
+    {
+      "pattern": "Opus 5.5 always runs its `-fast` slug.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "Opus 5.5 runs at standard speed, so leave out any fast-mode setting.",
+      "rationale": "Orca form: Cursor's -fast slug maps to the plain T3 model at the same effort, because Claude's fastMode is a priced fast mode, not the same thing."
+    },
+    {
+      "regex": "Verification always runs on the `swarm workers` model, `(?:claude|gpt|grok|gemini|composer)-[^`]+` by default\\.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "Verification always runs on the `swarm workers` entry (default in the **swarm** skill's Models section).",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "pattern": "A Gemini seat runs at `gemini-4-neon-xhigh` unless its line names another level.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "A Gemini seat runs at an `xhigh` reasoning level unless its line names another level.",
+      "rationale": "The sheet: a Gemini entry's level is its provider's reasoning option (thought_level on Antigravity, variant on OpenCode), not a slug suffix. A literal pattern, so a new upstream level fails the sync instead of keeping this one"
+    },
+    {
+      "pattern": "If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "If `worker-start` refuses an entry, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then another model of the same family that the agent lists, then omit `--model` and `--effort`.",
+      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+    },
+    {
+      "pattern": "If the rule has no `# defaults: 3` line, an older setup wrote it.",
+      "replacement": "If the model sheet has no `# defaults: 3` line, an older setup wrote it.",
+      "rationale": "the T3 sheet replaces the Cursor rule (The sheet)",
+      "files": "^skills/poteto-mode/SKILL\\.md$"
+    },
+    {
+      "pattern": "Resume an existing subagent only when",
+      "replacement": "Send a follow-up to an existing worker (`orca orchestration send --to dispatch:<id>`) only when",
+      "rationale": "Orca form: Tool actions: Continue a subagent.",
+      "files": "^skills/poteto-mode/SKILL\\.md$"
+    },
+    {
+      "pattern": "its checkout, its uncommitted changes, or a process it still runs.",
+      "replacement": "its checkout, its uncommitted changes, or a process it still runs. **Stop the abandoned agent first, and confirm it stopped,** when its writes could overlap its replacement's, in the same worktree or the same files. Autopilot-full's audit still replaces a stuck agent at once, without waiting for its stop, per that playbook. A worker that reported can still have live work, and it can keep editing after a fresh worker takes its role. Run `orca orchestration worker-stop --dispatch <id>`, which also stops the helpers it started, and read `orca orchestration worker-show --dispatch <id>` until it shows the stop. `worker-stop` exits 1 with `stop_unknown` when it cannot prove the stop, and then the worker may still be running. A claim about the working tree that `git status` contradicts means it is still running.\n\n**Dispatch on Orca.** Every subagent is an Orca worker started from the chat that runs the playbook, same model family included, so every child shows up in Orca. When you are an Orca worker, you are a leaf. Do the work yourself, and start no worker or subagent unless your spec names one. Start workers with `<plugin root>/skills/poteto-mode/scripts/fanout`, which reads the role's sheet line, starts one worker per spec file with `orca orchestration worker-start`, at most four at a time, and prints one JSON line per worker with its `dispatchId`. Keep each `dispatchId`. Use one Run per playbook run: `fanout` creates it on the first start, and every later start passes `--run <id>`. A worker's report wakes this chat, so end the turn instead of polling, and never run `orca orchestration check` in a loop. Read a worker's output with `orca orchestration worker-read --dispatch <id>`, and its full result from the file its `worker_done --report-path` names, because a report body holds three sentences. A spec is a file, never a heredoc. A child gets only its spec, never your context, so pass absolute paths. `<plugin root>` is the absolute path of the directory that holds this plugin's `skills/` and `agents/`. A persona (`poteto-agent`, `comment-sicko`, `thermo-nuclear-review-subagent`, `thermo-nuclear-code-quality-review-subagent`) is a spec whose next line after the worker.md pointer is \"Read `<plugin root>/agents/<name>.md` in full and act as it says\", and a `poteto-agent` spec also names this file's absolute path. Where a skill says a spec opens with a persona's read, the worker.md pointer still comes first. Orca has no read-only mode, so a read-only worker gets \"inspect only, change no file\" in its spec.\n\nA worker placed with `--placement current` starts in your checkout, which suits readers and one writer while you write nothing. A writer that runs beside other writers or your own edits gets `--placement new-child`, and `fanout` creates its child worktree from your current commit. Orca's own default base for a new worktree is the repo's default branch, never your `HEAD`, so `fanout` always passes `--base-branch`. Commit what the writer builds on first, because uncommitted edits stay behind. A worker that must start from another commit, such as a PR head or fresh trunk, gets `new-child` with that commit as `--base` even when it only reads. Its spec tells it to end its report with the output of `pwd`, `git branch --show-current`, and `git rev-parse HEAD`. After review, bring its commits onto your branch with `git merge <branch>`, which fast-forwards when your branch has not moved. Then run `fanout cleanup <dispatchId>...`, which releases each worker, removes its worktree with `orca worktree rm`, and deletes its branch with `git branch -d`, because `orca worktree rm` leaves the branch behind. A worker in a new worktree stays open until it is released. A worker sent into a worktree it does not own gets `--placement path:<absolute path>`, and its spec names that path as the only place it writes and tells it to run every command there. Record your own `git status --porcelain` before you dispatch a writer to another checkout, and check after the result that it is unchanged. A step a playbook says to delegate goes to a worker on that role's sheet entry, not into your own tool calls, unless you state a reason such as a step too small to brief. A research delegate no role names runs as `inherit-parent`, on your own agent and model, which `fanout` takes as `--self <agent>/<model>`. A model's family is the first segment of its ID's last `/` part, such as `claude`, `gpt`, or `gemini`, whatever agent runs it, except that Fable (`claude-fable-*`) is its own family, and your own family is that of the model you run as. When `worker-start` refuses an entry, run it on another model of the same family that the agent lists, and say so. A required review with no reviewer from another family stays `BLOCKED: independent review`.\n\n**A review gate stays closed when no independent reviewer can run.** A reviewer worker that fails, or stops without a report, gets a fresh worker in its place. Keep the results of reviewers that finished. Never count your own review, passing tests, or CI as the independent verdict. While the gate is blocked, record `BLOCKED: independent review` in the todolist, keep merge-ready and shipping closed, and report which reviewers ran and which are missing. Work that doesn't depend on the review continues. A fan-out run only to explore may fall back to one labelled sequential pass.\n\nEnd every reply that ran a playbook with a dispatch ledger: one line per delegated step, naming the role and the `agent/model effort=<level>` it ran on, which `fanout ledger <dispatchId>...` prints from each worker's `launch.effective`, or `in-thread: <reason>`.",
+      "rationale": "Orca form: inserts the T3 dispatch policy at the end of the Subagents section, after the Fresh subagents paragraph (Tool actions; Subagent policy).",
+      "files": "^skills/poteto-mode/SKILL\\.md$"
+    },
+    {
+      "regex": "\\nmodel: (?:claude|gpt|grok|gemini|composer)-[^\\n]+",
+      "files": "^agents/poteto-agent\\.md$",
+      "replacement": "",
+      "rationale": "Upstream pins poteto-agent to a Cursor slug. On T3 a poteto-agent is a delegate_task brief whose target sets the model, Claude Code would send the slug to its API on a native spawn of the registered agent, and Codex registers no plugin agents"
+    },
+    {
+      "pattern": "Substituting `generalPurpose` skips that read and drifts.",
+      "replacement": "A brief without that read drifts.",
+      "rationale": "persona by brief (Subagent policy)",
+      "files": "^agents/poteto-agent\\.md$"
+    },
+    {
+      "pattern": "With no path, before any other work, search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`.",
+      "replacement": "With no path, before any other work, search the plugin directories (`~/.local/share/orca-pstack/plugin/` on Claude Code, `${CODEX_HOME:-~/.codex}/plugins/` on Codex, and `~/.gemini/config/plugins/orca-pstack/` on Antigravity) for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose plugin manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`) has the highest `version`.",
+      "rationale": "Orca form: harness-specific plugin paths.",
+      "files": "^agents/poteto-agent\\.md$"
+    },
+    {
+      "pattern": "Invoked via Task after a parent gathers diff and file contents.",
+      "replacement": "Dispatched as an Orca worker after a parent gathers diff and file contents.",
+      "rationale": "Orca form: Tool actions: Dispatch."
+    },
+    {
+      "pattern": "You are a **Task subagent**.",
+      "replacement": "You are an **Orca worker**.",
+      "rationale": "Orca form: Tool actions: Dispatch."
+    },
+    {
+      "pattern": "(shipped in the Thermos plugin)",
+      "replacement": "(shipped in this plugin)",
+      "rationale": "the port carries thermos inside pstack"
+    },
+    {
+      "pattern": "skill in the Thermos plugin.",
+      "replacement": "skill in this plugin.",
+      "rationale": "the port carries thermos inside pstack"
+    },
+    {
+      "pattern": "Typical flow: in **one** message, run two `Task` calls in parallel — `subagent_type: \"shell\"` and `subagent_type: \"explore\"` — to collect `git diff <base>...HEAD` output and full contents of changed files (default base `main`).",
+      "replacement": "Typical flow: run `git diff <base>...HEAD` (default base `main`) and read the full contents of the changed files yourself.",
+      "rationale": "Per-skill notes: thermos (the parent passes the diff)"
+    },
+    {
+      "pattern": "Then invoke this agent with `subagent_type: \"thermo-nuclear-review-subagent\"` and a user prompt containing",
+      "replacement": "Then dispatch this agent as one Orca worker whose spec opens with \"Read `<plugin root>/agents/thermo-nuclear-review-subagent.md` in full and act as it says\" and contains",
+      "rationale": "Orca form: persona by brief (Subagent policy)."
+    },
+    {
+      "pattern": "Then invoke this agent with `subagent_type: \"thermo-nuclear-code-quality-review-subagent\"` and a user prompt containing",
+      "replacement": "Then dispatch this agent as one Orca worker whose spec opens with \"Read `<plugin root>/agents/thermo-nuclear-code-quality-review-subagent.md` in full and act as it says\" and contains",
+      "rationale": "Orca form: persona by brief (Subagent policy)."
+    },
+    {
+      "pattern": "3. Launch both subagents in the same message with `run_in_background: true`:",
+      "replacement": "3. Launch both subagents in the same response as two read-only Orca workers with `--placement current`, on the first two model families of the `interrogate reviewers` sheet line, with `scripts/fanout` per poteto-mode's Dispatch on Orca (`<plugin root>` is the directory that holds this plugin's `skills/`):",
+      "rationale": "Orca form: Per-skill notes: thermos.",
+      "files": "^skills/thermos/SKILL\\.md$"
+    },
+    {
+      "pattern": "   - `subagent_type: \"thermo-nuclear-review-subagent\"` for",
+      "replacement": "   - a brief that opens with \"Read `<plugin root>/agents/thermo-nuclear-review-subagent.md` and `<plugin root>/skills/thermo-nuclear-review/SKILL.md` in full and act as they say\" for",
+      "rationale": "persona by brief (Subagent policy)",
+      "files": "^skills/thermos/SKILL\\.md$"
+    },
+    {
+      "pattern": "   - `subagent_type: \"thermo-nuclear-code-quality-review-subagent\"` for",
+      "replacement": "   - a brief that opens with \"Read `<plugin root>/agents/thermo-nuclear-code-quality-review-subagent.md` and `<plugin root>/skills/thermo-nuclear-code-quality-review/SKILL.md` in full and act as they say\" for",
+      "rationale": "persona by brief (Subagent policy)",
+      "files": "^skills/thermos/SKILL\\.md$"
+    },
+    {
+      "pattern": "1. Spawn `Task` with `subagent_type: \"comment-sicko\"`. Pass the scope.",
+      "replacement": "1. Dispatch one read-only Orca worker with `--placement current` whose spec opens with \"Read `<plugin root>/agents/comment-sicko.md` in full and act as it says\" (`<plugin root>` is the directory that holds this plugin's `skills/`). Pass the scope, and keep the worker in your worktree, because a new worktree lacks the scope's uncommitted changes.",
+      "rationale": "Orca form: Per-skill notes: no-comments.",
+      "files": "^skills/no-comments/SKILL\\.md$"
+    },
+    {
+      "pattern": "Spawn one Task subagent with `subagent_type: generalPurpose` and `readonly: true` that explores and explains in one pass.",
+      "replacement": "Spawn one read-only Orca worker with `--placement current` that explores and explains in one pass. Run it as `inherit-parent`, so it runs on this chat's agent and model.",
+      "rationale": "Orca form: Per-skill notes: how.",
+      "files": "^skills/how/SKILL\\.md$"
+    },
+    {
+      "pattern": "If the Task tool rejects a slug, use the default and say so. If it rejects the default, use the closest valid slug of the same family from its error message.",
+      "replacement": "If `worker-start` refuses an entry, use the default and say so. If it refuses the default, use another model of the same family that the agent lists.",
+      "rationale": "Orca form: Subagent policy (rejected target)."
+    },
+    {
+      "pattern": "Read the whole transcript.",
+      "files": "^skills/reflect/SKILL\\.md$",
+      "replacement": "Read this chat's whole transcript: the JSONL file that `orca search` names as `source.filePath` for this session (search for a phrase from its first message, with `--path` set to this worktree), from its first line. `orca agent read $ORCA_AGENT_SESSION_ID` shows only the newest 100 entries, so it is not enough on its own.",
+      "rationale": "Orca form: Per-skill notes: reflect."
+    },
+    {
+      "files": "^skills/reflect/SKILL\\.md$",
+      "pattern": "Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.cursor/skills/<skill>/` or `~/.cursor/skills/<skill>/`.",
+      "replacement": "Never edit a skill under `plugins/cache/`, where the harness keeps installed plugins, such as `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/cache/` on Claude Code and `${CODEX_HOME:-~/.codex}/plugins/cache/` on Codex. Before approval, show its destination in the project's or the user's skills directory, `.claude/skills/<skill>/` or `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/<skill>/` on Claude Code, or `.agents/skills/<skill>/` or `~/.agents/skills/<skill>/` on Codex.",
+      "rationale": "harness skill dirs and plugin caches. Claude Code installs this plugin under $CLAUDE_CONFIG_DIR/plugins/cache/ (default ~/.claude) and Codex under $CODEX_HOME/plugins/cache/, Claude Code 2.1.310 reads user skills from $CLAUDE_CONFIG_DIR/skills (default ~/.claude/skills) and project skills from .claude/skills, and Codex 0.164 reads user skills from ~/.agents/skills and project skills from .agents/skills, not from .claude/skills"
+    },
+    {
+      "pattern": "Spawn each adversary as `generalPurpose`.",
+      "replacement": "Spawn each adversary as an Orca worker with no persona brief.",
+      "rationale": "Orca form: Per-skill notes: interrogate."
+    },
+    {
+      "pattern": "If the Task tool rejects a slug, use the nearest valid slug of the same family or drop the seat, keep at least two runners, and say so.",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "If `worker-start` refuses an entry, run that seat on another model of the same family that the agent lists or drop it, keep at least two runners, and say so.",
+      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+    },
+    {
+      "pattern": "If the Task tool rejects a slug, use the nearest valid slug of the same family, then the next such entry, or skip the judge, and say so.",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "If `worker-start` refuses an entry, use another model of the same family that the agent lists, then the next such entry, or skip the judge, and say so.",
+      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+    },
+    {
+      "pattern": "spawn one readonly judge from",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "spawn one judge, briefed to inspect only and change no file, from",
+      "rationale": "Subagent policy (readonly): a read-only child gets a brief sentence"
+    },
+    {
+      "pattern": "If you do not know the parent's model, use the first real slug and say that the vendor check did not run.",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "If you do not know your own model, use the first real entry and say that the vendor check did not run.",
+      "rationale": "Orca form: T3 names the parent's model in orchestrator_capabilities' inheritedModel."
+    },
+    {
+      "pattern": "For `auto` or `inherit-parent`, omit `model` so the workers run on the parent model.",
+      "replacement": "For `auto` or `inherit-parent`, give `fanout` your own `--self <agent>/<model>` so the workers run on the parent model.",
+      "rationale": "Orca form: The sheet."
+    },
+    {
+      "pattern": "Spawn all N workers in one message with `subagent_type: generalPurpose`, `environment: \"cloud\"`, `run_in_background: true`, and the step 3 model, left unset for `auto` or `inherit-parent`. Use `environment: \"local\"` only when the worker needs access to something on the user's computer.",
+      "replacement": "Spawn all N workers in one response with `scripts/fanout`, which starts them at most four at a time, per poteto-mode's Dispatch on Orca, on the step 3 entry, `inherit-parent` for `auto` or `inherit-parent`. Every worker runs on this machine, so a worker that writes gets its own worktree with `--placement new-child`, per poteto-mode's Dispatch on Orca.",
+      "rationale": "Orca form: Per-skill notes: swarm."
+    },
+    {
+      "pattern": "When a worker must start from a non-default pushed branch, pass `cloud_base_branch`.",
+      "replacement": "When a worker must start from a non-default branch, it starts from that branch's head commit, per poteto-mode's Dispatch on Orca.",
+      "rationale": "Orca form: no cloud base branch on T3."
+    },
+    {
+      "pattern": "Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.",
+      "replacement": "Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill. On Orca that worktree comes from `scripts/fanout --placement new-child`, which bases it on your current commit, per poteto-mode's Dispatch on Orca. Each candidate's brief names its own worktree as its output location, and its report names the path.",
+      "rationale": "Orca form: Per-skill notes: arena.",
+      "files": "^skills/arena/SKILL\\.md$"
+    },
+    {
+      "pattern": "Transcripts live at `~/.cursor/projects/<slug>/agent-transcripts/<uuid>/<uuid>.jsonl`, where `<slug>` is the workspace path with the leading slash dropped and each \"/\" turned into \"-\" (so `/Users/you/proj` becomes `Users-you-proj`). Every line is one chat message.",
+      "replacement": "Your chat history lives in Orca. `orca search \"<words>\" --path <worktree> --sort newest --json` searches the sessions of every agent on this host, and each hit carries its `updatedAt` and its transcript's `source.filePath`. `orca agent read <orca_session_id>` reads the newest 100 entries of one session, and the transcript file holds the rest.",
+      "rationale": "Orca form: Tool actions: Find an earlier conversation."
+    },
+    {
+      "pattern": "Tell every subagent to order candidates by real modification time (`ls -t`) and never by UUID name,",
+      "replacement": "Tell every subagent to order candidates by `updatedAt` from `orca search` and never by session ID,",
+      "rationale": "Orca form: Tool actions: Find an earlier conversation."
+    },
+    {
+      "pattern": "each citing the chat UUID.",
+      "replacement": "each citing the thread ID.",
+      "rationale": "Tool actions: Find an earlier conversation"
+    },
+    {
+      "pattern": "Spawn one investigator subagent per source, in agent mode because readonly strips MCP access,",
+      "replacement": "Spawn one investigator per source, each an Orca worker with full tool access, MCP included,",
+      "rationale": "Orca form: Subagent policy (readonly): a delegate_task child keeps its MCP tools, which the per-source investigators need.",
+      "files": "^skills/recall/SKILL\\.md$"
+    },
+    {
+      "pattern": "This skill orchestrates three others: an inline mining pass (see step 1), Cursor's built-in `create-skill` (authoring),",
+      "replacement": "This skill orchestrates three others: an inline mining pass (see step 1), the harness's skill-authoring skill (`skill-creator` where installed, else the Agent Skills format),",
+      "rationale": "create-skill is a Cursor built-in"
+    },
+    {
+      "pattern": "Look recursively for `.cursor/skills/**/*-mode/SKILL.md` and `~/.cursor/skills/*-mode/SKILL.md` matching the user's handle. Mode skills can live in a personal category directory (`.cursor/skills/<handle>/`), not only at the top level. If one exists, confirm intent with `AskQuestion`",
+      "replacement": "Look recursively for `*-mode/SKILL.md` in the project's and the user's skills directories (`.claude/skills/` and `~/.claude/skills/` on Claude Code, `.kiro/skills/` and `~/.kiro/skills/` on Kiro, `.agents/skills/` and `~/.agents/skills/` on Codex and most other harnesses) matching the user's handle. Mode skills can live in a personal category directory (`<skills dir>/<handle>/`), not only at the top level. If one exists, confirm intent with a multiple-choice question (`AskUserQuestion` on Claude Code, numbered options in plain text elsewhere)",
+      "rationale": "harness-specific skill dirs and question tool"
+    },
+    {
+      "pattern": "Locate the active workspace's transcripts before fanning out. The system prompt names the workspace's `agent-transcripts/` directory. Use only that path. Don't glob across `~/.cursor/projects/*/`.",
+      "replacement": "Locate this project's conversations before fanning out. Run `orca search` with one `--path` per worktree of this repo (`orca worktree list --json`), so only this project's sessions come back. Don't search without `--path`, which reaches other projects.",
+      "rationale": "Orca form: Per-skill notes: automate-me."
+    },
+    {
+      "pattern": "Each slice mining subagent reads transcripts from the workspace-scoped path the parent provides,",
+      "replacement": "Each slice mining subagent reads the transcript files the parent lists for its slice,",
+      "rationale": "Orca form: Per-skill notes: automate-me."
+    },
+    {
+      "pattern": "Use the `AskQuestion` tool (structured multi-choice) rather than asking the user to type from scratch.",
+      "replacement": "Ask a structured multiple-choice question (`AskUserQuestion` on Claude Code, numbered options in plain text where the harness has no question tool) rather than asking the user to type from scratch.",
+      "rationale": "harness-specific question tool"
+    },
+    {
+      "pattern": "Prefer AskQuestion over free text.",
+      "replacement": "Prefer a structured multiple-choice question (`AskUserQuestion` on Claude Code, numbered options in plain text elsewhere) over free text.",
+      "rationale": "Cursor's question tool. setup-pstack is a fork whose text already asks this way, so the rule lets a conflict on its (a) or (c) paragraph be written for a person to resolve"
+    },
+    {
+      "pattern": "For a new mode, use `.cursor/skills/<handle>/<handle>-mode/SKILL.md` when the repo has an established personal category for that handle. Otherwise default to `.cursor/skills/<handle>-mode/SKILL.md` in the project (or `~/.cursor/skills/<handle>-mode/` if the user prefers a personal skill).",
+      "replacement": "For a new mode, use `<skills dir>/<handle>/<handle>-mode/SKILL.md` when the repo has an established personal category for that handle. Otherwise default to `<skills dir>/<handle>-mode/SKILL.md` in the project, or in the user's skills directory if the user prefers a personal skill. `<skills dir>` is `.claude/skills` on Claude Code, `.kiro/skills` on Kiro, and `.agents/skills` elsewhere.",
+      "rationale": "harness-specific skill dirs"
+    },
+    {
+      "pattern": "Read this run's transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path). Don't glob across `~/.cursor/projects/*/`. That reads unrelated private chats.",
+      "replacement": "Read this run's own transcript, the file `orca search` names as `source.filePath` for this session, and each worker's with `orca orchestration worker-read --dispatch <id> --source transcript`. Don't read other projects' sessions. That reads unrelated private chats.",
+      "rationale": "Orca form: Per-skill notes: show-me-your-work."
+    },
+    {
+      "pattern": "(`.cursor/skills/verify-<app>/`)",
+      "replacement": "(`<skills dir>/verify-<app>/`, where `<skills dir>` is `.claude/skills` on Claude Code, `.kiro/skills` on Kiro, and `.agents/skills` elsewhere)",
+      "rationale": "harness-specific skill dirs"
+    },
+    {
+      "pattern": "`.cursor/skills/verify-<app>/",
+      "replacement": "`<skills dir>/verify-<app>/",
+      "rationale": "harness-specific skill dirs"
+    },
+    {
+      "pattern": "(usually `.cursor/skills/verify-*/`)",
+      "replacement": "(usually `.claude/skills/verify-*/` on Claude Code, `.kiro/skills/verify-*/` on Kiro, or `.agents/skills/verify-*/` elsewhere)",
+      "rationale": "harness-specific skill dirs"
+    },
+    {
+      "pattern": "2. Pick the wake mechanism using Cursor's `/loop` command (a built-in, not a pstack skill).",
+      "replacement": "2. Pick the wake mechanism. Orca wakes this chat when a worker reports. For time, use the agent's own timer: on Claude Code, its `loop` skill, or `ScheduleWakeup` and `CronCreate` where the session has them, cancelled when the run ends. Without one, say that this host has no timer that wakes this chat, and work in bounded loops inside the turn.",
+      "rationale": "Orca form: Tool actions: Schedule.",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "Do not park reversible work for the human or use `AskQuestion`.",
+      "replacement": "Do not park reversible work for the human or ask the user a question.",
+      "rationale": "the rule is about asking, not the tool",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "1. Use the **create-skill** skill (Cursor's built-in for authoring SKILL.md files).",
+      "replacement": "1. Use the harness's skill-authoring skill (`skill-creator` where installed, else the Agent Skills format).",
+      "rationale": "create-skill is a Cursor built-in",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "Each owner is a Cursor cloud agent that builds, opens its PR",
+      "replacement": "Each owner is an Orca worker started with `--placement new-top-level` from fresh trunk, per poteto-mode's Dispatch on Orca. Its spec names this playbook and your Orca session ID (`$ORCA_AGENT_SESSION_ID`), so the owner reports back with `orca orchestration send`. It also tells the owner that it is not a leaf and starts the workers its playbooks name, such as `/no-comments`'s Comment Sicko and show-me-your-work's cross-model review of the trail, because Dispatch on Orca makes a worker a leaf unless its spec names its workers. The owner babysits its own PR in `drive` mode and reports a wait for a person to this chat. It builds, opens its PR",
+      "rationale": "Orca form: Playbooks: Autopilot-full."
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "Assume the VM dies.",
+      "replacement": "Assume the owner's session dies.",
+      "rationale": "no cloud VMs on T3; an owner is a delegate_task child"
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "in the root agent's store (path in the system prompt)",
+      "replacement": "in the root's store, `${XDG_STATE_HOME:-~/.local/state}/orca-pstack/` (Orca names no agent store),",
+      "rationale": "Orca form: no Cursor agent store on T3."
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "through its control skill (such as `control-ui` or `control-cli` from `cursor-team-kit`) or a named driver",
+      "replacement": "through its control skill (see poteto-mode's Non-negotiables) or a named driver",
+      "rationale": "UI evidence"
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "Fan out independent verifiers at the code-ready SHA per the **swarm** skill.",
+      "replacement": "Fan out independent verifiers at the code-ready SHA per the **swarm** skill, as Orca workers assigned round-robin over the `interrogate reviewers` entries with `scripts/fanout`, so the lanes span model families.",
+      "rationale": "Orca form: Playbooks: Autopilot (verifier lanes span families)."
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "On the operator's go, arm `/loop 1h` to audit until no delegated work is left, because long runs drift and agents stall silently.",
+      "replacement": "On the operator's go, arm an hourly audit until no delegated work is left, because long runs drift and agents stall silently. On Claude Code the audit is an hourly `loop` skill run or `CronCreate` job whose prompt runs this step. Without one, run this step on every wake an owner's report brings, and tell the operator that no hourly timer is armed.",
+      "rationale": "Orca form: Playbooks: Autopilot (hourly tick); Tool actions: Schedule."
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "re-reads this playbook from trunk",
+      "replacement": "re-reads this playbook from disk",
+      "rationale": "an installed plugin has no trunk; the playbook's own file is on disk"
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "Every loop tick prompt names this file",
+      "replacement": "Every timer prompt names this file",
+      "rationale": "Orca form: Cursor's /loop: on T3 each audit tick runs from a schedule_task prompt, per Autopilot-full step 6."
+    },
+    {
+      "pattern": "In `check` mode pass `--status-only`.",
+      "replacement": "In `check` mode pass `--status-only --timeout 120 --max-query-errors 2`, which returns inside the 600-second tool cap.",
+      "rationale": "Playbooks: Babysit check",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "status comes from the mode's watcher at `scripts/watch-pr/watch-pr`.",
+      "files": "^skills/poteto-mode/playbooks/",
+      "replacement": "status comes from the mode's watcher at `<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr`. `drive` runs as a loop inside the turn: run the watcher with `--timeout 540` and the shell's own timeout above 540 seconds and under the 600-second tool cap, act on its verdict, and run it again. Report and stop when the verdict's head SHA, kind, and reason have not changed for two hours, or after three hours in all. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) needs a person, so report it and stop the loop instead of rerunning the watcher. A leaf worker neither watches nor loops: it reports the wait to the agent that started it.",
+      "rationale": "Orca form: Playbooks: Babysit drive."
+    },
+    {
+      "pattern": "`scripts/watch-pr/watch-pr --queued-stack` under `/loop` until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher.",
+      "files": "^skills/poteto-mode/playbooks/",
+      "replacement": "`<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr --queued-stack` as a loop inside the turn until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher. Run it with `--timeout 540` and the shell's own timeout above 540 seconds and under the 600-second tool cap, check the ceiling after each return, and report and stop after three hours. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) means the next PR needs a person, so report it, stop the loop, and hand back instead of rerunning the watcher.",
+      "rationale": "Orca form: Playbooks: Shipping (the watcher loops inside the turn); a skill-relative path does not resolve from the project directory."
+    },
+    {
+      "pattern": "Merge it once its checks pass and its verdict survives.",
+      "files": "^skills/poteto-mode/playbooks/shipping\\.md$",
+      "replacement": "Merge it once its checks pass and its verdict survives. Wait for those checks with the watcher, as Babysit's `drive` does.",
+      "rationale": "Orca form: Playbooks: Shipping."
+    },
+    {
+      "pattern": "run `scripts/worktree-audit.sh",
+      "replacement": "run `<plugin root>/skills/poteto-mode/scripts/worktree-audit.sh",
+      "rationale": "a skill-relative path does not resolve from the project directory",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "Drive a long or stubborn hunt with Cursor's `/loop` command.",
+      "replacement": "Drive a long or stubborn hunt with the agent's own timer, such as Claude Code's `loop` skill, or with bounded loops inside the turn.",
+      "rationale": "Orca form: Tool actions: Schedule.",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "Read each candidate's local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names this path). Do not glob across `~/.cursor/projects/*/`.",
+      "replacement": "Read each candidate's transcript with `orca orchestration worker-read --dispatch <id> --source transcript`, by the Dispatch it ran as. Do not read other projects' sessions.",
+      "rationale": "Orca form: Transcripts.",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "An agent that only dispatches, polls, or packs results runs on `claude-opus-5-5-medium-fast`.",
+      "files": "^skills/poteto-mode/playbooks/",
+      "replacement": "An agent that only dispatches, polls, or packs results runs on `claudeAgent/claude-opus-5-5 effort=medium`.",
+      "rationale": "Model names: Cursor's -fast slug maps to the plain T3 model at the same effort"
+    },
+    {
+      "pattern": "A local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path. Do not glob across `~/.cursor/projects/*/`, that crosses workspace boundaries and reads private chats from unrelated projects), a cloud-agent URL, or a pushed branch.",
+      "replacement": "An Orca session in this project (`orca search` with a `--path` per worktree of this repo, then its transcript file or `orca agent read`. Do not search without `--path`, that crosses workspace boundaries and reads private chats from unrelated projects), or a pushed branch.",
+      "rationale": "Orca form: Tool actions: Find an earlier conversation.",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "files": "^skills/poteto-mode/playbooks/",
+      "pattern": "One verifier per PR, each a Cursor cloud agent, runs the change the way a user would with the matching control skill (such as `control-ui` or `control-cli` from `cursor-team-kit`), parent against head,",
+      "replacement": "One verifier per PR, each an Orca worker that starts from the PR's head commit with `scripts/fanout --placement new-child --base <head>` per poteto-mode's Dispatch on Orca and names that commit in its verdict, runs the change the way a user would with the matching control skill in poteto-mode's Non-negotiables, parent against head,",
+      "rationale": "Orca form: Playbooks: Shipping; UI evidence."
+    },
+    {
+      "pattern": "`/loop` per component until the diff is zero.",
+      "replacement": "Repeat per component until the diff is zero.",
+      "rationale": "no /loop on T3",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "`.cursor/worktrees/myrepo/x`",
+      "replacement": "`.claude/worktrees/myrepo/x`",
+      "rationale": "where the port's delegates put worktrees (Subagent policy: worktree)",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "Get that set from the user or sidebar and cross-check every candidate.",
+      "replacement": "Get that set from the user, and from `orca worktree ps --json`, which lists each workspace with the agents open in it, and cross-check every candidate.",
+      "rationale": "Orca form: Playbooks: Worktree cleanup.",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "never hit the sidebar.",
+      "replacement": "never show in the thread list.",
+      "rationale": "no Cursor sidebar on T3",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "`~/Library/Application Support/Cursor` (`state.vscdb.backup`, and `snapshots/roots/<root>` where a `<root>` named for a folder you opened as a workspace balloons), ",
+      "replacement": "",
+      "rationale": "Cursor's application data does not exist on T3",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "regex": "Cursor's built-in `create-skill`(?: skill)?",
+      "replacement": "the harness's skill-authoring skill (`skill-creator` where installed)",
+      "rationale": "create-skill is a Cursor built-in; Codex ships skill-creator"
+    },
+    {
+      "pattern": "(the `deslop` skill from the `cursor-team-kit` plugin (`/deslop`))",
+      "replacement": "(the **deslop** skill, `/deslop`)",
+      "rationale": "the port carries deslop"
+    },
+    {
+      "pattern": "`/deslop` from the `cursor-team-kit` plugin",
+      "replacement": "`/deslop`",
+      "rationale": "cursor-team-kit skills ship in this plugin"
+    },
+    {
+      "pattern": "`/deslop` from `cursor-team-kit`",
+      "replacement": "`/deslop`",
+      "rationale": "the port carries deslop"
+    },
+    {
+      "pattern": "and give `/loop` that predicate.",
+      "replacement": "and give the loop that predicate.",
+      "rationale": "no /loop on T3",
+      "files": "^skills/poteto-help/references/prompting\\.md$"
+    },
+    {
+      "pattern": "`~/.cursor/rules/pstack-models.mdc`",
+      "replacement": "the model sheet",
+      "rationale": "The sheet"
+    },
+    {
+      "pattern": "If the rule or that line is missing",
+      "replacement": "If the sheet or that line is missing",
+      "rationale": "The sheet"
+    },
+    {
+      "regex": "the `arena runners` line in the model sheet, by default `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)*\\.",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "the `arena runners` line in the model sheet, by default one each on the entries in [Models](#models).",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "regex": "the `arena cross-judge pool` line in the model sheet, by default `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)*\\.",
+      "files": "^skills/arena/SKILL\\.md$",
+      "replacement": "the `arena cross-judge pool` line in the model sheet, by default the entries in [Models](#models), in that order.",
+      "rationale": "Model names: T3 defaults live in models.json"
+    },
+    {
+      "regex": "use `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
+      "replacement": "use the default in [Models](#models).",
+      "rationale": "Model names",
+      "files": "^skills/swarm/SKILL\\.md$"
+    },
+    {
+      "regex": "\\(default `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\)",
+      "replacement": "(default in poteto-mode's [Models](../SKILL.md#models))",
+      "rationale": "Model names",
+      "files": "^skills/poteto-mode/playbooks/"
+    },
+    {
+      "pattern": "Families go by prefix, and the longest match wins: `claude-fable-*`, `claude-*`, and `gemini-*`, after dropping a leading `cursor-`. Any other slug's family is its text before the first hyphen.",
+      "replacement": "A model's family is the first segment of its ID's last `/` part, such as `claude`, `gpt`, or `gemini`, whatever agent runs it, except that Fable (`claude-fable-*`) is its own family.",
+      "rationale": "Orca form: The sheet (family rule), with upstream's Fable exception."
+    },
+    {
+      "pattern": "omit Task `model`",
+      "replacement": "`fanout --self <agent>/<model>`",
+      "rationale": "Orca form: The sheet (inherit-parent)."
+    },
+    {
+      "pattern": "Task spawn",
+      "replacement": "worker start",
+      "rationale": "Orca form: Tool actions: Dispatch."
+    },
+    {
+      "pattern": "`Task`",
+      "replacement": "`orca orchestration worker-start`",
+      "rationale": "Orca form: Tool actions: Dispatch."
+    },
+    {
+      "pattern": "`run_in_background: true`",
+      "replacement": "one `scripts/fanout` start",
+      "rationale": "Orca form: Tool actions: Dispatch (async)."
+    },
+    {
+      "pattern": "create-skill",
+      "replacement": "skill-creator",
+      "rationale": "create-skill is a Cursor built-in; Codex ships skill-creator"
+    },
+    {
+      "files": "^skills/poteto-mode/scripts/worktree-audit\\.sh$",
+      "pattern": "# Transcripts dir: ~/.cursor/projects/<slugified-repo-path>/agent-transcripts.\nslug=$(printf '%s' \"$main_wt\" | sed 's#^/##; s#/#-#g')\ntranscripts=\"$HOME/.cursor/projects/$slug/agent-transcripts\"",
+      "replacement": "# Orca keeps each agent's chats in its own store, so LAST_CHAT stays empty and\n# the playbook checks `orca worktree ps` instead.\ntranscripts=\"\"",
+      "rationale": "Orca form: Transcripts; Playbooks: Worktree cleanup."
+    },
+    {
+      "pattern": "- PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "- PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook.\n- Deploying to a managed platform (Cloudflare, Vercel, Fly, Netlify, and the like) → load that platform's skill, project-local or installed, before running its CLI, the same way Shipping step 1 resolves the forge before the first PR operation.",
+      "rationale": "Policy from Michael Denyer's pstack-claude: load the platform's skill before a deploy."
+    },
+    {
+      "pattern": "Copy its steps into the todolist tool first.",
+      "files": "^skills/poteto-mode/SKILL\\.md$",
+      "replacement": "Copy its steps into the todolist tool first. Keep the todolist in the session's task tool when it has one, such as `update_plan` on Codex. Without one, keep it as an uncommitted Markdown checklist at `.audit/<task-slug>.todo.md` in the work dir, beside the decision trail, so sessions that share a checkout never write one file.",
+      "rationale": "Policy from Michael Denyer's pstack-claude: one todolist per session, never a shared file."
+    },
+    {
+      "pattern": "No \"standing by\" reply that waits on a nested agent.",
+      "files": "^skills/poteto-mode/playbooks/feature\\.md$",
+      "replacement": "No \"standing by\" reply that waits on a nested agent. **A file-writing delegate works in your checkout while you write nothing, or in its own worktree from `HEAD`, per poteto-mode's [Subagents](../SKILL.md#subagents) section.** Commit what it builds on first, and name that base commit in the brief. Do not write files or run a suite in a worktree a delegate still holds. Fencing a file in the brief's prose is not a lock (**principle-separate-before-serializing-shared-state**).",
+      "rationale": "Policy from Michael Denyer's pstack-claude: a writer owns its checkout or its own worktree."
+    },
+    {
+      "pattern": "Run `/deslop` over the diff before commit.",
+      "files": "^skills/poteto-mode/playbooks/opening-a-pr\\.md$",
+      "replacement": "Run `/deslop` over the diff before commit. Before you commit, merge, or deploy from a worktree, stop every live worker that holds it with `orca orchestration worker-stop --dispatch <id>`, which also stops the helpers it started, and confirm each stop with `orca orchestration worker-show --dispatch <id>`. A worker's helpers do not inherit its spec, so a read-only instruction never reaches them. Then run `git status` and read the tree you are about to ship.",
+      "rationale": "Policy from Michael Denyer's pstack-claude: stop every agent that holds a worktree before shipping from it."
+    },
+    {
+      "pattern": "`gh pr merge <pr> --squash`. On Origin",
+      "files": "^skills/poteto-mode/playbooks/shipping\\.md$",
+      "replacement": "`gh pr merge <pr> --squash --match-head-commit <head>`, where `<head>` is the current head SHA whose verdict survives step 3's patch-id rule, so a head pushed after that check cannot land. On Origin",
+      "rationale": "Policy from Michael Denyer's pstack-claude: merge only the head the verdict covers."
+    },
+    {
+      "pattern": "[-b <pr-base-ref>] [repo-path]` (principle-build-the-lever). Without `-b` it checks `MERGED` against `origin/HEAD`, so pass `-b origin/<branch>` when PRs target another branch.",
+      "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
+      "replacement": "[-b <pr-base-ref>] [--fetch] [repo-path]` (principle-build-the-lever). Without `-b` it checks `MERGED` against `origin/HEAD`, so pass `-b origin/<branch>` when PRs target another branch. It writes nothing to the repository unless `--fetch` refreshes that base from origin first.",
+      "rationale": "Fixes cursor/plugins#449: the audit is read-only unless asked to fetch."
+    },
+    {
+      "pattern": "`scratch:N` is untracked throwaway, safe to drop, but name the files. Per Autonomy, clean and merged and not-in-use proceeds. `wip` and in-use pause.",
+      "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
+      "replacement": "`scratch:N` is N untracked paths. Name them and get a decision, then delete only the ones the user approves with `git --literal-pathspecs -C <path> clean -fd -- <file>...`, so a name such as `notes[1].md` matches only itself. `ignored:N` is N ignored paths outside the build and cache directories the audit names, such as `.env` or `.claude/settings.local.json`, which may exist nowhere else. List them with the call the audit counts from, `git -C <path> status --porcelain --untracked-files=normal --ignored=matching`. `reflog:N` is N commits that no branch, tag, or remote reaches, kept only by the worktree's HEAD or its reflog, such as work committed on a detached HEAD. They are HEAD or among the entries `git -C <path> reflog` prints, and `git branch <name> <sha>` keeps one. `unknown` means git could not read the worktree, so treat it as `wip`. When `git worktree list` marks it `prunable`, its directory is gone, a plain remove does not refuse it, and removing it drops its HEAD and HEAD reflog. Its `<id>` is the directory under `.git/worktrees/` whose `gitdir` file names its path. From the main checkout, `git log -1 worktrees/<id>/HEAD` shows its HEAD and `git reflog show worktrees/<id>/HEAD` its reflog. Remove it per path in step 5, never with a bulk prune. Per Autonomy, clean and merged and not-in-use proceeds. `wip`, `unknown`, `scratch`, `ignored`, `reflog`, and in-use pause.",
+      "rationale": "Fixes cursor/plugins#449: never drop untracked, ignored, or reflog-only work without a decision."
+    },
+    {
+      "pattern": "5. Prune the confirmed set. Per path, `git worktree remove --force <path>`. If the dir survives on ignored build artifacts, `rm -rf` it, then `git worktree prune`. Branch refs survive, so no commits are lost.",
+      "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
+      "replacement": "5. Prune the confirmed set. Per path, run a plain `git worktree remove <path>`. It deletes every ignored file with the directory, and under a `status.showUntrackedFiles=no` config every untracked file too, so a worktree with `scratch` or `ignored` waits for the user's decision from step 4. It refuses a worktree with tracked edits or a lock, and that refusal is the stop. Leave the worktree, report it, and never add a force flag or delete the directory by hand. Branch refs survive, so commits on the worktree's branch are kept. The worktree's HEAD reflog goes with it, which is why step 4 holds `reflog`.",
+      "rationale": "Fixes cursor/plugins#449: a plain remove whose refusal is the stop, never a force flag."
+    }
+  ],
+  "denylist": [
+    {
+      "token": ".cursor/",
+      "hint": "Cursor config path; name the Orca or agent path"
+    },
+    {
+      "regex": "\\.mdc\\b|alwaysApply",
+      "hint": "Cursor rule file; Orca uses the model sheet"
+    },
+    {
+      "regex": "\\bAskQuestion\\b",
+      "hint": "Cursor's question tool; ask the user, naming AskUserQuestion on Claude Code where a structured question matters"
+    },
+    {
+      "regex": "`Task`|\\bTask (?:(?:tool|subagent|calls?|spawn|schema|response)\\b|`model`)|\\bvia Task\\b",
+      "hint": "Cursor's subagent tool; Orca dispatches with orca orchestration worker-start (scripts/fanout)"
+    },
+    {
+      "token": "subagent_type",
+      "hint": "Cursor agent type; on Orca a persona is a worker spec that reads <plugin root>/agents/<name>.md"
+    },
+    {
+      "regex": "\\b(?:run|is)_background\\b",
+      "hint": "Cursor background flag; Orca workers always run in the background"
+    },
+    {
+      "token": "generalPurpose",
+      "hint": "Cursor agent type; an Orca worker"
+    },
+    {
+      "regex": "readonly(?::| strips|/Ask)|\\bAsk mode\\b",
+      "hint": "Cursor readonly mode; on Orca a read-only worker gets a spec sentence"
+    },
+    {
+      "regex": "agent-transcripts|the system prompt names",
+      "hint": "Cursor transcripts; read Orca sessions with orca search and their transcript files"
+    },
+    {
+      "regex": "(?:^|[\\s`(])/loop\\b(?! until)",
+      "hint": "Cursor /loop; the agent's own timer, or a watcher loop inside the turn"
+    },
+    {
+      "regex": "\\bcloud[- ](?:agents?|VMs?|workers?|work|default)\\b|cloud_base_branch|environment: \"|Cursor dashboard",
+      "hint": "Cursor cloud agents; Orca workers in new worktrees"
+    },
+    {
+      "token": "create-skill",
+      "hint": "Cursor built-in; the harness's skill-authoring skill"
+    },
+    {
+      "regex": "control-(?:ui|cli)",
+      "hint": "cursor-team-kit driver; the project's verify skill or Orca's browser (orca tab, orca snapshot) or orca emulator"
+    },
+    {
+      "regex": "cursor-team-kit|Thermos plugin",
+      "hint": "the port carries these skills in this plugin"
+    },
+    {
+      "regex": "(?<![\\w./<>-])pstack/skills/|origin/main:pstack/",
+      "hint": "Lauren's repo-relative path; use <plugin root>/skills/"
+    },
+    {
+      "regex": "(?<!/)grok-\\d",
+      "hint": "Cursor model slug; point at the Models section (an Orca entry such as grok/grok-4.7 is allowed)"
+    },
+    {
+      "regex": "(?<![a-z0-9-]/)\\b(?:claude|gpt|gemini|composer)-[0-9a-z.-]*-(?:max|fast|xhigh|high|medium|low|thinking)\\b",
+      "hint": "Cursor model slug with an effort suffix; point at the Models section"
+    },
+    {
+      "regex": "\\bCursor\\b|cursor\\.com",
+      "hint": "Cursor product reference; check whether the sentence applies on Orca"
+    },
+    {
+      "regex": "Custom Modes?\\b|\\bsidebar\\b|Agents Window|/add-plugin",
+      "hint": "Cursor UI; describe the Orca or agent equivalent"
+    },
+    {
+      "regex": "(?:^|[\\s`(])/goal\\b|\\bmcps/",
+      "hint": "Cursor-only mechanism"
+    },
+    {
+      "regex": "(?:^|[\\s`(])/visualize\\b",
+      "hint": "Cursor's canvas command; show the page with the chat's own visuals tool"
+    },
+    {
+      "regex": "\\bProject (?:tracker|store)\\b",
+      "hint": "Cursor Projects; Orca keeps program state under ${XDG_STATE_HOME:-~/.local/state}/orca-pstack/"
+    },
+    {
+      "regex": "\\bdelegate_task\\b|orchestrator_capabilities|\\bt3_[a-z_]+|watch_pull_request|schedule_task|\\btask_(?:status|cancel)\\b|providerInstanceId|childThreadId|inheritedModel",
+      "hint": "a T3 tool; name the Orca command (orca orchestration ..., or scripts/fanout)"
+    },
+    {
+      "regex": "\\bT3\\b|t3-pstack",
+      "hint": "T3 product reference; this port runs on Orca"
+    }
+  ]
+}

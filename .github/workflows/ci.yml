@@ -1,0 +1,232 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generated:
+    name: Generated files current
+    runs-on: ubuntu-latest
+    steps:
+      # The repository is private and the checkout keeps no credentials, so
+      # the generator's own fetch of origin/main fails; the full history gives
+      # the frozen-hooks check the origin/main ref to compare with instead.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Check generated files and plugin invariants
+        run: bun tools/generate.mjs --check
+      - name: Tool and invariant fixture tests
+        run: bun test tests/ --timeout 120000
+
+  windows-hooks:
+    name: Windows session hooks
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Test Windows session hooks
+        run: bun test --timeout 10000 tests/session-hook-windows.test.mjs
+        env:
+          PSTACK_REQUIRE_WINDOWS_HOOK: "1"
+      - name: Test the installer's CLI launch
+        run: bun test --timeout 30000 tests/install-cli.test.mjs
+
+  forks:
+    name: Fork registry
+    runs-on: ubuntu-latest
+    steps:
+      # The full history holds the pull request's base commit, which the
+      # checkout cannot fetch later: the repository is private and keeps no
+      # credentials.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      # A dry-run sync to the SHA already pinned compares the port with
+      # upstream as it stands, and fails on a fork tools/forks.json lacks or
+      # an entry whose path is not forked. bash ignores the exit status of a
+      # process substitution, so jq fills a variable first. Fed straight to
+      # the loop, a jq error runs it zero times and the step passes.
+      - name: Check every fork from upstream is declared
+        run: |
+          set -eo pipefail
+          components=$(jq -r '.components | to_entries[] | "\(.key) \(.value.sha)"' tools/upstream.json)
+          if [ -z "$components" ]; then
+            echo "tools/upstream.json lists no components"
+            exit 1
+          fi
+          failed=0
+          while read -r component sha; do
+            bun tools/sync.mjs "$component" "$sha" --dry-run | tee "$RUNNER_TEMP/sync-$component.txt" || failed=1
+          done <<< "$components"
+          exit "$failed"
+      # Annotates rather than fails: generated edits and declared forks are
+      # legitimate, but a reviewer should see every upstream skill file a PR
+      # touches. A port-only file, from the dry runs above, has no upstream.
+      - name: Warn on upstream skill files the pull request changes
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git cat-file -e "$BASE_SHA^{commit}"
+          declare -A forks port_only
+          while IFS= read -r path; do forks[$path]=1; done < <(jq -r '.[] | keys[]' tools/forks.json)
+          while IFS= read -r path; do port_only[$path]=1; done < <(
+            awk '/^port-only: / { listed = 1; next } listed && /^  / { print $1; next } { listed = 0 }' "$RUNNER_TEMP"/sync-*.txt
+          )
+          git diff --name-only "$BASE_SHA" HEAD -- plugins/pstack/skills |
+            while IFS= read -r path; do
+              if [[ -v forks[$path] ]]; then
+                echo "::warning file=$path::Declared fork changed. Update its why in tools/forks.json if the edit changes what the fork does."
+              elif [[ ! -v port_only[$path] ]]; then
+                echo "::warning file=$path::Upstream skill file changed. An edit that departs from upstream needs an entry in tools/forks.json."
+              fi
+            done
+
+  scripts:
+    name: Vendored bun tooling
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/pstack/skills/poteto-mode/scripts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        run: bun test watch-pr
+      # Upstream's scripts are not Prettier output, so this checks the port's
+      # own TypeScript. Pinned here, not in package.json, so bun.lock stays
+      # identical to upstream's.
+      - name: Check formatting
+        run: bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/verdicts.test.ts
+
+  # The same test step as upstream's validate-plugins.yml, on the Node 22 it
+  # uses, the oldest line the statechart launcher runs TypeScript on.
+  # Upstream installs fast-check outside a lockfile, so the root bun.lock
+  # pins the version the statechart scripts' package.json names. node --test
+  # passes on a glob that matches nothing, so failglob fails the step
+  # instead. The runner has no TLC, so the statechart tests that need it
+  # skip.
+  skill-scripts:
+    name: Skill script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Test skill scripts
+        run: |
+          shopt -s failglob
+          node --disable-warning=ExperimentalWarning --test plugins/pstack/skills/*/scripts/test/*.test.ts
+
+  shellcheck:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run shellcheck
+        run: |
+          shellcheck --version
+          find . -path ./.git -prune -o -path '*/node_modules' -prune -o -name '*.sh' -print |
+            sed 's#^\./##' | sort | tee /dev/stderr | xargs shellcheck --severity=warning
+          # fanout is a POSIX sh launcher with no .sh suffix.
+          shellcheck --severity=warning plugins/pstack/skills/poteto-mode/scripts/fanout
+
+  actionlint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # This job and the two below reach for their tool through docker or npx
+      # because allowed_actions permits only GitHub-owned actions, verified
+      # creators, oven-sh/setup-bun and zizmorcore/zizmor-action.
+      #
+      # The 1.7.12 tag is mutable, so the digest is what actually pins this.
+      # Resolved with: docker buildx imagetools inspect rhysd/actionlint:1.7.12
+      - name: Run actionlint
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
+            -no-color
+
+  markdownlint:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Rule selection and the reasoning behind it live in
+      # .markdownlint-cli2.jsonc, which the tool picks up from the repo root.
+      - name: Run markdownlint
+        run: npx --yes markdownlint-cli2@0.18.1 '**/*.md'
+
+  links:
+    name: Markdown links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # --offline resolves relative file and fragment targets and skips every
+      # remote URL, so a contributor's PR never fails on someone else's link
+      # rot. tools/validate-skills.mjs already covers the skills tree; this
+      # reaches the README, CHANGES, CONTRIBUTING and the other top-level docs.
+      # Upstream's prompt templates write `(url)` as a placeholder link, which
+      # validate-skills.mjs also skips, so a bare `url` file target is excluded.
+      #
+      # Resolved with: docker buildx imagetools inspect lycheeverse/lychee:0.24.2
+      - name: Check relative links and fragments
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
+            lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d \
+            --offline --no-progress --include-fragments \
+            --exclude 'file://.*/url$' \
+            --exclude-path node_modules --exclude-path .git '**/*.md'

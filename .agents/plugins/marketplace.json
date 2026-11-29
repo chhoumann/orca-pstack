@@ -1,0 +1,23 @@
+{
+  "name": "orca-pstack",
+  "interface": {
+    "displayName": "orca-pstack"
+  },
+  "plugins": [
+    {
+      "name": "orca-pstack",
+      "source": {
+        "source": "local",
+        "path": "./plugins/pstack"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL",
+        "products": [
+          "CODEX"
+        ]
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
