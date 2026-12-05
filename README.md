@@ -12,7 +12,7 @@ npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.2.0 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.2.1 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's managed Codex homes mirror `~/.codex`, and the Orca setting below turns the plugin on for Orca's launches only.
