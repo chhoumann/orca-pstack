@@ -1,5 +1,25 @@
 # Changes
 
+## 0.2.4 - Three skills name Orca's mechanisms where they named T3's
+
+Three substitutions came from t3-pstack 2.8.0 with T3's replacement unchanged, so three skills sent an Orca chat to things that exist only in T3 Code:
+
+- **worktree-cleanup**, step 3, said a worktree can be in use "even when their names never show in the thread list". Orca has no thread list. It now reads "never show in `orca worktree ps`", the list step 2 already reads.
+- **recall**, step 3, had each block cite "the thread ID". An Orca chat is named by its Orca session ID, the ID `orca agent read` takes, so each block now cites "the chat's Orca session ID".
+- **ketchup** drew numbers as "an `html_render` chart", a T3 tool. It now says "a chart for numbers, shown inline with the chat's own visuals tool where it has one", as its other visuals sentence already did.
+
+Two new denylist entries, `\bthread (?:list|IDs?)\b` and `\bhtml_(?:render|preview)\b`, fail a sync that writes these terms again. The rule rationales also no longer cite sections of t3-pstack's `t3-tools.md`, which this repo never had. That change is to rationales only.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`, pstack 0.15.51. It is a patch release, since it fixes skill text. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux with Orca 1.4.290:
+
+- With the two denylist entries and the old rules, the pstack dry run at `aa9d1df` failed on exactly `ketchup/SKILL.md:43`, `poteto-mode/playbooks/worktree-cleanup.md:5`, and `recall/SKILL.md:19`, and the other two components passed. With the new rules, all three dry runs exit 0.
+- `orca --help` lists no thread list. `orca agent read` read a chat by the `structuredSession.sessionId` that `orca search` returned, and it refused the hit's other UUID. A worktree added outside Orca did not show in `orca worktree ps` for this repo, whose non-Orca worktree visibility is `hide`.
+- `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 455, skips 81, and fails 0, on 536 tests.
+
+No headless or Orca chat was run on the new text.
+
 ## 0.2.3 - poteto-mode treats the sheet setup-pstack writes as current
 
 poteto-mode told a chat that a model sheet without a `# defaults: 3` line came from an older setup, and to tell the user once per session to rerun `/setup-pstack`. orca-pstack numbers its sheet's defaults from 1. `/setup-pstack` has written `# defaults: 1` since 0.1.0, and no orca-pstack setup ever wrote 3, so a chat that followed the text called every sheet stale. Since 0.2.2 the session-start hook shows the `# defaults:` line to every Orca chat. On the 0.2.2 plugin, with the sheet `/setup-pstack` writes, a headless Claude Code chat told the user that the sheet "has `# defaults: 1`, but the current format needs `# defaults: 3`" and to rerun `/setup-pstack`. On this release, the same chat with the same sheet and prompt said the sheet is up to date. That is one run of each.
