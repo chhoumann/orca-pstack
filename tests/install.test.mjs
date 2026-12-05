@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
-import { AppServer, pinCheck } from "../tools/install/codex.mjs";
+import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
 import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
@@ -373,6 +373,21 @@ describe("doctor's check of a Codex marketplace's pin", () => {
         detail,
         fix: FIX,
       })),
+    );
+  });
+});
+
+// Doctor reads the plugin through an app-server started with Orca's override,
+// so an installed plugin that is still off there is off in a config layer
+// above the override, such as an admin's managed_config.toml. No rerun of
+// the installer writes that layer.
+describe("doctor's check that the Codex plugin loads with Orca's override", () => {
+  test("says to rerun only when the plugin is not installed, and otherwise names the config above the override", () => {
+    expect(loadsCheck({ installed: true, enabled: true }, FIX)).toEqual({ name: "loads with Orca's override", ok: true, detail: "yes" });
+    expect(loadsCheck({ installed: false, enabled: false }, FIX)).toEqual({ name: "loads with Orca's override", ok: false, detail: "no", fix: FIX });
+    expect(loadsCheck({ installed: true, enabled: false }, FIX).fix).toBe(
+      "a Codex config above Orca's override, such as an admin-managed /etc/codex/managed_config.toml, turns it off, " +
+        'and rerunning the installer cannot change that; turn plugins."orca-pstack@orca-pstack" on there, or ask its admin to',
     );
   });
 });
