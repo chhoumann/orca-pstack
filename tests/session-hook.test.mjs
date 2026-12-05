@@ -1,7 +1,8 @@
 // The session-start hook speaks only in an Orca session that no T3 Code
 // marker claims (docs/COEXISTENCE.md 1.1), and only while the machine's sheet
-// leaves it on. Each case runs session-start.sh the way its runtime's hooks
-// file does, with a clean environment, so the user's own shell decides nothing.
+// leaves it on. When it speaks, the sheet's role lines follow the routing
+// text. Each case runs session-start.sh the way its runtime's hooks file does,
+// with a clean environment, so the user's own shell decides nothing.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { hooksFile as antigravityHooksFile } from "../tools/install/antigravity.mjs";
-import { sheetCases, writeSheet } from "./session-hook-sheets.mjs";
+import { naming, sheetCases, withSheet, writeSheet } from "./session-hook-sheets.mjs";
 
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
 const context = readFileSync(join(pluginRoot, "hooks/session-start-context.md"), "utf8");
@@ -27,15 +28,17 @@ const COMMANDS = {
 const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "26f15a8b-a27d-4bf4-8453-cae0560bbc29", ORCA_STRUCTURED_SESSION: "1", CLAUDE_CODE_ENTRYPOINT: "orca" };
 const ORCA_PANE = { ORCA_PANE_KEY: "tab-1:leaf-1", ORCA_WORKTREE_ID: "repo::/work" };
 
+// The output names the sheet's path as `<sheet>`.
 function runHook(runtime, env, { sheet } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "orca-pstack hook "));
   try {
     const plugin = join(fixture, "plugin with spaces");
     const home = join(fixture, "home");
+    const sheetPath = join(home, ".config/orca-pstack/models.md");
     cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
     cpSync(join(pluginRoot, "skills/setup-pstack/scripts"), join(plugin, "skills/setup-pstack/scripts"), { recursive: true });
     mkdirSync(join(home, ".config/orca-pstack"), { recursive: true });
-    if (sheet !== undefined) writeSheet(join(home, ".config/orca-pstack/models.md"), sheet);
+    if (sheet !== undefined) writeSheet(sheetPath, sheet);
     const antigravity = runtime === "antigravity";
     const command = antigravity ? COMMANDS.antigravity : COMMANDS[runtime].replaceAll("${CLAUDE_PLUGIN_ROOT}", plugin);
     const r = spawnSync("/bin/sh", ["-c", command], {
@@ -43,19 +46,19 @@ function runHook(runtime, env, { sheet } = {}) {
       env: { PATH: process.env.PATH, HOME: home, ...(antigravity ? { PLUGIN_ROOT: plugin } : { CLAUDE_PLUGIN_ROOT: plugin }), ...env },
       encoding: "utf8",
     });
-    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+    return { status: r.status, stdout: naming(r.stdout, sheetPath), stderr: r.stderr };
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
 }
 
-// What a runtime prints when the hook speaks, and when it stays silent.
-const spoken = (runtime) =>
+// What a runtime prints when the hook speaks `text`, and when it stays silent.
+const spoken = (runtime, text = context) =>
   runtime === "antigravity"
-    ? JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }) + "\n"
+    ? JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) + "\n"
     : runtime === "devin"
-      ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) + "\n"
-      : context;
+      ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }) + "\n"
+      : text;
 const silent = (runtime) => (runtime === "antigravity" || runtime === "devin" ? "{}\n" : "");
 
 const T3_MARKERS = [
@@ -66,6 +69,10 @@ const T3_MARKERS = [
   ["a T3 Antigravity profile as GEMINI_HOME", { GEMINI_HOME: "/Users/x/.t3/userdata/providers/antigravity/ac0a3dfd" }],
 ];
 
+// A sheet whose role line needs escaping in a JSON reply.
+const ROLE_SHEET = '# defaults: 1\n# a comment\nbug-fix: "a\\b"\tcafé 中文\nsession hook: on\n';
+const ROLE_LINES = ["# defaults: 1", 'bug-fix: "a\\b"\tcafé 中文'];
+
 describe.each(Object.keys(COMMANDS))("%s", (runtime) => {
   test("an Orca chat gets the routing text", () => {
     const r = runHook(runtime, ORCA_CHAT);
@@ -73,18 +80,24 @@ describe.each(Object.keys(COMMANDS))("%s", (runtime) => {
     expect(r.stdout).toBe(spoken(runtime));
   });
 
+  test("an Orca chat gets the routing text and the sheet's role lines", () => {
+    const r = runHook(runtime, ORCA_CHAT, { sheet: ROLE_SHEET });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(spoken(runtime, withSheet(context, ROLE_LINES)));
+  });
+
   test("an Orca terminal pane gets the routing text", () => {
     expect(runHook(runtime, ORCA_PANE).stdout).toBe(spoken(runtime));
   });
 
   test("a plain terminal outside Orca stays silent", () => {
-    const r = runHook(runtime, {});
+    const r = runHook(runtime, {}, { sheet: ROLE_SHEET });
     expect(r.status).toBe(0);
     expect(r.stdout).toBe(silent(runtime));
   });
 
   test.each(T3_MARKERS)("an Orca session that %s claims stays silent", (_, marker) => {
-    expect(runHook(runtime, { ...ORCA_PANE, ...ORCA_CHAT, ...marker }).stdout).toBe(silent(runtime));
+    expect(runHook(runtime, { ...ORCA_PANE, ...ORCA_CHAT, ...marker }, { sheet: ROLE_SHEET }).stdout).toBe(silent(runtime));
   });
 
   // Orca's own environment carries T3CODE_TELEMETRY_ENABLED, so a prefix
@@ -100,12 +113,12 @@ describe.each(Object.keys(COMMANDS))("%s", (runtime) => {
 });
 
 describe("the machine's sheet", () => {
-  test.each(sheetCases.map((c) => [c.name, c]))("%s", (_, { sheet, off }) => {
-    expect(runHook("claude", ORCA_CHAT, { sheet }).stdout).toBe(off ? "" : context);
+  test.each(sheetCases.map((c) => [c.name, c]))("%s", (_, { sheet, off, shown }) => {
+    expect(runHook("claude", ORCA_CHAT, { sheet }).stdout).toBe(off ? "" : withSheet(context, shown));
   });
 
   test("an off sheet keeps a JSON runtime's reply valid", () => {
-    expect(runHook("antigravity", ORCA_CHAT, { sheet: "session hook: off\n" }).stdout).toBe("{}\n");
+    expect(runHook("antigravity", ORCA_CHAT, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("{}\n");
   });
 });
 
