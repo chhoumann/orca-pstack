@@ -50,11 +50,12 @@ export function doctorAntigravity(target, { pluginRoot, version, skills, hint, p
   const whole = copyIntact(path, layout(pluginRoot, skills, platform));
   const on = enabled(target);
   const stray = join(target.dir, "config", "plugins", "t3-pstack");
+  const owned = ownsCopy(path, ANTIGRAVITY_MANIFEST);
   return [
     check(
       "installed",
-      ownsCopy(path, ANTIGRAVITY_MANIFEST) && installed === version && whole,
-      !ownsCopy(path, ANTIGRAVITY_MANIFEST)
+      owned && installed === version && whole,
+      !owned
         ? `${path} is not an orca-pstack copy`
         : !installed
           ? "not installed"
@@ -63,7 +64,7 @@ export function doctorAntigravity(target, { pluginRoot, version, skills, hint, p
             : whole
               ? installed
               : `${installed}, but its files at ${path} are missing or changed`,
-      hint,
+      owned ? hint : `move it, then ${hint}`,
     ),
     check("enabled", on, on ? "yes" : `no, ${join(target.dir, "config", "config.json")} turns it off`, `turn ${NAME} on in that file's "plugins" map`),
     check(

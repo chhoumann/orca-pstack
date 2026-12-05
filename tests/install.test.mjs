@@ -3,7 +3,7 @@
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -427,6 +427,34 @@ describe("the CLI", () => {
     expect(r.stdout).toContain("Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin");
     expect(r.status).toBe(0);
     expect(existsSync(join(home, ".local"))).toBe(false);
+  });
+
+  // install never replaces a folder it cannot tell is its own copy, so doctor
+  // must say to move one, and install must succeed once the user has.
+  test("doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
+    const bin = fakeBin(join(home, "bin"), "claude", "agy");
+    const folders = { claude: join(home, ".local/share/orca-pstack/plugin"), antigravity: join(home, ".gemini/config/plugins/orca-pstack") };
+    for (const dir of Object.values(folders)) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "notes.md"), "mine\n");
+    }
+    const run = (command) => {
+      const r = spawnSync(process.execPath, [cli, command, "--source", root, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      return JSON.parse(r.stdout).homes;
+    };
+    const installed = (homes, harness) => homes.find((h) => h.harness === harness).checks.find((c) => c.name === "installed");
+    const doctor = run("doctor");
+    for (const [harness, dir] of Object.entries(folders)) {
+      expect(installed(doctor, harness).fix, harness).toBe(`move it, then rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\``);
+      renameSync(dir, `${dir}.mine`);
+    }
+    run("install");
+    const after = run("doctor");
+    for (const harness of Object.keys(folders)) expect(installed(after, harness)).toEqual({ name: "installed", ok: true, detail: version });
   });
 
   test("a bad command prints the usage and exits 2", () => {

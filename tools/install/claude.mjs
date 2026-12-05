@@ -31,11 +31,12 @@ export function t3PstackInClaude(home) {
 export function doctorClaude(target, { pluginRoot, version, skills, hint }) {
   const installed = copiedVersion(target.dir, MANIFEST);
   const whole = copyIntact(target.dir, { pluginRoot, skills, manifest: MANIFEST, files: HOOK_FILES });
+  const owned = ownsCopy(target.dir, MANIFEST);
   return [
     check(
       "installed",
-      ownsCopy(target.dir, MANIFEST) && installed === version && whole,
-      !ownsCopy(target.dir, MANIFEST)
+      owned && installed === version && whole,
+      !owned
         ? `${target.dir} is not an orca-pstack copy`
         : !installed
           ? "not installed"
@@ -44,7 +45,7 @@ export function doctorClaude(target, { pluginRoot, version, skills, hint }) {
             : whole
               ? installed
               : `${installed}, but its files are missing or changed`,
-      hint,
+      owned ? hint : `move it, then ${hint}`,
     ),
   ];
 }

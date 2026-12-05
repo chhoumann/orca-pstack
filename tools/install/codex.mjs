@@ -231,14 +231,15 @@ function isPinned(hook, pin) {
   );
 }
 
-// Why `codex plugin add` runs: a first install, an update, a cache with
-// missing files, or a disabled plugin, since Codex has no enable command.
-// Null when the home is already at `version`.
+// Why `codex plugin add` runs: a first install, an update, or a cache with
+// missing files. Null when the home is already at `version`. A plugin that
+// is off under Orca's override, as an admin's managed config can make it,
+// gets no step, since `codex plugin add` writes config.toml, which ranks
+// below the override.
 function codexStep(state, version) {
   if (!state.installed) return "install";
   if (state.versions.length && state.versions.join() !== version) return "update";
   if (!state.intact) return "repair";
-  if (!state.enabled) return "enable";
   return null;
 }
 
@@ -262,7 +263,7 @@ export async function installCodex(home, { source, trusted, version, skills, cod
   const step = codexStep(before, version);
   if (step) {
     // A local marketplace is read in place; a Git one is a snapshot to refresh.
-    if (step !== "enable" && !source.local) plugin("marketplace", "upgrade", MARKETPLACE);
+    if (!source.local) plugin("marketplace", "upgrade", MARKETPLACE);
     plugin("add", PLUGIN_ID);
     const after = installedVersions(home.dir).join(", ");
     steps.push(
@@ -270,7 +271,6 @@ export async function installCodex(home, { source, trusted, version, skills, cod
         install: `installed ${after}`,
         update: updated(before.versions.join(", "), after, version),
         repair: `reinstalled ${after}, whose files were missing`,
-        enable: "enabled it",
       }[step],
     );
   }

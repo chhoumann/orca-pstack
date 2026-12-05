@@ -1,9 +1,9 @@
 // What the Claude Code and Codex halves of the installer share: the plugin's
-// ids, the marketplace sources it trusts, the CLI runner, file writes, and the
-// shape of a doctor check.
+// ids, the marketplace sources it trusts, the CLI runner, and the shape of a
+// doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
@@ -211,29 +211,8 @@ export function runCli(bin, args, env) {
   }
 }
 
-// A path beside `path` that nothing holds. Creating it with the `wx` flag or
-// symlinkSync fails rather than replace a file someone else put there.
+// A path beside `path` that nothing holds.
 export const tempBeside = (path) => join(dirname(path), `.${basename(path)}.${randomUUID()}.orca-pstack.tmp`);
-
-// A crash between the write and the rename leaves the old file whole. The
-// rename lands on the symlink's target, so a settings file one home links
-// from another stays shared. The new file takes the mode and, where the
-// system allows, the owner of the file it replaces, or of `like`.
-export function writeAtomic(path, text, like = path) {
-  const target = existsSync(path) ? realpathSync(path) : path;
-  const tmp = tempBeside(target);
-  writeFileSync(tmp, text, { flag: "wx" });
-  const old = statSync(like, { throwIfNoEntry: false });
-  if (old) {
-    chmodSync(tmp, old.mode & 0o7777);
-    try {
-      chownSync(tmp, old.uid, old.gid);
-    } catch (err) {
-      if (err.code !== "EPERM") throw err;
-    }
-  }
-  renameSync(tmp, target);
-}
 
 // An update step. A marketplace behind the installer, such as main before a
 // release merges, leaves the version where it was.
