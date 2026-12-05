@@ -27,6 +27,7 @@ if (-not $configRoot) {
     $configRoot = Join-Path $env:USERPROFILE '.config'
 }
 $sheet = Join-Path $configRoot 'orca-pstack\models.md'
+$lines = @()
 if ($speak -and (Test-Path -LiteralPath $sheet -PathType Leaf)) {
     # An unreadable sheet leaves the hook on, as session-start.sh does.
     try {
@@ -46,6 +47,12 @@ if (-not $speak) {
 
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $context = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'session-start-context.md'), [System.Text.Encoding]::UTF8)
+# The sheet's role lines follow the context, with its defaults and budget, as
+# session-start.sh writes them.
+$shown = @($lines | Where-Object { $_ -cmatch '^# (defaults|budget):' -or $_ -cnotmatch '^(#|session hook:|[ \t]*$)' })
+if (@($shown | Where-Object { $_ -cnotmatch '^#' }).Count) {
+    $context += "`nModel sheet ($sheet):`n" + (($shown | ForEach-Object { "$_`n" }) -join '')
+}
 if ($Runtime -eq 'antigravity') {
     # Antigravity reads a JSON reply and injects each step's text as a system
     # message. Escaped as session-start.sh escapes it, so both write the same bytes.

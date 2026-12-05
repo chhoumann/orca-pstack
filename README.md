@@ -12,7 +12,7 @@ npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.2.1 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.2.2 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's managed Codex homes mirror `~/.codex`, and the Orca setting below turns the plugin on for Orca's launches only.
@@ -36,7 +36,7 @@ Then run `/orca-pstack:setup-pstack` in an Orca chat. It writes the model sheet,
 Use poteto-mode to fix the search filter resetting when I change pages.
 ```
 
-The session-start hook tells each new Orca chat when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/orca-pstack:<name>` on Claude Code and Antigravity, `$orca-pstack:<name>` on Codex).
+The session-start hook tells each new Orca chat when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. It also shows the chat the model sheet's role lines, so the chat has each role's agent and model before it starts a worker. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/orca-pstack:<name>` on Claude Code and Antigravity, `$orca-pstack:<name>` on Codex).
 
 A delegated step runs as an Orca worker that `skills/poteto-mode/scripts/fanout` starts from the role's sheet line, at most four at a time. The reply ends with a dispatch ledger that `fanout ledger` reads from each worker's effective launch, and `fanout cleanup` releases each worker and removes the worktree and branch it made.
 

@@ -8,7 +8,7 @@ Tell `poteto-mode` your goal and it runs the workflow that fits: reproduce and r
 
 - Skills: upstream's skill text, with its Cursor mechanics rewritten for Orca. Each appears as `/orca-pstack:<name>`.
 - Agents: `poteto-agent`, `comment-sicko`, and the two thermo-nuclear reviewers, each read by path in an Orca worker's spec.
-- A session-start hook that tells each Orca chat when to enter `poteto-mode`, unless your model sheet turns it off. It stays silent outside Orca and in T3 Code.
+- A session-start hook that tells each Orca chat when to enter `poteto-mode` and shows it your model sheet's role lines, unless the sheet turns the hook off. It stays silent outside Orca and in T3 Code.
 - Local scripts for starting and cleaning up Orca workers, watching pull requests, checking plans, and auditing worktrees.
 
 ## Data handling

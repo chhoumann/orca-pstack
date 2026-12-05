@@ -1,6 +1,6 @@
 // session-start.ps1 is Codex's and Antigravity's hook on Windows. It must gate
-// on the same markers as session-start.sh, and speak and stay silent in the
-// same cases. The parity check runs everywhere. The runs need PowerShell, so
+// on the same markers as session-start.sh, speak and stay silent in the same
+// cases, and show the same sheet lines, so both write the same bytes. The parity check runs everywhere. The runs need PowerShell, so
 // they run on CI's Windows job, or anywhere pwsh is installed.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { writeSheet } from "./session-hook-sheets.mjs";
+import { naming, sheetCases, withSheet, writeSheet } from "./session-hook-sheets.mjs";
 
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
 const sh = readFileSync(join(pluginRoot, "hooks/session-start.sh"), "utf8");
@@ -40,19 +40,21 @@ test.skipIf(process.env.PSTACK_REQUIRE_WINDOWS_HOOK !== "1")("PowerShell is avai
   expect(powershell).toBeTruthy();
 });
 
+// The output names the sheet's path as `<sheet>`.
 function runHook(runtime, env, { sheet } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "orca-pstack windows hook "));
   try {
     const plugin = join(fixture, "plugin with spaces");
     const profile = join(fixture, "user profile");
+    const sheetPath = join(profile, ".config/orca-pstack/models.md");
     cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
     mkdirSync(join(profile, ".config/orca-pstack"), { recursive: true });
-    if (sheet !== undefined) writeSheet(join(profile, ".config/orca-pstack/models.md"), sheet);
+    if (sheet !== undefined) writeSheet(sheetPath, sheet);
     const r = spawnSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(plugin, "hooks/session-start.ps1"), ...(runtime === "antigravity" ? ["antigravity"] : [])], {
       env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, USERPROFILE: profile, HOME: profile, ...env },
       encoding: "utf8",
     });
-    return { status: r.status, stdout: r.stdout };
+    return { status: r.status, stdout: naming(r.stdout, sheetPath) };
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
@@ -60,11 +62,11 @@ function runHook(runtime, env, { sheet } = {}) {
 
 describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   const ORCA = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca" };
-  const json = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }) + "\n";
+  const json = (text = context) => JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) + "\n";
 
   test("an Orca session gets the routing text", () => {
     expect(runHook("codex", ORCA).stdout).toBe(context);
-    expect(runHook("antigravity", ORCA).stdout).toBe(json);
+    expect(runHook("antigravity", ORCA).stdout).toBe(json());
   });
 
   test("outside Orca it stays silent", () => {
@@ -86,8 +88,18 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
     expect(runHook("codex", { ...ORCA, T3CODE_TELEMETRY_ENABLED: "1" }).stdout).toBe(context);
   });
 
-  test("an off sheet silences it, UTF-16 included", () => {
-    expect(runHook("codex", ORCA, { sheet: "session hook: off\n" }).stdout).toBe("");
-    expect(runHook("codex", ORCA, { sheet: Buffer.from("\uFEFFsession hook: off\r\n", "utf16le") }).stdout).toBe("");
+  test.each(sheetCases.map((c) => [c.name, c]))("the sheet has %s", (_, { sheet, off, shown }) => {
+    expect(runHook("codex", ORCA, { sheet }).stdout).toBe(off ? "" : withSheet(context, shown));
+  });
+
+  test("Antigravity's reply carries the sheet's role lines in its one JSON string", () => {
+    const shown = ['bug-fix: "a\\b"\tcafé 中文'];
+    expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\n` }).stdout).toBe(json(withSheet(context, shown)));
+    expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\nsession hook: off\n` }).stdout).toBe("{}\n");
+  });
+
+  test("outside Orca a sheet with role lines adds nothing", () => {
+    expect(runHook("codex", {}, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
+    expect(runHook("codex", { ...ORCA, T3CODE_THREAD_ID: "t" }, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
   });
 });

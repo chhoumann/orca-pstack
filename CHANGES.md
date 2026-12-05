@@ -1,5 +1,48 @@
 # Changes
 
+## 0.2.2 - The session-start hook shows the model sheet's role lines
+
+The session-start hook now appends the model sheet's role lines after the routing text. This ports the hook change of t3-pstack 2.10.1 ([t3-pstack #104](https://github.com/chhoumann/t3-pstack/issues/104)). There, T3 chats picked a tool for their subagents before they had read the sheet. In t3-pstack's count, 11 of 25 T3 poteto-mode chats with subagents ran real work on the host's native `Agent` tool, outside the sheet.
+
+The routing text asked the chat to read the sheet before its first subagent or panel, but the hook injected only that instruction. A chat could start its first worker without each role's agent, model, and effort in front of it.
+
+This release claims no misroute rate for Orca. On the Linux agent host, 33 sessions received orca-pstack's routing text, 29 on Claude Code and 4 on Codex. Of those, 28 were dispatched Orca workers, which are leaves, and 5 were one-prompt smoke tests. None called a native subagent tool, and none started an Orca worker. The chats that start workers run on the coordinating machine, and their transcripts were not measured. The port is for parity with t3-pstack.
+
+**The hook shows the sheet.** `session-start.sh` already decoded the sheet to check `session hook: off`. When the hook speaks and the sheet has a role line, it now appends the sheet's path and its role lines. It keeps the `# defaults:` and `# budget:` lines, and it leaves out other comments, blank lines, and the `session hook:` line:
+
+```text
+Model sheet (/home/you/.config/orca-pstack/models.md):
+# defaults: 1
+# budget: large (xhigh)
+feature, refactoring: claude/claude-opus-5-5 effort=xhigh
+...
+```
+
+The lines take the same output path as the routing text. Claude Code and Codex get them as plain text, and Antigravity and Devin get them inside the same JSON string. `session-start.ps1` writes the same bytes on Windows.
+
+**The routing text says where the sheet is.** Its Orca paragraph now says that the role lines follow it. The chat reads the sheet file only when no lines are shown. The paragraph's worker rules do not change. A step that the playbook delegates runs as an Orca worker on its role's sheet entry, started with `scripts/fanout`, and an Orca worker is a leaf.
+
+**What is not ported.** t3-pstack 2.10.1 also names each host's native subagent tool (`Agent`, `spawn_agent`, `invoke_subagent`) in its routing text and keeps that tool for read-only searches. orca-pstack does not take that text. On Orca every subagent is an Orca worker, as poteto-mode's Dispatch on Orca section says, and the routing text agrees with that section.
+
+| Session | 0.2.1 | 0.2.2 |
+| --- | --- | --- |
+| Orca chat, sheet with role lines | Routing text, 1942 bytes | Routing text, 2021 bytes, and the sheet's lines |
+| Orca chat, no sheet, or no role line | Routing text, 1942 bytes | Routing text, 2021 bytes |
+| Sheet turns the hook off, outside Orca, or claimed by T3 | Nothing, or `{}` on Antigravity and Devin | The same |
+
+Neither `hooks/hooks.json` nor `hooks/codex-hooks.json` changes, and both pins in `tools/frozen-hooks.json` stay. `models.json` and Lauren's skill text do not change. Every changed file is port-only: the two session-start scripts, the routing text, both READMEs, and the tests.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`, pstack 0.15.51. It is a patch release, since it changes what the hook prints and adds no skill, capability, or harness. No user has to act. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux:
+
+- On 0.2.1's hook scripts and routing text, `tests/session-hook.test.mjs` and `tests/session-hook-windows.test.mjs` ran 102 tests. 78 passed, 1 skipped, and 23 failed, each failure with the `Model sheet (<sheet>):` lines missing. On this release's scripts, the same 102 tests pass 101, skip 1, and fail 0. The skip is the presence check that only CI's Windows job requires. PowerShell 7.7.0 ran the Windows file.
+- With this machine's real sheet, which has nine role lines, `session-start.sh` and `session-start.ps1` wrote the same bytes by `cmp`: 2794 for Codex and 2883 for Antigravity's JSON reply. mawk, gawk, `gawk --posix`, and busybox awk print the same sheet lines.
+- `tools/install.mjs install --source <checkout>` installed the plugin into a throwaway `HOME`. A `claude -p` session (Claude Code 2.1.337) with `CLAUDE_CODE_PLUGIN_DIRS` on the installed copy, and a `codex exec` session (codex-cli 0.174.0) with Orca's `-c plugins.orca-pstack@orca-pstack.enabled=true`, each recorded the routing text and then the sheet's path and 11 lines in its transcript. Each model quoted the `Model sheet` and `bug-fix:` lines back.
+- `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 452, skips 81, and fails 0. With PowerShell on `PATH` and `PSTACK_REQUIRE_WINDOWS_HOOK=1`, it passes 485, skips 48, and fails 0. The dry run of each component at `aa9d1df` exits 0, and shellcheck passes on `session-start.sh`.
+
+No run was on macOS or Windows, and none was in an Orca chat that starts workers.
+
 ## 0.2.1 - The Eval playbook and poteto-mode name Orca entries, not T3 targets
 
 Two rules carried over from t3-pstack 2.8.0 still wrote T3 Code's form into the derived skills, and Orca refused what they told the chat to pass.
