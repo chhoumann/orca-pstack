@@ -314,6 +314,8 @@ export function pinCheck(marketplace, tag, hint) {
   return check("marketplace pin", ref === tag, !marketplace ? "no marketplace" : ref === tag ? tag : `${ref ?? "none"}, expected ${tag}`, hint);
 }
 
+export const loadsCheck = ({ enabled }, hint) => check("loads with Orca's override", enabled, enabled ? "yes" : "no", hint);
+
 // One app-server session checks the marketplace source, lists the hooks, and
 // writes the trust. The write names the config version the source check read,
 // so Codex refuses it when config.toml changed in between. A config write
@@ -382,7 +384,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
         inConfig === false ? "yes, Orca's Codex arguments turn it on" : `no, plain Codex and T3 Code would load it too (enabled = ${inConfig ?? "unset"})`,
         hint,
       ),
-      check("loads with Orca's override", state.enabled, state.enabled ? "yes" : "no", hint),
+      loadsCheck(state, hint),
       check(
         "session-start hook trusted",
         hooks.length > 0 && hooks.every(good),
