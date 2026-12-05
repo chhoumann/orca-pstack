@@ -70,14 +70,26 @@ if $speak; then
   fi
 fi
 
+# The sheet's role lines follow the context, with its defaults and budget, so
+# a chat has each role's agent and model before it starts its first worker.
+# Other comments, blank lines, and the `session hook:` line stay out, and a
+# sheet with no role line adds nothing.
+sheet_lines() {
+  printf '%s\n' "$normalized" | sheet=$sheet awk '
+    /^# (defaults|budget):/ { lines = lines $0 "\n" }
+    !/^(#|session hook:|[ \t]*$)/ { lines = lines $0 "\n"; roles++ }
+    END { if (roles) printf "\nModel sheet (%s):\n%s", ENVIRON["sheet"], lines }'
+}
+
 if [ -n "$reply_head" ]; then
   if $speak; then
-    awk -v head="$reply_head" -v tail="$reply_tail" 'BEGIN { printf "%s\"", head }
+    sheet_lines | awk -v head="$reply_head" -v tail="$reply_tail" 'BEGIN { printf "%s\"", head }
       { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r"); printf "%s\\n", $0 }
-      END { print "\"" tail }' "$context"
+      END { print "\"" tail }' "$context" -
   else
     echo '{}'
   fi
 elif $speak; then
   cat "$context"
+  sheet_lines
 fi
