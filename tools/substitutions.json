@@ -283,8 +283,8 @@
     {
       "pattern": "and set the level the job needs.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
-      "replacement": "and set the level the job needs with the entry's reasoning option (`effort` on Claude, `reasoningEffort` on Codex and Grok, `thought_level` on Antigravity).",
-      "rationale": "The sheet: a T3 entry carries its reasoning level as a provider option, whose ID differs per provider"
+      "replacement": "and set the level the job needs with the entry's `effort=<level>`, or on Antigravity with the level in its model ID.",
+      "rationale": "The sheet: an Orca entry sets its level with effort=<level>, which Orca turns into each CLI's own flag, except on Antigravity, whose model ID carries the level (docs/FEASIBILITY.md, F3)"
     },
     {
       "pattern": "Opus 5.5 always runs its `-fast` slug.",
@@ -671,8 +671,8 @@
     {
       "pattern": "An agent that only dispatches, polls, or packs results runs on `claude-opus-5-5-medium-fast`.",
       "files": "^skills/poteto-mode/playbooks/",
-      "replacement": "An agent that only dispatches, polls, or packs results runs on `claudeAgent/claude-opus-5-5 effort=medium`.",
-      "rationale": "Model names: Cursor's -fast slug maps to the plain T3 model at the same effort"
+      "replacement": "An agent that only dispatches, polls, or packs results runs on the `swarm workers` entry (default in the **swarm** skill's Models section) at the `medium` level.",
+      "rationale": "Model names: mechanical work runs on the swarm workers role, whose sheet line or models.json default names the agent and model, at the level upstream gives"
     },
     {
       "pattern": "A local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path. Do not glob across `~/.cursor/projects/*/`, that crosses workspace boundaries and reads private chats from unrelated projects), a cloud-agent URL, or a pushed branch.",
@@ -953,6 +953,14 @@
     {
       "regex": "\\bdelegate_task\\b|orchestrator_capabilities|\\bt3_[a-z_]+|watch_pull_request|schedule_task|\\btask_(?:status|cancel)\\b|providerInstanceId|childThreadId|inheritedModel",
       "hint": "a T3 tool; name the Orca command (orca orchestration ..., or scripts/fanout)"
+    },
+    {
+      "regex": "\\bclaudeAgent/[a-z]",
+      "hint": "a T3 target; an Orca entry names an agent that orca agent installed lists, such as claude, or points at a role's entry"
+    },
+    {
+      "regex": "\\b(?:reasoningEffort|thought_level)\\b",
+      "hint": "a T3 provider option; an Orca entry sets effort=<level>, or on Antigravity the level in the model ID"
     },
     {
       "regex": "\\bT3\\b|t3-pstack",

@@ -1,7 +1,7 @@
 {
   "name": "orca-pstack",
   "displayName": "orca-pstack (pstack for Orca)",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "pstack for Orca on an Antigravity host: Lauren Tan's pstack with its Cursor mechanics rewritten in place for Orca, so subagents, panels, and fan-outs run as Orca workers.",
   "author": {
     "name": "Christian Bager Bach Houmann",
