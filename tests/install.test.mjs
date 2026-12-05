@@ -3,13 +3,15 @@
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
+import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
+import { AppServer, pinCheck } from "../tools/install/codex.mjs";
+import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
 import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
 
@@ -20,6 +22,16 @@ const skillDirs = spawnSync("ls", [join(pluginRoot, "skills")], { encoding: "utf
 const skills = new Map(skillDirs.map((name) => [name, readFileSync(join(pluginRoot, "skills", name, "SKILL.md"), "utf8")]));
 const models = JSON.parse(readFileSync(join(pluginRoot, "models.json"), "utf8"));
 const context = { pluginRoot, version, skills, hint: "rerun the installer" };
+const cli = join(root, "tools/install.mjs");
+const FIX = "rerun `npx -y github:chhoumann/orca-pstack install`";
+
+// A bin directory holding a stand-in for each named CLI, which the installer
+// only looks up on PATH.
+function fakeBin(dir, ...names) {
+  mkdirSync(dir, { recursive: true });
+  for (const name of names) writeFileSync(join(dir, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  return dir;
+}
 
 let home;
 beforeEach(() => {
@@ -61,12 +73,135 @@ describe("Claude Code copy", () => {
 });
 
 describe("Antigravity copy", () => {
+  const linux = { ...context, platform: "linux" };
+  const windows = { ...context, platform: "win32" };
+  const installedAt = (target) => join(target.dir, "config/plugins/orca-pstack");
+  // The hooks file agy reads from the copy, which runs its command in the copy
+  // with `sh -c` on Unix and `cmd /c` on Windows.
+  const agyHooks = (target) => JSON.parse(readFileSync(join(installedAt(target), "hooks.json"), "utf8"));
+  const agyHook = (command) => ({ "orca-pstack": { SessionStart: [{ type: "command", command }] } });
+  const SH_HOOK = agyHook("sh ./hooks/session-start.sh antigravity");
+  const POWERSHELL_HOOK = agyHook("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/session-start.ps1 antigravity");
+  const damaged = (target) => ({ name: "installed", ok: false, detail: `${version}, but its files at ${installedAt(target)} are missing or changed`, fix: context.hint });
+
   test("installs under config/plugins with the platform's hooks file, and never writes config/skills", () => {
     const target = { dir: join(home, ".gemini") };
     expect(installAntigravity(target, { ...context, platform: "darwin" })).toEqual([`installed ${version}`]);
     expect(readFileSync(join(target.dir, "config/plugins/orca-pstack/hooks.json"), "utf8")).toBe(hooksFile("darwin"));
     expect(existsSync(join(target.dir, "config/skills"))).toBe(false);
     expect(doctorAntigravity(target, { ...context, platform: "darwin" }).every((c) => c.ok)).toBe(true);
+  });
+
+  test("copies the plugin byte for byte, and a second run changes nothing", () => {
+    const target = { dir: join(home, ".gemini") };
+    expect(installAntigravity(target, linux)).toEqual([`installed ${version}`]);
+    for (const file of [ANTIGRAVITY_MANIFEST, "hooks/session-start.sh", "hooks/session-start.ps1", "skills/poteto-mode/SKILL.md"]) {
+      expect(readFileSync(join(installedAt(target), file))).toEqual(readFileSync(join(pluginRoot, file)));
+    }
+    expect(agyHooks(target)).toEqual(SH_HOOK);
+    expect(installAntigravity(target, linux)).toEqual([]);
+    expect(readdirSync(join(target.dir, "config/plugins"))).toEqual(["orca-pstack"]);
+    expect(doctorAntigravity(target, linux)).toEqual([
+      { name: "installed", ok: true, detail: version },
+      { name: "enabled", ok: true, detail: "yes" },
+      { name: "no t3-pstack copy here", ok: true, detail: "none", warn: true },
+    ]);
+  });
+
+  test("replaces an older copy whole, so a file the release dropped goes with it", () => {
+    const target = { dir: join(home, ".gemini") };
+    installAntigravity(target, linux);
+    writeFileSync(join(installedAt(target), ANTIGRAVITY_MANIFEST), JSON.stringify({ name: "orca-pstack", version: "0.0.9" }));
+    writeFileSync(join(installedAt(target), "dropped.md"), "gone in this release\n");
+    expect(doctorAntigravity(target, linux)[0]).toEqual({ name: "installed", ok: false, detail: `0.0.9, expected ${version}`, fix: context.hint });
+    expect(installAntigravity(target, linux)).toEqual([`updated 0.0.9 to ${version}`]);
+    expect(existsSync(join(installedAt(target), "dropped.md"))).toBe(false);
+    expect(readdirSync(join(target.dir, "config/plugins"))).toEqual(["orca-pstack"]);
+  });
+
+  test("reinstalls a copy whose skills are missing", () => {
+    const target = { dir: join(home, ".gemini") };
+    installAntigravity(target, linux);
+    rmSync(join(installedAt(target), "skills/how"), { recursive: true });
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+    expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+    expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
+  });
+
+  test("reinstalls a copy whose session-start hook files are missing or changed", () => {
+    const remove = (path) => rmSync(path);
+    const change = (path) => writeFileSync(path, "changed\n");
+    for (const [file, damage] of [
+      ["hooks/session-start.sh", remove],
+      ["hooks/session-start.ps1", remove],
+      ["hooks/session-start-context.md", change],
+      ["skills/setup-pstack/scripts/read-sheet.sh", remove],
+    ]) {
+      const target = { dir: join(home, file.replaceAll("/", "-")) };
+      installAntigravity(target, linux);
+      damage(join(installedAt(target), file));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+      expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+      expect(readFileSync(join(installedAt(target), file))).toEqual(readFileSync(join(pluginRoot, file)));
+    }
+  });
+
+  // The plugin's own root hooks.json is Devin's, which agy cannot read.
+  test("rewrites a hooks.json that is missing, Devin's, or another platform's", () => {
+    for (const [name, damage] of [
+      ["missing", (path) => rmSync(path)],
+      ["devin", (path) => cpSync(join(pluginRoot, "hooks.json"), path)],
+      ["windows", (path) => writeFileSync(path, `${JSON.stringify(POWERSHELL_HOOK, null, 2)}\n`)],
+    ]) {
+      const target = { dir: join(home, name) };
+      installAntigravity(target, linux);
+      damage(join(installedAt(target), "hooks.json"));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+      expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+      expect(agyHooks(target)).toEqual(SH_HOOK);
+      expect(doctorAntigravity(target, linux)[0]).toEqual({ name: "installed", ok: true, detail: version });
+    }
+  });
+
+  // Antigravity runs a hook with `cmd /c` on Windows, where `sh` is missing.
+  test("on Windows, writes a hooks.json that runs the PowerShell hook, and a second run changes nothing", () => {
+    const target = { dir: join(home, ".gemini") };
+    expect(installAntigravity(target, windows)).toEqual([`installed ${version}`]);
+    expect(agyHooks(target)).toEqual(POWERSHELL_HOOK);
+    expect(installAntigravity(target, windows)).toEqual([]);
+    expect(doctorAntigravity(target, windows).every((c) => c.ok)).toBe(true);
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+  });
+
+  // orca-pstack never replaces a folder it cannot tell is its own copy.
+  test("leaves a copy that lost its manifest as it is, and doctor fails it by path", () => {
+    const target = { dir: join(home, ".gemini") };
+    installAntigravity(target, linux);
+    rmSync(join(installedAt(target), ANTIGRAVITY_MANIFEST));
+    expect(() => installAntigravity(target, linux)).toThrow(`${installedAt(target)} exists and is not an orca-pstack copy`);
+    expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
+    expect(doctorAntigravity(target, linux)[0]).toMatchObject({ name: "installed", ok: false, detail: `${installedAt(target)} is not an orca-pstack copy` });
+  });
+
+  test("the installer CLI installs into the Antigravity home, with no claude or codex on PATH, and writes no other home", () => {
+    const bin = fakeBin(join(home, "bin"), "agy");
+    const run = (command) => {
+      const r = spawnSync(process.execPath, [cli, command, "--source", root, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      return JSON.parse(r.stdout).homes.find((h) => h.harness === "antigravity");
+    };
+    const first = run("install");
+    expect(first).toMatchObject({ dir: join(home, ".gemini"), steps: [`installed ${version}`] });
+    expect(first.checks.every((c) => c.ok)).toBe(true);
+    expect(JSON.parse(readFileSync(join(home, ".gemini/config/plugins/orca-pstack/hooks.json"), "utf8"))).toEqual(
+      process.platform === "win32" ? POWERSHELL_HOOK : SH_HOOK,
+    );
+    expect(run("update").steps).toEqual([]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here"]);
+    for (const dir of [".local", ".codex", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 
   test("warns of a t3-pstack copy that Orca's and plain agy sessions would load", () => {
@@ -78,11 +213,28 @@ describe("Antigravity copy", () => {
     expect(stray.fix).toContain("agy plugin uninstall t3-pstack");
   });
 
-  test("a config.json that turns the plugin off fails the enabled check", () => {
+  test("doctor fails a plugin that config.json turns off, and install never edits that config", () => {
     const target = { dir: join(home, ".gemini") };
-    installAntigravity(target, { ...context, platform: "darwin" });
-    writeFileSync(join(target.dir, "config/config.json"), JSON.stringify({ plugins: { "orca-pstack": { enabled: false } } }));
-    expect(doctorAntigravity(target, { ...context, platform: "darwin" }).find((c) => c.name === "enabled").ok).toBe(false);
+    installAntigravity(target, linux);
+    const config = join(target.dir, "config/config.json");
+    writeFileSync(config, JSON.stringify({ plugins: { "orca-pstack": { enabled: false } } }));
+    expect(installAntigravity(target, linux)).toEqual([]);
+    expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ plugins: { "orca-pstack": { enabled: false } } });
+    expect(doctorAntigravity(target, linux)[1]).toEqual({
+      name: "enabled",
+      ok: false,
+      detail: `no, ${config} turns it off`,
+      fix: 'turn orca-pstack on in that file\'s "plugins" map',
+    });
+  });
+
+  test("doctor reads a config.json that PowerShell wrote with a UTF-8 byte-order mark", () => {
+    const target = { dir: join(home, ".gemini") };
+    const config = join(target.dir, "config/config.json");
+    mkdirSync(join(config, ".."), { recursive: true });
+    writeFileSync(config, `\uFEFF${JSON.stringify({ plugins: { "orca-pstack": { enabled: false } } })}\n`);
+    expect(installAntigravity(target, linux)).toEqual([`installed ${version}`]);
+    expect(doctorAntigravity(target, linux)[1]).toMatchObject({ name: "enabled", ok: false, detail: `no, ${config} turns it off` });
   });
 });
 
@@ -118,6 +270,146 @@ describe("model sheet", () => {
     const [c] = doctorSheet(join(home, "models.md"), opts);
     expect(c.ok).toBe(false);
     expect(c.detail).toContain("does not start with <agentId>/<modelId>");
+  });
+});
+
+describe("a Codex home's marketplace source", () => {
+  const github = parseSource(HOME_REPO, "/home/u");
+  const fork = parseSource("someone/orca-pstack", "/home/u");
+  const remove = "remove it with `CODEX_HOME=/c codex plugin marketplace remove orca-pstack`";
+
+  test("from another source fails naming it, and passes when it is this run's --source", () => {
+    const elsewhere = join(home, "elsewhere");
+    mkdirSync(elsewhere);
+    const sources = [codexSource({ source_type: "local", source: elsewhere })];
+    expect(marketplaceCheck(sources, { source: github, trusted: new Set([github.key]) }, remove)).toEqual({
+      name: "marketplace",
+      ok: false,
+      detail: `${elsewhere}, which is neither chhoumann/orca-pstack nor --source`,
+      fix: `if you trust it, rerun with --source ${elsewhere}; otherwise ${remove}, then ${FIX}`,
+    });
+    const local = parseSource(elsewhere, "/home/u");
+    expect(marketplaceCheck(sources, { source: local, trusted: new Set([github.key, local.key]) }, remove)).toEqual({
+      name: "marketplace",
+      ok: true,
+      detail: elsewhere,
+    });
+  });
+
+  test("on chhoumann/orca-pstack, with another --source, only warns, with the commands that switch it", () => {
+    const sources = [codexSource({ source_type: "git", source: "https://github.com/chhoumann/orca-pstack.git" })];
+    expect(marketplaceCheck(sources, { source: fork, trusted: new Set([github.key, fork.key]) }, remove)).toEqual({
+      name: "marketplace",
+      ok: false,
+      warn: true,
+      detail: "https://github.com/chhoumann/orca-pstack.git, not --source someone/orca-pstack",
+      fix: `to install from someone/orca-pstack, ${remove}, then rerun \`npx -y github:someone/orca-pstack install --source someone/orca-pstack\``,
+    });
+  });
+});
+
+describe("--source", () => {
+  test("reads owner/repo as GitHub even where that relative directory exists, and a URL to the same repository as the same source", () => {
+    const cwd = join(home, "cwd");
+    mkdirSync(join(cwd, HOME_REPO), { recursive: true });
+    const r = spawnSync(process.execPath, [cli, "doctor", "--source", HOME_REPO, "--json"], {
+      cwd,
+      env: { HOME: home, PATH: fakeBin(join(home, "bin")), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    expect({ status: r.status, stderr: r.stderr, source: r.status === 0 && JSON.parse(r.stdout).source }).toEqual({
+      status: 0,
+      stderr: "",
+      source: HOME_REPO,
+    });
+    const github = parseSource(HOME_REPO, "/home/u");
+    expect(parseSource("git@github.com:ChHoumann/orca-pstack.git", "/home/u").key).toBe(github.key);
+    expect(parseSource("https://github.com/chhoumann/orca-pstack", "/home/u").key).toBe(github.key);
+    expect(() => parseSource("./missing", cwd)).toThrow("--source ./missing: not owner/repo, a Git URL, or an existing directory");
+  });
+
+  test("is in every fix doctor prints, and a GitHub --source runs that repository's installer", () => {
+    const bin = fakeBin(join(home, "bin"), "claude", "agy");
+    const fixes = (source) => {
+      const r = spawnSync(process.execPath, [cli, "doctor", "--source", source, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      const { homes } = JSON.parse(r.stdout);
+      return homes.flatMap((row) => row.checks.filter((c) => !c.ok && !c.warn).map((c) => `${row.harness} ${c.name}: ${c.fix}`));
+    };
+    const fork = "rerun `npx -y github:someone/orca-pstack install --source someone/orca-pstack`";
+    expect(fixes("someone/orca-pstack")).toEqual([`claude installed: ${fork}`, `antigravity installed: ${fork}`]);
+    const local = resolve(root);
+    const fromDir = `rerun \`npx -y github:chhoumann/orca-pstack install --source ${local}\``;
+    expect(fixes(local)).toEqual([`claude installed: ${fromDir}`, `antigravity installed: ${fromDir}`]);
+  });
+});
+
+describe("codex app-server output that is not JSON-RPC", () => {
+  test("fails the request instead of crashing the run", async () => {
+    const bin = join(home, "codex");
+    writeFileSync(bin, "#!/bin/sh\necho 'token sk-live-123 expired'\nexec cat >/dev/null\n");
+    chmodSync(bin, 0o755);
+    await expect(AppServer.start({ dir: home, bin })).rejects.toThrow(new Error("codex app-server printed a line that is not JSON-RPC"));
+  });
+});
+
+describe("doctor's check of a Codex marketplace's pin", () => {
+  test("passes on this release's tag, and on a local directory, which has no tag", () => {
+    const git = { source_type: "git", source: "https://github.com/chhoumann/orca-pstack.git" };
+    const pin = (marketplace) => pinCheck(marketplace, "v0.2.0", FIX);
+    expect(pin({ ...git, ref: "v0.2.0" })).toEqual({ name: "marketplace pin", ok: true, detail: "v0.2.0" });
+    expect(pin({ source_type: "local", source: "/src/orca-pstack" })).toEqual({
+      name: "marketplace pin",
+      ok: true,
+      detail: "none, since a local directory has no tag",
+    });
+    expect([git, { ...git, ref: "v0.1.0" }, { ...git, ref: "main" }, undefined].map(pin)).toEqual(
+      ["none, expected v0.2.0", "v0.1.0, expected v0.2.0", "main, expected v0.2.0", "no marketplace"].map((detail) => ({
+        name: "marketplace pin",
+        ok: false,
+        detail,
+        fix: FIX,
+      })),
+    );
+  });
+});
+
+describe("npxOrigin", () => {
+  const npxCache = (spec) => {
+    const dir = join(home, "npx", String(Math.random()).slice(2));
+    const packageRoot = join(dir, "node_modules/orca-pstack");
+    mkdirSync(packageRoot, { recursive: true });
+    if (spec !== undefined) writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { "orca-pstack": spec }, _npx: { packages: [spec] } }));
+    return packageRoot;
+  };
+
+  test("names the GitHub repository npx fetched, with or without a ref", () => {
+    expect(npxOrigin(npxCache("github:someone/orca-pstack"))).toBe("someone/orca-pstack");
+    expect(npxOrigin(npxCache("github:someone/orca-pstack#v0.1.0"))).toBe("someone/orca-pstack");
+    expect(npxOrigin(npxCache("chhoumann/orca-pstack"))).toBe("chhoumann/orca-pstack");
+  });
+
+  test("names nothing for a checkout, a registry spec, or a cache without a record", () => {
+    expect(npxOrigin(root)).toBeUndefined();
+    expect(npxOrigin(npxCache("^0.1.0"))).toBeUndefined();
+    expect(npxOrigin(npxCache("git+https://example.com/x/orca-pstack.git"))).toBeUndefined();
+    expect(npxOrigin(npxCache(undefined))).toBeUndefined();
+  });
+
+  test("a fork's installer defaults --source to that fork", () => {
+    const packageRoot = npxCache("github:someone/orca-pstack");
+    for (const path of ["tools", "plugins"]) {
+      cpSync(join(root, path), join(packageRoot, path), { recursive: true, filter: (src) => !src.includes("node_modules") });
+    }
+    const r = spawnSync(process.execPath, [join(packageRoot, "tools/install.mjs"), "doctor", "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: fakeBin(join(home, "bin")), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    expect(JSON.parse(r.stdout).source).toBe("someone/orca-pstack");
   });
 });
 
