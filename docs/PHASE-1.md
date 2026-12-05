@@ -1,6 +1,6 @@
 # Phase 1 MVP: what is built and how it was checked
 
-Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexistence-safe per [COEXISTENCE.md](COEXISTENCE.md), with the [SPIKES.md](SPIKES.md) findings built in. Branch `chhoumann/phase-1-mvp`, local only. Nothing is pushed, and the installer has not run against a live home.
+Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexistence-safe per [COEXISTENCE.md](COEXISTENCE.md), with the [SPIKES.md](SPIKES.md) findings built in. Branch `chhoumann/phase-1-mvp`, merged to `main` as `9fd152e` in [#1](https://github.com/chhoumann/orca-pstack/pull/1) and tagged `v0.1.0`. The installer has since run against a live home.
 
 ## What is built
 
