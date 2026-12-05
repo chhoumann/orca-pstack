@@ -4,19 +4,19 @@
       "pattern": "Older defaults put another Gemini model, then `gemini-4-neon-high`, in the panel seat. So in any rule, a `gemini-4-neon-high` entry, or a `gemini-4-*` entry other than `gemini-4-neon-*`, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`) is an old default. Each one becomes `gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
       "files": "^skills/setup-pstack/SKILL\\.md$",
       "replacement": "Older defaults put another Gemini model in the panel seat. So in any sheet, an Antigravity entry whose model ID matches `gemini-4-*` other than Gemini 4 Neon, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`), is an old default. Each one becomes `antigravity/gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
-      "rationale": "Orca form: The sheet: upstream's move of old Gemini panel entries, Neon at high included, to Gemini 4 Neon at xhigh, in T3 entries."
+      "rationale": "Orca form: The sheet: upstream's move of old Gemini panel entries to Gemini 4 Neon at xhigh, for Antigravity entries. Orca's panel default has always been antigravity/gemini-4-neon-xhigh, so a Neon entry at another level is the user's choice."
     },
     {
       "pattern": "A rule without the `# defaults: 3` line comes from an older setup. That setup wrote a line for every role, so some of its values are old defaults, not choices. Before step 3, replace these values:\n\n- An `arena cross-judge pool` list of exactly one `claude-fable-*` entry, one `claude-opus-*` entry, and one `gemini-*` entry, in any order, takes the role's step 5 list. Fable and Opus are one vendor, so the Fable entry could judge only where the Opus entry also could.\n- A `# budget: unlimited` line becomes `large`, because no role runs above `xhigh`.\n- If the rule has no `# defaults: 2` line either, an old slug is one that matches `grok-*`. An old slug in `feature, refactoring`, `bug-fix`, `perf-issue`, `hillclimb`, or `swarm workers` takes the role's step 5 default. In a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`), a list of exactly one `claude-opus-*` entry and one old slug, in either order, takes the role's step 5 list. In any other list, each old slug becomes `claude-opus-5-5-high-fast`.\n\nEvery other value is the user's choice and stays, including an old slug in any other role and every `inherit-parent` or `auto` value.",
       "files": "^skills/setup-pstack/SKILL\\.md$",
       "replacement": "A sheet without the `# defaults: 1` line was not written by this setup. Treat each of its values as the user's choice, and check it like any other.",
-      "rationale": "Orca form: The sheet: upstream's migration of old defaults in T3 entries."
+      "rationale": "Orca form: The sheet: upstream's migration of old defaults. Every Orca setup-pstack has written `# defaults: 1`, so a sheet without it holds the user's own values and no old defaults to migrate."
     },
     {
       "pattern": "So `medium` turns `claude-opus-5-5-xhigh-fast` into `claude-opus-5-5-high-fast` and `claude-opus-5-5-high-fast` into `claude-opus-5-5-medium-fast`, and `small` turns them into `claude-opus-5-5-medium-fast` and `claude-opus-5-5-low-fast`. Opus 5.5 always runs its `-fast` slug, so every Opus 5.5 value ends in `-fast`. Fable 5.2 and Gemini have no fast slug, so never write one. Gemini 4 Neon slugs run from `low` to `xhigh` with no `max` or `fast` slug, so its seat runs at `gemini-4-neon-xhigh`, its top slug. A Gemini 4 Neon entry in a panel role takes its own target, `xhigh` moved by the budget, so `large` keeps `gemini-4-neon-xhigh`, `medium` writes `gemini-4-neon-high`, and `small` writes `gemini-4-neon-medium`.",
       "files": "^skills/setup-pstack/SKILL\\.md$",
       "replacement": "So `medium` turns `effort=xhigh` into `effort=high` and `effort=high` into `effort=medium`, and `small` turns them into `effort=medium` and `effort=low`. Opus 5.5 runs at standard speed, so never add a fast-mode setting. Antigravity takes the level in the model ID, never as `effort`. Gemini 4 Neon's levels run from `low` to `xhigh` with no `max`, so its seat runs at `antigravity/gemini-4-neon-xhigh`, its top level. A Gemini 4 Neon entry in a panel role takes its own target, `xhigh` moved by the budget, so `large` keeps `antigravity/gemini-4-neon-xhigh`, `medium` writes `antigravity/gemini-4-neon-high`, and `small` writes `antigravity/gemini-4-neon-medium`.",
-      "rationale": "Orca form: The sheet: a T3 entry carries its reasoning as an option, not a slug suffix."
+      "rationale": "Orca form: The sheet: an Orca entry sets its level with effort=<level>, or in the model ID on Antigravity, not with a slug suffix."
     },
     {
       "pattern": "with `alwaysApply: true`, the `# defaults: 3` line,",
@@ -39,7 +39,7 @@
     {
       "pattern": "and mention once that a Custom Mode keeps it on.",
       "replacement": "and mention once that starting each task with `/poteto-mode` keeps it on.",
-      "rationale": "Custom Modes are Cursor UI (t3-tools Per-skill notes: poteto-help)",
+      "rationale": "Custom Modes are Cursor UI, and Orca has none, so the skill names the /poteto-mode command (Per-skill notes: poteto-help)",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
@@ -51,25 +51,25 @@
     {
       "pattern": "- No `~/.cursor/rules/pstack-models.mdc` means `/setup-pstack` hasn't run for this user",
       "replacement": "- No model sheet (`~/.config/orca-pstack/models.md`, see `/setup-pstack`) means `/setup-pstack` hasn't run for this user",
-      "rationale": "Orca form: the T3 sheet replaces the Cursor rule (The sheet).",
+      "rationale": "Orca form: the Orca model sheet replaces the Cursor rule (The sheet).",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "When the model rule is missing and it matters",
       "replacement": "When the model sheet is missing and it matters",
-      "rationale": "the T3 sheet replaces the Cursor rule (The sheet)",
+      "rationale": "the Orca model sheet replaces the Cursor rule (The sheet)",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "1. Install with `/add-plugin pstack` in chat, or from Customize in the sidebar.",
       "replacement": "1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, and Antigravity as Orca runs them, and prints the Orca agent settings that scope it to Orca.",
-      "rationale": "Orca form: Cursor's install UI does not exist on T3 (Per-skill notes: poteto-help).",
+      "rationale": "Orca form: Cursor's install UI does not exist on Orca, so the step names the orca-pstack installer (Per-skill notes: poteto-help).",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "maps a model to each role, and writes a rule. The rule applies to new chats.",
       "replacement": "maps an Orca agent and model to each role, and writes the model sheet. The sheet applies to new chats.",
-      "rationale": "Orca form: the T3 sheet replaces the Cursor rule (The sheet).",
+      "rationale": "Orca form: the Orca model sheet replaces the Cursor rule (The sheet).",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
@@ -117,7 +117,7 @@
     {
       "pattern": "| Run parallel checks over slices, or race workers, as cloud agents |",
       "replacement": "| Run parallel checks over slices, or race workers, as parallel subagents |",
-      "rationale": "no cloud agents on T3",
+      "rationale": "Cursor's cloud agents do not exist on Orca, where parallel work runs as Orca workers",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
@@ -135,7 +135,7 @@
     {
       "pattern": "Without `/poteto-mode`, a phrase such as \"babysit this pr\" can start Cursor's own skill for the same job instead. ",
       "replacement": "",
-      "rationale": "no competing built-in babysit on T3",
+      "rationale": "Cursor's built-in babysit skill does not exist on Orca",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
@@ -153,26 +153,26 @@
     {
       "pattern": "| The rule from `/setup-pstack` applies to new chats. Start one. |",
       "replacement": "| The sheet from `/setup-pstack` applies to new chats. Start one. |",
-      "rationale": "the T3 sheet replaces the Cursor rule",
+      "rationale": "the Orca model sheet replaces the Cursor rule",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "| Give each agent its own worktree, or run them as cloud agents, which each get their own machine. |",
       "replacement": "| Give each agent its own worktree. |",
-      "rationale": "no cloud agents on T3",
+      "rationale": "Cursor's cloud agents do not exist on Orca, where a writer's isolation is its own worktree",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "| `/loop` needs a check that can pass or fail, not a duration.",
       "replacement": "| A scheduled loop needs a check that can pass or fail, not a duration.",
-      "rationale": "loops run through schedule_task (Tool actions: Schedule)",
+      "rationale": "loops run on the agent's own timer, such as Claude Code's loop skill (Tool actions: Schedule)",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "files": "^skills/ketchup/SKILL\\.md$",
       "pattern": "a chart or diagram from `/visualize`",
       "replacement": "a chart or diagram, shown inline with the chat's own visuals tool where it has one",
-      "rationale": "Orca form: Per-skill notes: ketchup (/visualize is Cursor's; T3 renders pages inline with html_render)."
+      "rationale": "Orca form: Per-skill notes: ketchup (/visualize is Cursor's; an Orca chat shows visuals inline with its own tool where it has one, such as Claude Code's orca-chat-visuals skill)."
     },
     {
       "files": "^skills/ketchup/SKILL\\.md$",
@@ -190,7 +190,7 @@
       "files": "^skills/ketchup-video/SKILL\\.md$",
       "pattern": "The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items.",
       "replacement": "The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items. Link the video by its absolute path.",
-      "rationale": "Orca form: T3 renders a Markdown image whose path ends in a video extension as an inline player, so the reply embeds the video that way."
+      "rationale": "Orca form: the video is rendered outside the repo, where no repo-relative link reaches it, so the reply links it by its absolute path."
     },
     {
       "pattern": "- Starting any agent, whether a Task subagent or a Project worker →",
@@ -201,19 +201,19 @@
     {
       "pattern": "`Read <path>/worker.md before anything else.`",
       "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, or ~/.gemini/config/plugins/orca-pstack/.`",
-      "rationale": "Orca form: A delegate_task child can run on another provider's host, whose t3-pstack lives in its own config home, or on another machine where the parent's absolute path does not exist, so the pointer names where the child finds its own copy."
+      "rationale": "Orca form: An Orca worker can run on another agent, whose orca-pstack lives in that agent's own plugin directory, or in another Orca environment where the parent's absolute path does not exist, so the pointer names where the worker finds its own copy."
     },
     {
       "pattern": ", with `<path>` the absolute path of the folder that holds this file.",
       "files": "^skills/poteto-mode/worker\\.md$",
       "replacement": ", with `<path>` the absolute path of the folder that holds this file.\n- On Orca your kickoff is an Orca worker spec under the preamble Orca adds, and you are a leaf. Do the work yourself, and start no worker or subagent unless your kickoff names one. Put a long result in a file and finish with `worker_done --report-path <file>`, because the report body holds three sentences. Report a wait on a PR to the agent that started you instead of watching it.",
-      "rationale": "Orca form: Squares worker.md with poteto-mode's Dispatch on T3: a delegate_task child is a leaf unless its brief names its subagents, and a T3 child never watches a PR."
+      "rationale": "Orca form: Squares worker.md with poteto-mode's Dispatch on Orca: an Orca worker is a leaf unless its spec names its helpers, its report body holds three sentences, and it never watches a PR."
     },
     {
       "pattern": "Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.\n\nOn Codex, read this file whole before acting, in a shell call of its own with `max_output_tokens: 10000`. A smaller output budget cuts lines out of its middle. If a read of it shows `tokens truncated`, read it again that way.",
-      "rationale": "Codex's model picks a shell read's output budget, often 3000 to 6000 tokens for a SKILL.md, and Codex 0.162.1 then cuts the middle of anything longer, which here is the Subagents section that holds the T3 dispatch rules. The head of a cut read survives, so the instruction sits there. tests/agent-skills.test.mjs keeps the file inside the 10000-token budget it names."
+      "rationale": "Codex's model picks a shell read's output budget, often 3000 to 6000 tokens for a SKILL.md, and Codex 0.162.1 then cuts the middle of anything longer, which here is the Subagents section that holds Dispatch on Orca. The head of a cut read survives, so the instruction sits there. tests/agent-skills.test.mjs keeps the file inside the 10000-token budget it names."
     },
     {
       "pattern": "open its steps at `playbooks/<title>.md`, with the title in kebab case.",
@@ -231,19 +231,19 @@
       "pattern": "the **Babysit** playbook, not Cursor's built-in babysit skill.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "the **Babysit** playbook.",
-      "rationale": "T3 hosts ship no built-in babysit skill"
+      "rationale": "Cursor's built-in babysit skill does not exist on Orca"
     },
     {
       "pattern": "**Use `subagent_type: \"poteto-agent\"` for any subagent you spawn directly inside a playbook step.**",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "**Brief any subagent you spawn directly inside a playbook step as a `poteto-agent`.**",
-      "rationale": "Subagent policy: on T3 a persona is a delegate_task brief, not an agent type"
+      "rationale": "Subagent policy: on Orca a persona is a worker spec that reads its agent file, not an agent type"
     },
     {
       "pattern": "set their own `subagent_type`. Respect it.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "set their own brief and role. Respect them.",
-      "rationale": "Subagent policy: on T3 a routed skill sets a delegate_task brief and role, not an agent type"
+      "rationale": "Subagent policy: on Orca a routed skill sets the worker's spec and role, not an agent type"
     },
     {
       "pattern": "**Defaults for every `Task` call.** `run_in_background: true`, agent mode (readonly strips MCP), file pointers not inlined context, and an explicit model per role, Project workers included.",
@@ -255,30 +255,30 @@
       "pattern": "so omit `model` and spawn `generalPurpose`, because `poteto-agent` defaults to Opus 5.5.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "so `fanout` runs it on your own agent and model, given as `--self <agent>/<model>`.",
-      "rationale": "Orca form: On T3 a poteto-agent is a brief that reads its agent file, and that file pins no model, so an inherit-parent role omits target and keeps the brief."
+      "rationale": "Orca form: On Orca a poteto-agent is a worker spec that reads its agent file, and that file pins no model, so an inherit-parent role runs on the parent's own agent and model through fanout's --self and keeps the spec."
     },
     {
       "pattern": "so omit `model` and spawn `generalPurpose`",
       "replacement": "so `fanout` runs it on your own agent and model, given as `--self <agent>/<model>`",
-      "rationale": "Orca form: inherit-parent omits delegate_task's target; a T3 child has no agent type to switch."
+      "rationale": "Orca form: inherit-parent runs the worker on the parent's own agent and model through fanout's --self; an Orca worker has no agent type to switch."
     },
     {
       "regex": "- Code, prose, and judgment: `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "- Code, prose, and judgment: each role's entry in [Models](#models).",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "regex": "- Trivial mechanical edits: `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "- Trivial mechanical edits: the `swarm workers` entry in the **swarm** skill's Models section.",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "regex": "- Diverse review and design panels: one runner each on `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)+\\.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "- Diverse review and design panels: one runner each on the panel entries in the **arena** skill's Models section.",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "pattern": "and set the level the job needs.",
@@ -290,13 +290,13 @@
       "pattern": "Opus 5.5 always runs its `-fast` slug.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "Opus 5.5 runs at standard speed, so leave out any fast-mode setting.",
-      "rationale": "Orca form: Cursor's -fast slug maps to the plain T3 model at the same effort, because Claude's fastMode is a priced fast mode, not the same thing."
+      "rationale": "Orca form: Cursor's -fast slug maps to the plain model at the same effort in an Orca entry, because Claude's fastMode is a priced fast mode, not the same thing."
     },
     {
       "regex": "Verification always runs on the `swarm workers` model, `(?:claude|gpt|grok|gemini|composer)-[^`]+` by default\\.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "Verification always runs on the `swarm workers` entry (default in the **swarm** skill's Models section).",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "pattern": "A Gemini seat runs at `gemini-4-neon-xhigh` unless its line names another level.",
@@ -308,7 +308,7 @@
       "pattern": "If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
       "replacement": "If `worker-start` refuses an entry, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then another model of the same family that the agent lists, then omit `--model` and `--effort`.",
-      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+      "rationale": "Orca form: Tool actions: Dispatch (a refused entry falls back to another model of its family that the agent lists)."
     },
     {
       "pattern": "If the rule has no `# defaults: 3` line, an older setup wrote it.",
@@ -325,14 +325,14 @@
     {
       "pattern": "its checkout, its uncommitted changes, or a process it still runs.",
       "replacement": "its checkout, its uncommitted changes, or a process it still runs. **Stop the abandoned agent first, and confirm it stopped,** when its writes could overlap its replacement's, in the same worktree or the same files. Autopilot-full's audit still replaces a stuck agent at once, without waiting for its stop, per that playbook. A worker that reported can still have live work, and it can keep editing after a fresh worker takes its role. Run `orca orchestration worker-stop --dispatch <id>`, which also stops the helpers it started, and read `orca orchestration worker-show --dispatch <id>` until it shows the stop. `worker-stop` exits 1 with `stop_unknown` when it cannot prove the stop, and then the worker may still be running. A claim about the working tree that `git status` contradicts means it is still running.\n\n**Dispatch on Orca.** Every subagent is an Orca worker started from the chat that runs the playbook, same model family included, so every child shows up in Orca. When you are an Orca worker, you are a leaf. Do the work yourself, and start no worker or subagent unless your spec names one. Start workers with `<plugin root>/skills/poteto-mode/scripts/fanout`, which reads the role's sheet line, starts one worker per spec file with `orca orchestration worker-start`, at most four at a time, and prints one JSON line per worker with its `dispatchId`. Keep each `dispatchId`. Use one Run per playbook run: `fanout` creates it on the first start, and every later start passes `--run <id>`. A worker's report wakes this chat, so end the turn instead of polling, and never run `orca orchestration check` in a loop. Read a worker's output with `orca orchestration worker-read --dispatch <id>`, and its full result from the file its `worker_done --report-path` names, because a report body holds three sentences. A spec is a file, never a heredoc. A child gets only its spec, never your context, so pass absolute paths. `<plugin root>` is the absolute path of the directory that holds this plugin's `skills/` and `agents/`. A persona (`poteto-agent`, `comment-sicko`, `thermo-nuclear-review-subagent`, `thermo-nuclear-code-quality-review-subagent`) is a spec whose next line after the worker.md pointer is \"Read `<plugin root>/agents/<name>.md` in full and act as it says\", and a `poteto-agent` spec also names this file's absolute path. Where a skill says a spec opens with a persona's read, the worker.md pointer still comes first. Orca has no read-only mode, so a read-only worker gets \"inspect only, change no file\" in its spec.\n\nA worker placed with `--placement current` starts in your checkout, which suits readers and one writer while you write nothing. A writer that runs beside other writers or your own edits gets `--placement new-child`, and `fanout` creates its child worktree from your current commit. Orca's own default base for a new worktree is the repo's default branch, never your `HEAD`, so `fanout` always passes `--base-branch`. Commit what the writer builds on first, because uncommitted edits stay behind. A worker that must start from another commit, such as a PR head or fresh trunk, gets `new-child` with that commit as `--base` even when it only reads. Its spec tells it to end its report with the output of `pwd`, `git branch --show-current`, and `git rev-parse HEAD`. After review, bring its commits onto your branch with `git merge <branch>`, which fast-forwards when your branch has not moved. Then run `fanout cleanup <dispatchId>...`, which releases each worker, removes its worktree with `orca worktree rm`, and deletes its branch with `git branch -d`, because `orca worktree rm` leaves the branch behind. A worker in a new worktree stays open until it is released. A worker sent into a worktree it does not own gets `--placement path:<absolute path>`, and its spec names that path as the only place it writes and tells it to run every command there. Record your own `git status --porcelain` before you dispatch a writer to another checkout, and check after the result that it is unchanged. A step a playbook says to delegate goes to a worker on that role's sheet entry, not into your own tool calls, unless you state a reason such as a step too small to brief. A research delegate no role names runs as `inherit-parent`, on your own agent and model, which `fanout` takes as `--self <agent>/<model>`. A model's family is the first segment of its ID's last `/` part, such as `claude`, `gpt`, or `gemini`, whatever agent runs it, except that Fable (`claude-fable-*`) is its own family, and your own family is that of the model you run as. When `worker-start` refuses an entry, run it on another model of the same family that the agent lists, and say so. A required review with no reviewer from another family stays `BLOCKED: independent review`.\n\n**A review gate stays closed when no independent reviewer can run.** A reviewer worker that fails, or stops without a report, gets a fresh worker in its place. Keep the results of reviewers that finished. Never count your own review, passing tests, or CI as the independent verdict. While the gate is blocked, record `BLOCKED: independent review` in the todolist, keep merge-ready and shipping closed, and report which reviewers ran and which are missing. Work that doesn't depend on the review continues. A fan-out run only to explore may fall back to one labelled sequential pass.\n\nEnd every reply that ran a playbook with a dispatch ledger: one line per delegated step, naming the role and the `agent/model effort=<level>` it ran on, which `fanout ledger <dispatchId>...` prints from each worker's `launch.effective`, or `in-thread: <reason>`.",
-      "rationale": "Orca form: inserts the T3 dispatch policy at the end of the Subagents section, after the Fresh subagents paragraph (Tool actions; Subagent policy).",
+      "rationale": "Orca form: inserts the Orca dispatch policy, Dispatch on Orca, at the end of the Subagents section, after the Fresh subagents paragraph (Tool actions; Subagent policy).",
       "files": "^skills/poteto-mode/SKILL\\.md$"
     },
     {
       "regex": "\\nmodel: (?:claude|gpt|grok|gemini|composer)-[^\\n]+",
       "files": "^agents/poteto-agent\\.md$",
       "replacement": "",
-      "rationale": "Upstream pins poteto-agent to a Cursor slug. On T3 a poteto-agent is a delegate_task brief whose target sets the model, Claude Code would send the slug to its API on a native spawn of the registered agent, and Codex registers no plugin agents"
+      "rationale": "Upstream pins poteto-agent to a Cursor slug. On Orca a poteto-agent is a worker spec whose sheet entry sets the agent and model, Claude Code would send the slug to its API on a native spawn of the registered agent, and Codex registers no plugin agents"
     },
     {
       "pattern": "Substituting `generalPurpose` skips that read and drifts.",
@@ -437,13 +437,13 @@
       "pattern": "If the Task tool rejects a slug, use the nearest valid slug of the same family or drop the seat, keep at least two runners, and say so.",
       "files": "^skills/arena/SKILL\\.md$",
       "replacement": "If `worker-start` refuses an entry, run that seat on another model of the same family that the agent lists or drop it, keep at least two runners, and say so.",
-      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+      "rationale": "Orca form: Tool actions: Dispatch (a refused entry falls back to another model of its family that the agent lists)."
     },
     {
       "pattern": "If the Task tool rejects a slug, use the nearest valid slug of the same family, then the next such entry, or skip the judge, and say so.",
       "files": "^skills/arena/SKILL\\.md$",
       "replacement": "If `worker-start` refuses an entry, use another model of the same family that the agent lists, then the next such entry, or skip the judge, and say so.",
-      "rationale": "Orca form: Tool actions: Dispatch (a rejected target falls back to another target of its family that orchestrator_capabilities lists)."
+      "rationale": "Orca form: Tool actions: Dispatch (a refused entry falls back to another model of its family that the agent lists)."
     },
     {
       "pattern": "spawn one readonly judge from",
@@ -455,7 +455,7 @@
       "pattern": "If you do not know the parent's model, use the first real slug and say that the vendor check did not run.",
       "files": "^skills/arena/SKILL\\.md$",
       "replacement": "If you do not know your own model, use the first real entry and say that the vendor check did not run.",
-      "rationale": "Orca form: T3 names the parent's model in orchestrator_capabilities' inheritedModel."
+      "rationale": "Orca form: the chat that runs the arena is the parent, so it checks its own model, and a sheet holds entries, not slugs."
     },
     {
       "pattern": "For `auto` or `inherit-parent`, omit `model` so the workers run on the parent model.",
@@ -470,7 +470,7 @@
     {
       "pattern": "When a worker must start from a non-default pushed branch, pass `cloud_base_branch`.",
       "replacement": "When a worker must start from a non-default branch, it starts from that branch's head commit, per poteto-mode's Dispatch on Orca.",
-      "rationale": "Orca form: no cloud base branch on T3."
+      "rationale": "Orca form: no cloud base branch on Orca; a worker that needs another branch starts from that branch's head commit (Dispatch on Orca)."
     },
     {
       "pattern": "Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.",
@@ -496,7 +496,7 @@
     {
       "pattern": "Spawn one investigator subagent per source, in agent mode because readonly strips MCP access,",
       "replacement": "Spawn one investigator per source, each an Orca worker with full tool access, MCP included,",
-      "rationale": "Orca form: Subagent policy (readonly): a delegate_task child keeps its MCP tools, which the per-source investigators need.",
+      "rationale": "Orca form: Subagent policy (readonly): an Orca worker keeps its MCP tools, which the per-source investigators need.",
       "files": "^skills/recall/SKILL\\.md$"
     },
     {
@@ -588,13 +588,13 @@
       "files": "^skills/poteto-mode/playbooks/",
       "pattern": "Assume the VM dies.",
       "replacement": "Assume the owner's session dies.",
-      "rationale": "no cloud VMs on T3; an owner is a delegate_task child"
+      "rationale": "no cloud VMs on Orca; an owner is an Orca worker, whose session can die"
     },
     {
       "files": "^skills/poteto-mode/playbooks/",
       "pattern": "in the root agent's store (path in the system prompt)",
       "replacement": "in the root's store, `${XDG_STATE_HOME:-~/.local/state}/orca-pstack/` (Orca names no agent store),",
-      "rationale": "Orca form: no Cursor agent store on T3."
+      "rationale": "Orca form: Orca names no agent store, so the root keeps its store under ${XDG_STATE_HOME:-~/.local/state}/orca-pstack/."
     },
     {
       "files": "^skills/poteto-mode/playbooks/",
@@ -624,7 +624,7 @@
       "files": "^skills/poteto-mode/playbooks/",
       "pattern": "Every loop tick prompt names this file",
       "replacement": "Every timer prompt names this file",
-      "rationale": "Orca form: Cursor's /loop: on T3 each audit tick runs from a schedule_task prompt, per Autopilot-full step 6."
+      "rationale": "Orca form: Cursor's /loop: on Orca each audit tick runs from a prompt on the agent's own timer, per Autopilot-full step 6."
     },
     {
       "pattern": "In `check` mode pass `--status-only`.",
@@ -689,7 +689,7 @@
     {
       "pattern": "`/loop` per component until the diff is zero.",
       "replacement": "Repeat per component until the diff is zero.",
-      "rationale": "no /loop on T3",
+      "rationale": "Cursor's /loop; on Orca a timer is the agent's own and not every agent has one, so the text names none",
       "files": "^skills/poteto-mode/playbooks/"
     },
     {
@@ -707,13 +707,13 @@
     {
       "pattern": "never hit the sidebar.",
       "replacement": "never show in the thread list.",
-      "rationale": "no Cursor sidebar on T3",
+      "rationale": "no Cursor sidebar on Orca",
       "files": "^skills/poteto-mode/playbooks/"
     },
     {
       "pattern": "`~/Library/Application Support/Cursor` (`state.vscdb.backup`, and `snapshots/roots/<root>` where a `<root>` named for a folder you opened as a workspace balloons), ",
       "replacement": "",
-      "rationale": "Cursor's application data does not exist on T3",
+      "rationale": "Cursor's application data does not exist on Orca",
       "files": "^skills/poteto-mode/playbooks/"
     },
     {
@@ -739,7 +739,7 @@
     {
       "pattern": "and give `/loop` that predicate.",
       "replacement": "and give the loop that predicate.",
-      "rationale": "no /loop on T3",
+      "rationale": "Cursor's /loop; on Orca a timer is the agent's own and not every agent has one, so the text names none",
       "files": "^skills/poteto-help/references/prompting\\.md$"
     },
     {
@@ -756,13 +756,13 @@
       "regex": "the `arena runners` line in the model sheet, by default `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)*\\.",
       "files": "^skills/arena/SKILL\\.md$",
       "replacement": "the `arena runners` line in the model sheet, by default one each on the entries in [Models](#models).",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "regex": "the `arena cross-judge pool` line in the model sheet, by default `(?:claude|gpt|grok|gemini|composer)-[^`]+`(?:(?:,| and|, and) `(?:claude|gpt|grok|gemini|composer)-[^`]+`)*\\.",
       "files": "^skills/arena/SKILL\\.md$",
       "replacement": "the `arena cross-judge pool` line in the model sheet, by default the entries in [Models](#models), in that order.",
-      "rationale": "Model names: T3 defaults live in models.json"
+      "rationale": "Model names: Orca defaults live in models.json"
     },
     {
       "regex": "use `(?:claude|gpt|grok|gemini|composer)-[^`]+`\\.",
