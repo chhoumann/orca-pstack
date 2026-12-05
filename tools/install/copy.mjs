@@ -30,11 +30,10 @@ export function copyIntact(path, { pluginRoot, skills, manifest, files = [], ext
 }
 
 // Converge `path` on this run's plugin. `extra` maps a copy-relative file to
-// the text the installer writes there over the plugin's own.
+// the text the installer writes there over the plugin's own. A folder that is
+// not a copy stays as it is, and doctor says to move it.
 export function writeCopy(path, { pluginRoot, version, skills, manifest, files = [], extra = {} }) {
-  if (!ownsCopy(path, manifest)) {
-    throw new Error(`${path} exists and is not an ${NAME} copy, so the installer left it alone; move it, then rerun`);
-  }
+  if (!ownsCopy(path, manifest)) return [];
   const before = copiedVersion(path, manifest);
   if (before === version && copyIntact(path, { pluginRoot, skills, manifest, files, extra })) return [];
   mkdirSync(dirname(path), { recursive: true });

@@ -60,8 +60,11 @@ describe("Claude Code copy", () => {
     const target = { dir: join(home, "theirs") };
     mkdirSync(join(target.dir, ".claude-plugin"), { recursive: true });
     writeFileSync(join(target.dir, ".claude-plugin/plugin.json"), JSON.stringify({ name: "t3-pstack", version: "2.8.0" }));
-    expect(() => installClaude(target, context)).toThrow("is not an orca-pstack copy");
+    expect(installClaude(target, context)).toEqual([]);
     expect(JSON.parse(readFileSync(join(target.dir, ".claude-plugin/plugin.json"), "utf8")).name).toBe("t3-pstack");
+    expect(doctorClaude(target, context)).toEqual([
+      { name: "installed", ok: false, detail: `${target.dir} is not an orca-pstack copy`, fix: "move it, then rerun the installer" },
+    ]);
   });
 
   test("sees t3-pstack in a Claude Code home's records", () => {
@@ -178,7 +181,7 @@ describe("Antigravity copy", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
     rmSync(join(installedAt(target), ANTIGRAVITY_MANIFEST));
-    expect(() => installAntigravity(target, linux)).toThrow(`${installedAt(target)} exists and is not an orca-pstack copy`);
+    expect(installAntigravity(target, linux)).toEqual([]);
     expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
     expect(doctorAntigravity(target, linux)[0]).toMatchObject({ name: "installed", ok: false, detail: `${installedAt(target)} is not an orca-pstack copy` });
   });
