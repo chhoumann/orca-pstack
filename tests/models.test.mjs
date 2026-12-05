@@ -8,12 +8,13 @@ import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { orcaRegions } from "../tools/derive-orca.mjs";
+import { orcaRegions, sheetBlock } from "../tools/derive-orca.mjs";
 import { loadModels, parseModels } from "../tools/generate.mjs";
-import { markdownFiles } from "../tools/validate-skills.mjs";
+import { markdownFiles, walk } from "../tools/validate-skills.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-const skillsDir = join(repoRoot, "plugins/pstack/skills");
+const pluginDir = join(repoRoot, "plugins/pstack");
+const skillsDir = join(pluginDir, "skills");
 const raw = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/models.json"), "utf8"));
 const models = loadModels();
 
@@ -112,4 +113,26 @@ describe("role labels reach the prose", () => {
       expect(normalize(skillProse(role.skill))).toContain(needle);
     });
   }
+});
+
+// poteto-mode tells the chat that a sheet without the `# defaults:` line it
+// names came from an older setup, and to ask for a /setup-pstack rerun. So
+// every number the plugin or a rule's replacement names must be the one
+// setup-pstack writes, or every current sheet reads as stale.
+describe("the sheet's defaults line", () => {
+  const written = sheetBlock(models).find((line) => line.startsWith("# defaults: "));
+  const rules = JSON.parse(readFileSync(join(repoRoot, "tools/substitutions.json"), "utf8")).substitutions;
+  const named = (where, text) => [...text.matchAll(/# defaults: \d+/g)].map(([line]) => `${where}: ${line}`);
+
+  test("every `# defaults:` line the plugin names is the one setup-pstack writes", () => {
+    const names = [
+      ...walk(pluginDir).flatMap((file) => named(relative(repoRoot, file), readFileSync(file, "utf8"))),
+      ...rules.flatMap((rule, i) => named(`tools/substitutions.json substitutions[${i}].replacement`, rule.replacement)),
+    ];
+    expect(names.filter((name) => !name.endsWith(`: ${written}`))).toEqual([]);
+    expect(names).toContain(`plugins/pstack/skills/poteto-mode/SKILL.md: ${written}`);
+    // Every sheet setup-pstack has written since 0.1.0 carries this line, so a
+    // new number tells every user to rerun setup: a major release.
+    expect(written).toBe("# defaults: 1");
+  });
 });
