@@ -1,7 +1,7 @@
 {
   "name": "orca-pstack",
   "displayName": "orca-pstack (pstack for Orca)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "pstack for Orca: Lauren Tan's pstack with its Cursor mechanics rewritten in place for Orca, so subagents, panels, and fan-outs run as Orca workers and panels mix Claude, Gemini, GPT, and Grok.",
   "author": {
     "name": "Christian Bager Bach Houmann",

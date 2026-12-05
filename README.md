@@ -12,7 +12,7 @@ npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.1.0 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.2.0 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's managed Codex homes mirror `~/.codex`, and the Orca setting below turns the plugin on for Orca's launches only.
@@ -40,7 +40,7 @@ The session-start hook tells each new Orca chat when to enter `poteto-mode` on i
 
 A delegated step runs as an Orca worker that `skills/poteto-mode/scripts/fanout` starts from the role's sheet line, at most four at a time. The reply ends with a dispatch ledger that `fanout ledger` reads from each worker's effective launch, and `fanout cleanup` releases each worker and removes the worktree and branch it made.
 
-The plugin carries 67 skill directories, 24 of them `principle-*` leaves, and 4 agents.
+The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents.
 
 ## Coexistence
 
@@ -48,7 +48,7 @@ orca-pstack and t3-pstack can both be installed. Each plugin loads only in its o
 
 ## Staying current
 
-This repository syncs from Lauren's tree directly, synced against upstream `9e278fe`. `tools/upstream.json` pins each component, `tools/substitutions.json` holds the rewrite rules and a denylist of Cursor and T3 terms, and `tools/forks.json` declares every file the port keeps in its own form and why. `bun tools/sync.mjs <component> <sha>` derives each upstream file through the rules, merges it three ways with the port's copy, and fails on an undeclared fork, a denylist hit, or a rule that no longer matches upstream. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+This repository syncs from Lauren's tree directly, synced against upstream `aa9d1df`. `tools/upstream.json` pins each component, `tools/substitutions.json` holds the rewrite rules and a denylist of Cursor and T3 terms, and `tools/forks.json` declares every file the port keeps in its own form and why. `bun tools/sync.mjs <component> <sha>` derives each upstream file through the rules, merges it three ways with the port's copy, and fails on an undeclared fork, a denylist hit, or a rule that no longer matches upstream. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
 ## Data handling
 

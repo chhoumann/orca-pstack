@@ -1,5 +1,35 @@
 # Changes
 
+## 0.2.0 - A /no-prose skill, /statechart charts Lean 4 proofs, and the Eval playbook preregisters its controls
+
+orca-pstack moves to Lauren Tan's pstack at cursor/plugins `aa9d1df` for all three components, and pstack's version moves from 0.15.48 to 0.15.51. The range holds three upstream pull requests, all to pstack: [#1366](https://github.com/cursor/plugins/pull/1366) (0.15.49), [#1389](https://github.com/cursor/plugins/pull/1389) (0.15.50), and [#1422](https://github.com/cursor/plugins/pull/1422) (0.15.51). cursor-team-kit and thermos have no change between `9e278fe` and `aa9d1df`, and their pins move with pstack's.
+
+What changed upstream:
+
+- `/statechart` takes a Lean 4 proof as well as a TLA+ model, and the first argument picks the workflow. `scripts/statechart FILE.lean THEOREM [--view FILE] [--tactics] [--out DIR]` elaborates the file once with Lean v4.34.1 and writes a lemma graph, a proof tree, a report with the shortest path to each unproven gap, and the extracted facts. It exits 1 for a `sorry`, a failing step, an open goal, native code, or a custom axiom. Lean comes from `LEAN_SYSROOT`, then `PATH`, then a pinned mise install. The compiler is the new `scripts/lean/` tree, covered by seven new test files and a corpus of ten proofs. `lean-live.test.ts` runs Lean and skips unless `LEAN_SYSROOT` is set. #1389 then tightened the skill's prose.
+- `/no-prose` is a new skill that runs when the user types it. It inventories the agent-facing prose in scope, deletes claims that code or an existing check already enforces, turns other enforceable claims into types, lints, or tests, and prunes what survives by a blinded ablation that follows the Eval playbook.
+- The Eval playbook scales the experiment to the change. It preregisters variants, tasks, checks, and the promote threshold, pairs the variant with an unmodified control, grades deterministically before any judge, swaps pairwise order to cancel position bias, and audits each run's transcript for adherence and contamination.
+- poteto-help gains a `/no-prose` row, a close call that splits it from `/correct`, and the `/no-prose` and `/reframe` recipes. Its `/statechart` row names Lean 4 proofs.
+
+What the port adapted:
+
+- One new substitution. `/no-prose`'s inventory names `.cursor/rules/**` and `.cursor/skills/**`, which the denylist stops. The rule replaces only those two paths with `GEMINI.md` and every other instruction, rule, or skill file a harness used in the repo loads, with paths such as `AGENTS.override.md`, `.claude/rules/`, and `.agents/rules/` as examples. It names every harness, not only the one running, because the audit covers a repository other agents also work in. The rest of the skill is Lauren's text.
+- The Eval playbook needed no new rule. Its existing rules anchor on sentences Lauren kept, so step 6 still reads each candidate's transcript with `orca orchestration worker-read`.
+- `/statechart` needed no rule, since its new text and scripts name no Cursor mechanism. The skill script tests job already globs every skill's `scripts/test/`, so it runs the new Lean tests, and its comment now says the runner has no Lean either.
+- The README's skill count moves to 68. The 11 declared forks, both hooks files, and `models.json` are unchanged.
+
+This is a minor release, since it adds a skill and a capability. No user has to act, and neither hooks file changes. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux:
+
+- Before the new rule, the pstack dry run at `aa9d1df` failed on one denylist hit, `.cursor/` in `no-prose/SKILL.md`, and the other two components passed. With it, the dry run of each component at `aa9d1df` exits 0: pstack leaves 595 files unchanged with the 11 declared forks and 613 changed lines, as at `9e278fe`, cursor-team-kit leaves 6 unchanged, and thermos leaves 5 unchanged.
+- `bun tools/generate.mjs --check` reports 14 generated files current, and `bun test tests/` passes 425, skips 25, and fails 0.
+- The `statechart` directory matches `git archive aa9d1df pstack/skills/statechart` by `diff -r`, 498 files with the same two executables.
+- The skill script tests as CI runs them, on Node 22.23.4 without TLC or Lean, pass 403, skip 88, and fail 0. The Lean files pass 94 and skip 18, all of them lean-live's.
+- markdownlint-cli2 0.18.1, lychee 0.24.2's offline link check, actionlint 1.7.12, and zizmor 1.29.0 pass.
+
+No run was on macOS or Windows, none ran Lean, and none was in a live Orca session.
+
 ## 0.1.0 - pstack on Orca
 
 The first release of orca-pstack: Lauren Tan's pstack, synced from `cursor/plugins` at `9e278fe`, with its Cursor mechanics rewritten in place for Orca.

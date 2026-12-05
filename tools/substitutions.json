@@ -555,6 +555,12 @@
       "rationale": "harness-specific skill dirs"
     },
     {
+      "files": "^skills/no-prose/SKILL\\.md$",
+      "pattern": "`.cursor/rules/**`, `.cursor/skills/**`",
+      "replacement": "`GEMINI.md`, every other instruction, rule, or skill file a harness used in the repo loads (such as `AGENTS.override.md`, `.claude/rules/`, `.agents/rules/`, `.kiro/steering/`, `.devin/rules/`, and each harness's skills directory)",
+      "rationale": "harness-specific instruction files. Each harness loads its own set of root files and rule and skill directories, and the set changes between releases, so the audit covers whatever every agent working in the repo loads, with paths as examples rather than a list that goes stale. The pattern covers only the two Cursor paths, so the rest of upstream's inventory sentence stays upstream's."
+    },
+    {
       "pattern": "2. Pick the wake mechanism using Cursor's `/loop` command (a built-in, not a pstack skill).",
       "replacement": "2. Pick the wake mechanism. Orca wakes this chat when a worker reports. For time, use the agent's own timer: on Claude Code, its `loop` skill, or `ScheduleWakeup` and `CronCreate` where the session has them, cancelled when the run ends. Without one, say that this host has no timer that wakes this chat, and work in bounded loops inside the turn.",
       "rationale": "Orca form: Tool actions: Schedule.",
