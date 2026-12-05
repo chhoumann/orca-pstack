@@ -32,7 +32,7 @@ Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexisten
 
 ## Not checked, and why
 
-- Orca applying its own agent settings to a chat: `CLAUDE_CODE_PLUGIN_DIRS` through Settings > Agents > Claude Code, and the Codex `-c` arguments through Settings > Agents > Codex. The spikes ran each CLI directly (SPIKES.md C1, C2), and Orca's source shows chats use those settings. Testing it means changing Orca's global settings, which waits for your review. `doctor`, run from an Orca Claude chat, checks the Claude half once the setting is in.
+- Orca applying its own agent settings to a chat: `CLAUDE_CODE_PLUGIN_DIRS` through Settings > Agents > Claude Code, and the Codex `-c` arguments through Settings > Agents > Codex. The spikes ran each CLI directly (SPIKES.md C1, C2), and Orca's source shows chats use those settings. Testing it meant changing Orca's global settings, which waited for your review. The Claude half has since been checked: `doctor`, run from an Orca Claude chat on 2026-12-05, reports `Claude Code environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin` as ok. `doctor` has no check of the Codex half from an Orca chat, so that half is still not checked.
 - The PowerShell hook on Windows: no PowerShell here. CI's Windows job runs it, and the marker-parity test runs everywhere.
 - Kiro: out of Phase 1.
 - The Phase 2 skills (`recall`, `reflect`, `session-pickup`, `eval`, `show-me-your-work`, `autopilot-*`): their Orca text is derived and lint-clean, and none has run live.
@@ -40,7 +40,7 @@ Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexisten
 
 ## Commands once you approve
 
-Push and open a pull request:
+Push and open a pull request. Done: the branch merged to `main` as `9fd152e` in [#1](https://github.com/chhoumann/orca-pstack/pull/1).
 
 ```shell
 cd /Users/christian/orca/workspaces/orca-pstack/feasibility-study
@@ -48,7 +48,7 @@ git push -u origin chhoumann/phase-1-mvp
 gh pr create --base main --head chhoumann/phase-1-mvp --title "feat: orca-pstack 0.1.0" --body-file docs/PHASE-1.md
 ```
 
-After it merges, tag the release, since the installer pins Codex homes to `v<version>`:
+After it merges, tag the release, since the installer pins Codex homes to `v<version>`. Done: `v0.1.0` points at `9fd152e`.
 
 ```shell
 git fetch origin && git tag v0.1.0 origin/main && git push origin v0.1.0
