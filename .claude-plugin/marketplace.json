@@ -10,7 +10,7 @@
       "name": "orca-pstack",
       "source": "./plugins/pstack",
       "description": "pstack for Orca: rigorous agent workflows whose panels and fan-outs run across model families as Orca workers. Original pstack by Lauren Tan (poteto).",
-      "version": "0.2.1"
+      "version": "0.2.2"
     }
   ]
 }
