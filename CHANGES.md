@@ -1,5 +1,25 @@
 # Changes
 
+## 0.2.3 - poteto-mode treats the sheet setup-pstack writes as current
+
+poteto-mode told a chat that a model sheet without a `# defaults: 3` line came from an older setup, and to tell the user once per session to rerun `/setup-pstack`. orca-pstack numbers its sheet's defaults from 1. `/setup-pstack` has written `# defaults: 1` since 0.1.0, and no orca-pstack setup ever wrote 3, so a chat that followed the text called every sheet stale. Since 0.2.2 the session-start hook shows the `# defaults:` line to every Orca chat. On the 0.2.2 plugin, with the sheet `/setup-pstack` writes, a headless Claude Code chat told the user that the sheet "has `# defaults: 1`, but the current format needs `# defaults: 3`" and to rerun `/setup-pstack`. On this release, the same chat with the same sheet and prompt said the sheet is up to date. That is one run of each.
+
+**The cause.** The substitution that rewrites upstream's "If the rule has no `# defaults: 3` line" came from t3-pstack 2.8.0's rules. It changed "rule" to "model sheet" and kept 3, the number that t3-pstack and Lauren's pstack write. orca-pstack started its own numbering at 1 and did not change that rule. A second rule carried 3 into setup-pstack's derived text, the base that its fork merges against. The fork itself already said 1.
+
+**The fix.** Both rules now name `# defaults: 1`, and poteto-mode reads "If the model sheet has no `# defaults: 1` line, an older setup wrote it." A sheet that already carries `# defaults: 1` is current, and no user has to act. `models.json`, the hooks, and Lauren's skill text do not change. A new test in `tests/models.test.mjs` reads the number from the sheet block that setup-pstack writes. It fails when any file under `plugins/pstack`, or any substitution's replacement, names another number.
+
+**Also in this tag: the installer fixes from [#9](https://github.com/chhoumann/orca-pstack/pull/9).** These merged without a version bump and reached `npx -y github:chhoumann/orca-pstack` from `main` when they merged. This is the first tag that carries them. For a folder at the Claude Code or Antigravity install path that is not an orca-pstack copy, `doctor` now says to move the folder and then rerun, as `install` does. When a managed Codex config turns the plugin off, `install` no longer prints an "enabled it" step, because that step never turned the plugin on. `writeAtomic`, which nothing called, is gone.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`, pstack 0.15.51. It is a patch release, since it fixes skill text and installer output. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux:
+
+- On 0.2.2's rules, the new test failed, listing `plugins/pstack/skills/poteto-mode/SKILL.md: # defaults: 3` and substitutions 3 and 52. `tests/models.test.mjs` passed 20 and failed 1. On this release, it passes 21 and fails 0.
+- The dry run of each component at `aa9d1df` exits 0, and `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 454, skips 81, and fails 0, on 535 tests. The installer's end-to-end test was not rerun for this tag. #9 ran it at `4cd2847`.
+- The two `claude -p` runs used `--plugin-dir` on the checkout, and `XDG_CONFIG_HOME` pointed at a throwaway directory. Its sheet was the one setup-pstack's step 5 writes when every default is kept.
+
+No run was in an Orca chat that starts workers.
+
 ## 0.2.2 - The session-start hook shows the model sheet's role lines
 
 The session-start hook now appends the model sheet's role lines after the routing text. This ports the hook change of t3-pstack 2.10.1 ([t3-pstack #104](https://github.com/chhoumann/t3-pstack/issues/104)). There, T3 chats picked a tool for their subagents before they had read the sheet. In t3-pstack's count, 11 of 25 T3 poteto-mode chats with subagents ran real work on the host's native `Agent` tool, outside the sheet.
