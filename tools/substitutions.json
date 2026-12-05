@@ -177,8 +177,8 @@
     {
       "files": "^skills/ketchup/SKILL\\.md$",
       "pattern": "a `/visualize` chart for numbers",
-      "replacement": "an `html_render` chart for numbers",
-      "rationale": "Per-skill notes: ketchup"
+      "replacement": "a chart for numbers, shown inline with the chat's own visuals tool where it has one",
+      "rationale": "Orca form: /visualize is Cursor's; an Orca chat shows a chart inline with its own visuals tool where it has one, such as Claude Code's orca-chat-visuals skill."
     },
     {
       "files": "^skills/ketchup/SKILL\\.md$",
@@ -490,8 +490,8 @@
     },
     {
       "pattern": "each citing the chat UUID.",
-      "replacement": "each citing the thread ID.",
-      "rationale": "Tool actions: Find an earlier conversation"
+      "replacement": "each citing the chat's Orca session ID.",
+      "rationale": "Orca form: a chat is named by its Orca session ID, the ID orca agent read takes."
     },
     {
       "pattern": "Spawn one investigator subagent per source, in agent mode because readonly strips MCP access,",
@@ -706,8 +706,8 @@
     },
     {
       "pattern": "never hit the sidebar.",
-      "replacement": "never show in the thread list.",
-      "rationale": "no Cursor sidebar on Orca",
+      "replacement": "never show in `orca worktree ps`.",
+      "rationale": "Orca form: an agent sees Orca's workspaces through orca worktree ps, which step 2 reads, not Cursor's sidebar.",
       "files": "^skills/poteto-mode/playbooks/"
     },
     {
@@ -961,6 +961,14 @@
     {
       "regex": "\\b(?:reasoningEffort|thought_level)\\b",
       "hint": "a T3 provider option; an Orca entry sets effort=<level>, or on Antigravity the level in the model ID"
+    },
+    {
+      "regex": "\\bthread (?:list|IDs?)\\b",
+      "hint": "T3 threads; an Orca chat is a session, which orca worktree ps lists by workspace and orca agent read reads by its Orca session ID"
+    },
+    {
+      "regex": "\\bhtml_(?:render|preview)\\b",
+      "hint": "a T3 rendering tool; show the chart or page with the chat's own visuals tool"
     },
     {
       "regex": "\\bT3\\b|t3-pstack",
