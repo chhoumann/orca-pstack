@@ -192,7 +192,7 @@ export function denylistHits(path, text, denylist) {
   text.split("\n").forEach((line, i) => {
     for (const { token, regex, hint } of denylist) {
       if (token ? line.includes(token) : new RegExp(regex).test(line)) {
-        hits.push(`${path}:${i + 1}: "${token ?? regex}" — ${hint}`);
+        hits.push(`${path}:${i + 1}: "${token ?? regex}" - ${hint}`);
       }
     }
   });
