@@ -444,9 +444,9 @@ describe("the CLI", () => {
     expect(existsSync(join(home, ".local"))).toBe(false);
   });
 
-  // install never replaces a folder it cannot tell is its own copy, so doctor
-  // must say to move one, and install must succeed once the user has.
-  test("doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
+  // install never replaces a folder it cannot tell is its own copy, so install
+  // and doctor must say to move one, and install must succeed once the user has.
+  test("install's and doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy");
     const folders = { claude: join(home, ".local/share/orca-pstack/plugin"), antigravity: join(home, ".gemini/config/plugins/orca-pstack") };
     for (const dir of Object.values(folders)) {
@@ -461,10 +461,17 @@ describe("the CLI", () => {
       });
       return JSON.parse(r.stdout).homes;
     };
-    const installed = (homes, harness) => homes.find((h) => h.harness === harness).checks.find((c) => c.name === "installed");
-    const doctor = run("doctor");
-    for (const [harness, dir] of Object.entries(folders)) {
-      expect(installed(doctor, harness).fix, harness).toBe(`move it, then rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\``);
+    const checks = (homes, harness) => homes.find((h) => h.harness === harness).checks;
+    const installed = (homes, harness) => checks(homes, harness).find((c) => c.name === "installed");
+    const move = `move it, then rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\``;
+    for (const command of ["install", "doctor"]) {
+      const homes = run(command);
+      for (const harness of Object.keys(folders)) {
+        expect(checks(homes, harness).filter((c) => !c.ok).map((c) => c.fix), `${command}, ${harness}`).toEqual([move]);
+      }
+    }
+    for (const dir of Object.values(folders)) {
+      expect(readFileSync(join(dir, "notes.md"), "utf8")).toBe("mine\n");
       renameSync(dir, `${dir}.mine`);
     }
     run("install");
