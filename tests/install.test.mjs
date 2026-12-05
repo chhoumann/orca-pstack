@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
-import { AppServer, pinCheck } from "../tools/install/codex.mjs";
+import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
 import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
@@ -60,8 +60,11 @@ describe("Claude Code copy", () => {
     const target = { dir: join(home, "theirs") };
     mkdirSync(join(target.dir, ".claude-plugin"), { recursive: true });
     writeFileSync(join(target.dir, ".claude-plugin/plugin.json"), JSON.stringify({ name: "t3-pstack", version: "2.8.0" }));
-    expect(() => installClaude(target, context)).toThrow("is not an orca-pstack copy");
+    expect(installClaude(target, context)).toEqual([]);
     expect(JSON.parse(readFileSync(join(target.dir, ".claude-plugin/plugin.json"), "utf8")).name).toBe("t3-pstack");
+    expect(doctorClaude(target, context)).toEqual([
+      { name: "installed", ok: false, detail: `${target.dir} is not an orca-pstack copy`, fix: "move it, then rerun the installer" },
+    ]);
   });
 
   test("sees t3-pstack in a Claude Code home's records", () => {
@@ -178,7 +181,7 @@ describe("Antigravity copy", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
     rmSync(join(installedAt(target), ANTIGRAVITY_MANIFEST));
-    expect(() => installAntigravity(target, linux)).toThrow(`${installedAt(target)} exists and is not an orca-pstack copy`);
+    expect(installAntigravity(target, linux)).toEqual([]);
     expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
     expect(doctorAntigravity(target, linux)[0]).toMatchObject({ name: "installed", ok: false, detail: `${installedAt(target)} is not an orca-pstack copy` });
   });
@@ -377,6 +380,21 @@ describe("doctor's check of a Codex marketplace's pin", () => {
   });
 });
 
+// Doctor reads the plugin through an app-server started with Orca's override,
+// so an installed plugin that is still off there is off in a config layer
+// above the override, such as an admin's managed_config.toml. No rerun of
+// the installer writes that layer.
+describe("doctor's check that the Codex plugin loads with Orca's override", () => {
+  test("says to rerun only when the plugin is not installed, and otherwise names the config above the override", () => {
+    expect(loadsCheck({ installed: true, enabled: true }, FIX)).toEqual({ name: "loads with Orca's override", ok: true, detail: "yes" });
+    expect(loadsCheck({ installed: false, enabled: false }, FIX)).toEqual({ name: "loads with Orca's override", ok: false, detail: "no", fix: FIX });
+    expect(loadsCheck({ installed: true, enabled: false }, FIX).fix).toBe(
+      "a Codex config above Orca's override, such as an admin-managed /etc/codex/managed_config.toml, turns it off, " +
+        'and rerunning the installer cannot change that; turn plugins."orca-pstack@orca-pstack" on there, or ask its admin to',
+    );
+  });
+});
+
 describe("npxOrigin", () => {
   const npxCache = (spec) => {
     const dir = join(home, "npx", String(Math.random()).slice(2));
@@ -429,9 +447,9 @@ describe("the CLI", () => {
     expect(existsSync(join(home, ".local"))).toBe(false);
   });
 
-  // install never replaces a folder it cannot tell is its own copy, so doctor
-  // must say to move one, and install must succeed once the user has.
-  test("doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
+  // install never replaces a folder it cannot tell is its own copy, so install
+  // and doctor must say to move one, and install must succeed once the user has.
+  test("install's and doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy");
     const folders = { claude: join(home, ".local/share/orca-pstack/plugin"), antigravity: join(home, ".gemini/config/plugins/orca-pstack") };
     for (const dir of Object.values(folders)) {
@@ -446,10 +464,17 @@ describe("the CLI", () => {
       });
       return JSON.parse(r.stdout).homes;
     };
-    const installed = (homes, harness) => homes.find((h) => h.harness === harness).checks.find((c) => c.name === "installed");
-    const doctor = run("doctor");
-    for (const [harness, dir] of Object.entries(folders)) {
-      expect(installed(doctor, harness).fix, harness).toBe(`move it, then rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\``);
+    const checks = (homes, harness) => homes.find((h) => h.harness === harness).checks;
+    const installed = (homes, harness) => checks(homes, harness).find((c) => c.name === "installed");
+    const move = `move it, then rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\``;
+    for (const command of ["install", "doctor"]) {
+      const homes = run(command);
+      for (const harness of Object.keys(folders)) {
+        expect(checks(homes, harness).filter((c) => !c.ok).map((c) => c.fix), `${command}, ${harness}`).toEqual([move]);
+      }
+    }
+    for (const dir of Object.values(folders)) {
+      expect(readFileSync(join(dir, "notes.md"), "utf8")).toBe("mine\n");
       renameSync(dir, `${dir}.mine`);
     }
     run("install");

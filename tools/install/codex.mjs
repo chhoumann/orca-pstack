@@ -314,6 +314,20 @@ export function pinCheck(marketplace, tag, hint) {
   return check("marketplace pin", ref === tag, !marketplace ? "no marketplace" : ref === tag ? tag : `${ref ?? "none"}, expected ${tag}`, hint);
 }
 
+// Doctor's app-server runs with Orca's override, so an installed plugin that
+// is still off is off in a config layer above it, such as an admin's
+// managed_config.toml, which the installer never writes.
+export const loadsCheck = ({ installed, enabled }, hint) =>
+  check(
+    "loads with Orca's override",
+    enabled,
+    enabled ? "yes" : "no",
+    installed
+      ? "a Codex config above Orca's override, such as an admin-managed /etc/codex/managed_config.toml, turns it off, " +
+          `and rerunning the installer cannot change that; turn plugins."${PLUGIN_ID}" on there, or ask its admin to`
+      : hint,
+  );
+
 // One app-server session checks the marketplace source, lists the hooks, and
 // writes the trust. The write names the config version the source check read,
 // so Codex refuses it when config.toml changed in between. A config write
@@ -382,7 +396,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
         inConfig === false ? "yes, Orca's Codex arguments turn it on" : `no, plain Codex and T3 Code would load it too (enabled = ${inConfig ?? "unset"})`,
         hint,
       ),
-      check("loads with Orca's override", state.enabled, state.enabled ? "yes" : "no", hint),
+      loadsCheck(state, hint),
       check(
         "session-start hook trusted",
         hooks.length > 0 && hooks.every(good),
