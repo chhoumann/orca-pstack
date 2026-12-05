@@ -21,8 +21,8 @@
     {
       "pattern": "with `alwaysApply: true`, the `# defaults: 3` line,",
       "files": "^skills/setup-pstack/SKILL\\.md$",
-      "replacement": "with the `# defaults: 3` line,",
-      "rationale": "The sheet: a Markdown file, not an always-applied rule"
+      "replacement": "with the `# defaults: 1` line,",
+      "rationale": "The sheet: a Markdown file, not an always-applied rule, and orca-pstack numbers its sheet's defaults from 1, not upstream's 3"
     },
     {
       "pattern": "### 5. Write the rule\n",
@@ -312,8 +312,8 @@
     },
     {
       "pattern": "If the rule has no `# defaults: 3` line, an older setup wrote it.",
-      "replacement": "If the model sheet has no `# defaults: 3` line, an older setup wrote it.",
-      "rationale": "the T3 sheet replaces the Cursor rule (The sheet)",
+      "replacement": "If the model sheet has no `# defaults: 1` line, an older setup wrote it.",
+      "rationale": "The sheet: the Orca model sheet replaces the Cursor rule, and it carries the `# defaults: 1` line setup-pstack writes, since orca-pstack numbers its defaults from 1, not upstream's 3",
       "files": "^skills/poteto-mode/SKILL\\.md$"
     },
     {
