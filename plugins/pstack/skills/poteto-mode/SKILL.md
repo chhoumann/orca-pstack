@@ -105,6 +105,8 @@ A worker placed with `--placement current` starts in your checkout, which suits 
 
 **A review gate stays closed when no independent reviewer can run.** A reviewer worker that fails, or stops without a report, gets a fresh worker in its place. Keep the results of reviewers that finished. Never count your own review, passing tests, or CI as the independent verdict. While the gate is blocked, record `BLOCKED: independent review` in the todolist, keep merge-ready and shipping closed, and report which reviewers ran and which are missing. Work that doesn't depend on the review continues. A fan-out run only to explore may fall back to one labelled sequential pass.
 
+**End a turn only when every unblocked unit has a worker or a recorded wake.** Orca wakes this chat when a worker reports, so once no worker runs, only the user or the agent's own timer wakes it. Before you end a turn, start a worker for every unblocked unit, or note in the todolist or tracker why it waits and what will wake this chat for it. A turn that leaves an unblocked unit waiting on the user alone is a stop. Report it to the user as a stop, never as a finished round.
+
 End every reply that ran a playbook with a dispatch ledger: one line per delegated step, naming the role and the `agent/model effort=<level>` it ran on, which `fanout ledger <dispatchId>...` prints from each worker's `launch.effective`, or `in-thread: <reason>`.
 
 ## Writing the reply
