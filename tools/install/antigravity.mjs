@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { check, readJson } from "./common.mjs";
-import { copiedVersion, copyIntact, NAME, ownsCopy, writeCopy } from "./copy.mjs";
+import { installedCheck, NAME, writeCopy } from "./copy.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
 
@@ -45,27 +45,10 @@ export function installAntigravity(target, { pluginRoot, version, skills, platfo
 }
 
 export function doctorAntigravity(target, { pluginRoot, version, skills, hint, platform = process.platform }) {
-  const path = installPath(target);
-  const installed = copiedVersion(path, ANTIGRAVITY_MANIFEST);
-  const whole = copyIntact(path, layout(pluginRoot, skills, platform));
   const on = enabled(target);
   const stray = join(target.dir, "config", "plugins", "t3-pstack");
-  const owned = ownsCopy(path, ANTIGRAVITY_MANIFEST);
   return [
-    check(
-      "installed",
-      owned && installed === version && whole,
-      !owned
-        ? `${path} is not an orca-pstack copy`
-        : !installed
-          ? "not installed"
-          : installed !== version
-            ? `${installed}, expected ${version}`
-            : whole
-              ? installed
-              : `${installed}, but its files at ${path} are missing or changed`,
-      owned ? hint : `move it, then ${hint}`,
-    ),
+    installedCheck(installPath(target), { version, hint, ...layout(pluginRoot, skills, platform) }),
     check("enabled", on, on ? "yes" : `no, ${join(target.dir, "config", "config.json")} turns it off`, `turn ${NAME} on in that file's "plugins" map`),
     check(
       "no t3-pstack copy here",

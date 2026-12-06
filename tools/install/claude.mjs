@@ -6,8 +6,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, readJson } from "./common.mjs";
-import { copiedVersion, copyIntact, ownsCopy, writeCopy } from "./copy.mjs";
+import { readJson } from "./common.mjs";
+import { installedCheck, writeCopy } from "./copy.mjs";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 // The session-start hook's scripts and what they read.
@@ -28,24 +28,6 @@ export function t3PstackInClaude(home) {
   }
 }
 
-export function doctorClaude(target, { pluginRoot, version, skills, hint }) {
-  const installed = copiedVersion(target.dir, MANIFEST);
-  const whole = copyIntact(target.dir, { pluginRoot, skills, manifest: MANIFEST, files: HOOK_FILES });
-  const owned = ownsCopy(target.dir, MANIFEST);
-  return [
-    check(
-      "installed",
-      owned && installed === version && whole,
-      !owned
-        ? `${target.dir} is not an orca-pstack copy`
-        : !installed
-          ? "not installed"
-          : installed !== version
-            ? `${installed}, expected ${version}`
-            : whole
-              ? installed
-              : `${installed}, but its files are missing or changed`,
-      owned ? hint : `move it, then ${hint}`,
-    ),
-  ];
-}
+export const doctorClaude = (target, { pluginRoot, version, skills, hint }) => [
+  installedCheck(target.dir, { version, hint, pluginRoot, skills, manifest: MANIFEST, files: HOOK_FILES }),
+];
