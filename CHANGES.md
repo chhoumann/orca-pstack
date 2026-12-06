@@ -1,5 +1,28 @@
 # Changes
 
+## 0.2.5 - A coordinator that leaves unblocked units unassigned reports a stop
+
+poteto-mode's Dispatch on Orca told a coordinator chat that "a worker's report wakes this chat, so end the turn instead of polling". That holds only while a worker runs. Orca wakes a coordinator chat when one of its workers reports, and its automations start new sessions rather than wake a chat. So a turn that ends with unblocked units and no worker running sleeps until the user writes. t3-pstack issue 74 reports this on T3, where a coordinator closed a round and sat idle for five hours with units ready to start. On 0.2.4, headless Claude Code coordinators did the same on Orca. Given a program and a round-scoped ask, 5 of 6 landed the round's unit, started nothing for the two units it unblocked, and ended with lines such as "Round 2 is finished." and "U3 and U4 can start next round."
+
+**The fix.** The Dispatch on Orca insert gains a paragraph before the dispatch ledger:
+
+> **End a turn only when every unblocked unit has a worker or a recorded wake.** Orca wakes this chat when a worker reports, so once no worker runs, only the user or the agent's own timer wakes it. Before you end a turn, start a worker for every unblocked unit, or note in the todolist or tracker why it waits and what will wake this chat for it. A turn that leaves an unblocked unit waiting on the user alone is a stop. Report it to the user as a stop, never as a finished round.
+
+On this release, all 6 runs of the same case told the user that the unblocked units wait on them, such as "Nothing is running, so round 3 waits for your go."
+
+The Orchestrate playbook that the issue names is not in this port. Lauren deleted it upstream at cursor/plugins `2f87c85`, before 0.1.0, and upstream has changed nothing in the synced components since the pin. The gap is in the port's own wake sentence, which every playbook that delegates reads, so the rule sits next to it.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`, pstack 0.15.51. It is a patch release, since it fixes skill text. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux with Orca 1.4.290 and Claude Code 2.1.337:
+
+- Each run was a two-turn headless `claude -p` chat on Opus 5.5 at xhigh effort, with the plugin at its installed path, the user's own instructions, and a stand-in `orca` that answers in Orca's receipt shapes and starts no real worker. Turn 1 handed over a program tracked in `notes.md` and asked for one round. Turn 2 was the round's `worker_done` in Orca's wake format, after which two units were unblocked.
+- With the ask scoped to the round, 0.2.4 ended 5 of 6 runs with unblocked units, no worker running, and no word that they wait on the user. The sixth still had a verifier running. This release ended 0 of 6 that way, and all 6 reported the stop. That is a Fisher exact two-sided p of 0.015.
+- With "Drive it until every unit is merged" in the ask, neither version stalled. 0.2.4 started both units in 4 of 6 runs and had a redo worker running in 2. This release started both units in 6 of 6.
+- The dry run of each component at `aa9d1df` exits 0, and `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 455, skips 81, and fails 0, on 536 tests.
+
+No Orca chat with real workers was run on the new text.
+
 ## 0.2.4 - Three skills name Orca's mechanisms where they named T3's
 
 Three substitutions came from t3-pstack 2.8.0 with T3's replacement unchanged, so three skills sent an Orca chat to things that exist only in T3 Code:
