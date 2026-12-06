@@ -1,4 +1,4 @@
-// session-start.ps1 is Codex's and Antigravity's hook on Windows. It must gate
+// session-start.ps1 is Codex's, Antigravity's, and OpenCode's hook on Windows. It must gate
 // on the same markers as session-start.sh, speak and stay silent in the same
 // cases, and show the same sheet lines, so both write the same bytes. The parity check runs everywhere. The runs need PowerShell, so
 // they run on CI's Windows job, or anywhere pwsh is installed.
@@ -51,7 +51,7 @@ function runHook(runtime, env, { sheet } = {}) {
     cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
     mkdirSync(join(profile, ".config/orca-pstack"), { recursive: true });
     if (sheet !== undefined) writeSheet(sheetPath, sheet);
-    const r = spawnSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(plugin, "hooks/session-start.ps1"), ...(runtime === "antigravity" ? ["antigravity"] : [])], {
+    const r = spawnSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(plugin, "hooks/session-start.ps1"), ...(runtime === "codex" ? [] : [runtime])], {
       env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, USERPROFILE: profile, HOME: profile, ...env },
       encoding: "utf8",
     });
@@ -97,6 +97,40 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
     const shown = ['bug-fix: "a\\b"\tcafé 中文'];
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\n` }).stdout).toBe(json(withSheet(context, shown)));
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\nsession hook: off\n` }).stdout).toBe("{}\n");
+  });
+
+  test("OpenCode's runtime prints the plain text Codex's does", () => {
+    expect(runHook("opencode", ORCA).stdout).toBe(context);
+    expect(runHook("opencode", {}).stdout).toBe("");
+    expect(runHook("opencode", ORCA, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("");
+  });
+
+  // hooks/opencode.mjs runs the PowerShell hook on Windows, where `sh` is missing.
+  test.skipIf(process.platform !== "win32")("OpenCode's plugin appends the PowerShell hook's text", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "orca-pstack windows opencode "));
+    try {
+      const plugin = join(fixture, "plugin with spaces");
+      const profile = join(fixture, "user profile");
+      cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+      const session = fileURLToPath(new URL("fixtures/opencode-session.mjs", import.meta.url));
+      // bun needs more of the Windows environment than PowerShell does, so the
+      // run keeps the runner's own, less every variable the gate reads.
+      const MARKER = /^(ORCA_|T3CODE_THREAD_ID$|T3_ACP_MCP_ENDPOINT$|CLAUDE_CODE_ENTRYPOINT$|CODEX_INTERNAL_ORIGINATOR_OVERRIDE$|GEMINI_HOME$)/i;
+      const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !MARKER.test(name)));
+      const run = (env) => {
+        const r = spawnSync(process.execPath, [session, join(plugin, "hooks/opencode.mjs"), "{}", JSON.stringify([{ session: "ses_1" }])], {
+          env: { ...base, USERPROFILE: profile, HOME: profile, ...env },
+          encoding: "utf8",
+          timeout: 8000,
+        });
+        expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+        return JSON.parse(r.stdout).systems;
+      };
+      expect(run({})).toEqual([[]]);
+      expect(run(ORCA)).toEqual([[context]]);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 
   test("outside Orca a sheet with role lines adds nothing", () => {
