@@ -49,7 +49,7 @@ GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/ --timeout 1200
 
 `GIT_CONFIG_NOSYSTEM=1` keeps a system credential helper, such as Homebrew's osxkeychain, from stalling the generator's fetch of `origin/main`. With no helper the fetch fails at once, and the frozen-hooks check compares with the `origin/main` fetched before and says so.
 
-The generator stamps `VERSION` into the Claude Code manifest, the Codex and Antigravity manifests, the marketplace entry, and `package.json`. It renders each model-consuming skill's Models section and setup-pstack's sheet block from `plugins/pstack/models.json`, lists the plugin's agents in the Claude Code manifest, and copies the license and notice files into the installed plugin. It checks each skill's frontmatter, every local Markdown link, the plugin layout, agent frontmatter, the Codex marketplace, the Claude Code and Codex hooks files against their pins in `tools/frozen-hooks.json`, and Devin's hooks file, the plugin root's `hooks.json`. The Antigravity hooks file is not in the plugin, because the installer writes it into its copy for the platform it runs on, and `tests/session-hook.test.mjs` runs it. Antigravity and Devin trust no hook by hash, so neither hooks file has a pin. CI runs `bun tools/generate.mjs --check`, which writes nothing and fails naming each generated file that is stale or orphaned, so commit the generator's output. `.pre-commit-config.yaml` runs the same check before each commit once you run `prek install` (or `pre-commit install`).
+The generator stamps `VERSION` into the Claude Code manifest, the Codex and Antigravity manifests, the marketplace entry, and `package.json`. It renders each model-consuming skill's Models section and setup-pstack's sheet block from `plugins/pstack/models.json`, lists the plugin's agents in the Claude Code manifest, and copies the license and notice files into the installed plugin. It checks each skill's frontmatter, every local Markdown link, the plugin layout, agent frontmatter, the Codex marketplace, the Claude Code and Codex hooks files against their pins in `tools/frozen-hooks.json`, and Devin's hooks file, the plugin root's `hooks.json`. The Antigravity hooks file is not in the plugin, because the installer writes it into its copy for the platform it runs on, and `tests/session-hook.test.mjs` runs it. Antigravity and Devin trust no hook by hash, so neither hooks file has a pin. OpenCode has no hooks file: its plugin, `hooks/opencode.mjs`, runs `session-start.sh`, and `tests/session-hook.test.mjs` runs the plugin. CI runs `bun tools/generate.mjs --check`, which writes nothing and fails naming each generated file that is stale or orphaned, so commit the generator's output. `.pre-commit-config.yaml` runs the same check before each commit once you run `prek install` (or `pre-commit install`).
 
 Change model defaults in `models.json`, never in a skill body. A role names a tier (`default`, `fast`, `panel`, or `judges`), and each tier holds Orca entries in the grammar `orca-sheet.mjs` checks. `panel` and `judges` are lists, and each must span two model families. A role may carry an `alias`, the label a sheet written before upstream renamed the role still uses. When upstream drops a role, move its label to `retired`, so the checker and `doctor` pass the line a released sheet still carries.
 
@@ -69,6 +69,12 @@ If you touched the installer (`tools/install.mjs` or `tools/install/`), also run
 
 ```shell
 ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs --timeout 300000
+```
+
+If you touched the OpenCode target or `hooks/opencode.mjs`, also run OpenCode's end-to-end test. It needs the `opencode` CLI and the network, runs real OpenCode sessions in a throwaway `HOME` against a stand-in provider it serves, and takes about a minute:
+
+```shell
+ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs --timeout 300000
 ```
 
 If you touched a workflow, audit it before pushing:
@@ -107,4 +113,4 @@ Versions follow semantic versioning, and each sync of Lauren's pstack is its own
 
 ## Reporting bugs
 
-Include the orca-pstack version, the Orca version (`orca --version`), the agent (Claude Code, Codex, or Antigravity) and its version, and the reproduction steps.
+Include the orca-pstack version, the Orca version (`orca --version`), the agent (Claude Code, Codex, Antigravity, or OpenCode) and its version, and the reproduction steps.

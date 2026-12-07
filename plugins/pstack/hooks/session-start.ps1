@@ -1,6 +1,7 @@
 # Codex's hooks file passes no runtime. Antigravity's, which the installer
-# writes on Windows, passes `antigravity`.
-param([ValidateSet('codex', 'antigravity')] [string] $Runtime = 'codex')
+# writes on Windows, passes `antigravity`, and hooks/opencode.mjs passes
+# `opencode`, which prints plain text as Codex's does.
+param([ValidateSet('codex', 'antigravity', 'opencode')] [string] $Runtime = 'codex')
 $ErrorActionPreference = 'Stop'
 
 # The same gate as session-start.sh: speak only inside Orca, and never where a

@@ -54,6 +54,7 @@ Two things in this table are not proven:
 | Codex | All 67 skills, `disable-model-invocation` ignored. That is 16,070 characters of `- t3-pstack:<name>: <description>` lines in the developer message | 134 entries and about 32 KB per session. measured: rollout `2026-11-28T18-18-47-01a2232a...` (originator `T3 Code`) lists all 67 |
 | Antigravity | Plugins load from `$GEMINI_HOME/config/plugins` | T3 already runs agy on a private profile per instance. That profile has its own `config/plugins/t3-pstack` and a symlink `config/skills -> ~/.gemini/config/skills` (measured). Orca runs agy on `~/.gemini` for Google sign-in (source: `antigravity-agy-orca-home.ts`). `~/.gemini/config/plugins/t3-pstack` 2.8.0 is also installed and enabled there today (measured), so Orca's and plain agy sessions load t3-pstack. T3 never reads `~/.gemini/config/plugins` (source: `linkAntigravityUserConfig` links only the two skill folders and `AGENTS.md`, `GEMINI.md`, `skills.json`) |
 | Kiro | Skills are linked by bare name into `<KIRO_HOME>/skills` with no namespace | Impossible in one home. measured: `~/.kiro/skills` holds 68 entries linking into `~/.kiro/t3-pstack`. t3-pstack's installer leaves a same-name entry in place and skips that skill (README), so a second plugin loses every collision |
+| OpenCode | Skills from `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`, and `skills.paths`, with no namespace | One skill per name. measured on 2026-12-06: a second `poteto-mode` logs `duplicate skill name` and only one loads ([OPENCODE.md](OPENCODE.md) K3). orca-pstack's plugin adds its skills only in an Orca session no T3 marker claims |
 
 ### 1.3 Model sheets
 
@@ -119,6 +120,7 @@ Each plugin keeps one mechanism per host, which matches pstack's own "one name p
 | Codex | No change. t3-pstack stays enabled in `~/.codex` and `~/.codex-pool` | Install orca-pstack in `~/.codex` with `enabled = false` in `config.toml`, with its hook trusted by the installer. Settings > Agents > Codex, Arguments: `-c plugins.orca-pstack@orca-pstack.enabled=true -c plugins.t3-pstack@t3-pstack.enabled=false` | t3-pstack only, silent with the gate |
 | Antigravity | No change. The private profile keeps its own t3-pstack copy | Replace the stray `~/.gemini/config/plugins/t3-pstack` with orca-pstack. Never link pstack skills into `~/.gemini/config/skills`, because T3's profile symlinks that folder (measured) | orca-pstack, silent outside Orca with the gate |
 | Kiro | Give the `kiro` instance `KIRO_HOME=/Users/christian/.kiro-t3` and rerun the t3-pstack installer, which reads instance `KIRO_HOME` | orca-pstack in `~/.kiro`, or skip Kiro until it is needed | whichever lives in `~/.kiro` |
+| OpenCode | t3-pstack has no OpenCode install today (t3-pstack issue 77) | orca-pstack's plugin in `~/.config/opencode/plugins`, which loads the skills and the routing text only into Orca's sessions ([OPENCODE.md](OPENCODE.md)) | the plugin loads and adds nothing |
 
 Hook gates, both small:
 

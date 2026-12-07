@@ -445,7 +445,8 @@ describe("syncComponent", () => {
   test("installed plugin text the model reads is free of the denylist", () => {
     for (const dir of ["skills", "agents", "hooks"]) {
       const at = join(import.meta.dir, "../plugins/pstack", dir);
-      const exclude = dir === "skills" ? ["poteto-mode/references/licenses"] : dir === "hooks" ? ["session-start.sh", "session-start.ps1"] : [];
+      const exclude =
+        dir === "skills" ? ["poteto-mode/references/licenses"] : dir === "hooks" ? ["session-start.sh", "session-start.ps1", "opencode.mjs"] : [];
       const report = sync({ oldDir: at, newDir: at, localDir: at, exclude, dryRun: true });
       expect(report.unchanged).toBeGreaterThan(0);
       expect(report.hits).toEqual([]);

@@ -3,7 +3,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { pluginIntact, readJson, tempBeside } from "./common.mjs";
+import { check, pluginIntact, readJson, tempBeside } from "./common.mjs";
 
 export const NAME = "orca-pstack";
 
@@ -26,6 +26,27 @@ export function copyIntact(path, { pluginRoot, skills, manifest, files = [], ext
     pluginIntact(path, manifest, skills) &&
     files.every((file) => existsSync(join(path, file)) && readFileSync(join(path, file)).equals(readFileSync(join(pluginRoot, file)))) &&
     Object.entries(extra).every(([file, text]) => existsSync(join(path, file)) && readFileSync(join(path, file), "utf8") === text)
+  );
+}
+
+// Doctor's check that `path` holds this run's plugin, whole.
+export function installedCheck(path, { version, hint, ...layout }) {
+  const installed = copiedVersion(path, layout.manifest);
+  const whole = copyIntact(path, layout);
+  const owned = ownsCopy(path, layout.manifest);
+  return check(
+    "installed",
+    owned && installed === version && whole,
+    !owned
+      ? `${path} is not an orca-pstack copy`
+      : !installed
+        ? "not installed"
+        : installed !== version
+          ? `${installed}, expected ${version}`
+          : whole
+            ? installed
+            : `${installed}, but its files at ${path} are missing or changed`,
+    owned ? hint : `move it, then ${hint}`,
   );
 }
 

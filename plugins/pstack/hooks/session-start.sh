@@ -25,8 +25,13 @@ case "${1:-}" in
     reply_head='{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":'
     reply_tail='}}'
     ;;
+  opencode)
+    # hooks/opencode.mjs sets PLUGIN_ROOT and appends the text to the system prompt.
+    reader="${PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    context="${PLUGIN_ROOT}/hooks/session-start-context.md"
+    ;;
   *)
-    echo "session-start.sh: unknown runtime '${1:-}' (expected claude, codex, antigravity, or devin)" >&2
+    echo "session-start.sh: unknown runtime '${1:-}' (expected claude, codex, antigravity, devin, or opencode)" >&2
     exit 2
     ;;
 esac

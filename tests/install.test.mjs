@@ -1,5 +1,6 @@
 // The installer's copies, checks, and Orca settings, against throwaway homes.
-// Nothing here touches the user's own ~/.claude, ~/.codex, ~/.gemini, or Orca.
+// Nothing here touches the user's own ~/.claude, ~/.codex, ~/.gemini,
+// ~/.config/opencode, or Orca.
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
+import { doctorOpenCode, installOpenCode } from "../tools/install/opencode.mjs";
 import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
 import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
@@ -241,6 +243,90 @@ describe("Antigravity copy", () => {
   });
 });
 
+describe("OpenCode copy", () => {
+  const config = () => join(home, ".config/opencode");
+  const copy = () => join(config(), "orca-pstack");
+  const entry = () => join(config(), "plugins/orca-pstack.js");
+  const target = () => ({ dir: config() });
+  const ok = () => [
+    { name: "installed", ok: true, detail: version },
+    { name: "plugin entry", ok: true, detail: entry() },
+  ];
+
+  // What OpenCode 1 or 2 does with the entry: load it once, then hand it the
+  // config or the skills.
+  const loadEntry = (major, env) => {
+    const session = join(root, "tests/fixtures/opencode-session.mjs");
+    const r = spawnSync(process.execPath, [session, entry(), String(major), "{}", "[]"], { env: { PATH: process.env.PATH, HOME: home, ...env }, encoding: "utf8" });
+    return JSON.parse(r.stdout);
+  };
+
+  test("installs a copy beside OpenCode's scanned folders, and an entry that loads its skills into an Orca session only, on OpenCode 1 and 2", () => {
+    expect(installOpenCode(target(), context)).toEqual([`installed ${version}`, `wrote ${entry()}`]);
+    expect(readFileSync(join(copy(), "hooks/opencode.mjs"))).toEqual(readFileSync(join(pluginRoot, "hooks/opencode.mjs")));
+    expect(readdirSync(config()).sort()).toEqual(["orca-pstack", "plugins"]);
+    expect(readdirSync(join(config(), "plugins"))).toEqual(["orca-pstack.js"]);
+    expect(loadEntry(1, { ORCA_AGENT_SESSION_ID: "id" }).skillPaths).toEqual([join(copy(), "skills")]);
+    expect(loadEntry(1, {}).skillPaths).toBeNull();
+    expect(loadEntry(2, { ORCA_AGENT_SESSION_ID: "id" }).skills.find((skill) => skill.id === "poteto-mode").path).toBe(join(copy(), "skills/poteto-mode/SKILL.md"));
+    expect(loadEntry(2, {}).skills).toEqual([]);
+    expect(doctorOpenCode(target(), context)).toEqual(ok());
+    expect(installOpenCode(target(), context)).toEqual([]);
+  });
+
+  test("rewrites an entry that is missing or loads something else, and doctor fails it until then", () => {
+    for (const [damage, detail] of [
+      [() => rmSync(entry()), () => `${entry()} is missing`],
+      [() => writeFileSync(entry(), 'export { default } from "file:///elsewhere/hooks/opencode.mjs";\n'), () => `${entry()} does not load ${copy()}`],
+    ]) {
+      installOpenCode(target(), context);
+      damage();
+      expect(doctorOpenCode(target(), context)[1]).toEqual({ name: "plugin entry", ok: false, detail: detail(), fix: context.hint });
+      expect(installOpenCode(target(), context)).toEqual([`wrote ${entry()}`]);
+      expect(doctorOpenCode(target(), context)).toEqual(ok());
+    }
+  });
+
+  test("replaces an older copy whole and reinstalls a copy whose plugin module changed", () => {
+    installOpenCode(target(), context);
+    writeFileSync(join(copy(), ".claude-plugin/plugin.json"), JSON.stringify({ name: "orca-pstack", version: "0.0.9" }));
+    writeFileSync(join(copy(), "dropped.md"), "gone in this release\n");
+    expect(doctorOpenCode(target(), context)[0]).toEqual({ name: "installed", ok: false, detail: `0.0.9, expected ${version}`, fix: context.hint });
+    expect(installOpenCode(target(), context)).toEqual([`updated 0.0.9 to ${version}`]);
+    expect(existsSync(join(copy(), "dropped.md"))).toBe(false);
+    writeFileSync(join(copy(), "hooks/opencode.mjs"), 'export default { id: "orca-pstack", server: async () => ({}) };\n');
+    expect(doctorOpenCode(target(), context)[0].ok).toBe(false);
+    expect(installOpenCode(target(), context)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+    expect(doctorOpenCode(target(), context)).toEqual(ok());
+  });
+
+  test("leaves a folder that is not an orca-pstack copy, and points no entry at it", () => {
+    mkdirSync(copy(), { recursive: true });
+    writeFileSync(join(copy(), "notes.md"), "mine\n");
+    expect(installOpenCode(target(), context)).toEqual([]);
+    expect(existsSync(entry())).toBe(false);
+    expect(doctorOpenCode(target(), context)[0]).toMatchObject({ ok: false, detail: `${copy()} is not an orca-pstack copy`, fix: `move it, then ${context.hint}` });
+  });
+
+  test("the installer CLI installs into $XDG_CONFIG_HOME/opencode, with only opencode on PATH, and writes no other home", () => {
+    const xdg = join(home, "xdg");
+    const run = (command) => {
+      const r = spawnSync(process.execPath, [cli, command, "--source", root, "--json"], {
+        cwd: home,
+        env: { HOME: home, XDG_CONFIG_HOME: xdg, PATH: fakeBin(join(home, "bin"), "opencode"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      return JSON.parse(r.stdout).homes.find((h) => h.harness === "opencode");
+    };
+    const first = run("install");
+    expect(first).toMatchObject({ dir: join(xdg, "opencode"), steps: [`installed ${version}`, `wrote ${join(xdg, "opencode/plugins/orca-pstack.js")}`] });
+    expect(first.checks.every((c) => c.ok)).toBe(true);
+    expect(run("update").steps).toEqual([]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry"]);
+    for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
+  });
+});
+
 describe("Orca settings", () => {
   test("names the plugin folder, and turns t3-pstack off only where it is installed", () => {
     expect(settingsLines({ claudeDir: "/p", t3InClaude: false, t3InCodex: false })).toEqual([
@@ -442,6 +528,7 @@ describe("the CLI", () => {
     expect(r.stdout).toContain("warn  CLI: claude not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: codex not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: agy not found, so this was skipped");
+    expect(r.stdout).toContain("warn  CLI: opencode not found, so this was skipped");
     expect(r.stdout).toContain("Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin");
     expect(r.status).toBe(0);
     expect(existsSync(join(home, ".local"))).toBe(false);

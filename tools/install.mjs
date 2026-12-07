@@ -9,6 +9,9 @@
 //                release's tag, with its session-start hook trusted, and off in
 //                config.toml, so Orca's Codex arguments turn it on with -c
 //   Antigravity  a copy at ~/.gemini/config/plugins/orca-pstack
+//   OpenCode     a copy at ~/.config/opencode/orca-pstack, and a plugin entry
+//                in plugins/ there that loads the skills and the session-start
+//                text only into Orca's sessions, so it needs no Orca setting
 //
 // It then prints the Orca agent settings that finish the scoping. Each step
 // converges, so a second run changes nothing. `doctor` checks the same places
@@ -25,6 +28,7 @@
 //     --claude-dir <dir>                  the Claude Code copy, default ~/.local/share/orca-pstack/plugin
 //     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex
 //     --gemini-home <dir>                 the Antigravity home, default ~/.gemini
+//     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
 //     --json
 // Node 20 or later, no dependencies.
@@ -38,6 +42,7 @@ import { doctorAntigravity, installAntigravity } from "./install/antigravity.mjs
 import { doctorClaude, installClaude, t3PstackInClaude } from "./install/claude.mjs";
 import { doctorCodex, installCodex, t3PstackInCodex } from "./install/codex.mjs";
 import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
+import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
@@ -46,11 +51,12 @@ const HARNESSES = {
   claude: { name: "Claude Code", install: installClaude, doctor: doctorClaude },
   codex: { name: "Codex", install: installCodex, doctor: doctorCodex },
   antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity },
+  opencode: { name: "OpenCode", install: installOpenCode, doctor: doctorOpenCode },
 };
 
 const USAGE =
   "usage: orca-pstack <install|update|doctor> [--source <owner/repo|git URL|dir>] [--claude-dir <dir>] " +
-  "[--codex-home <dir>]... [--gemini-home <dir>] [--catalog <file>] [--json]";
+  "[--codex-home <dir>]... [--gemini-home <dir>] [--opencode-config <dir>] [--catalog <file>] [--json]";
 
 // What to converge on comes from the plugin this run installs: the local
 // source, or else this package, which is the marketplace's own repo.
@@ -79,6 +85,7 @@ export async function run(argv, env, home) {
       "claude-dir": { type: "string" },
       "codex-home": { type: "string", multiple: true, default: [] },
       "gemini-home": { type: "string" },
+      "opencode-config": { type: "string" },
       catalog: { type: "string" },
       json: { type: "boolean", default: false },
     },
@@ -100,6 +107,7 @@ export async function run(argv, env, home) {
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),
     { harness: "antigravity", dir: dir(values["gemini-home"], join(home, ".gemini")), bin: "agy" },
+    { harness: "opencode", dir: dir(values["opencode-config"], join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")), bin: "opencode" },
   ];
   const catalog = values.catalog ? readJson(values.catalog) : null;
 
