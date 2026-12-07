@@ -2,7 +2,10 @@
 
 Goal: an Orca chat on OpenCode gets orca-pstack's skills and its session-start routing text, the way Claude Code, Codex, and Antigravity chats do. It is the Orca counterpart of t3-pstack issue 77 (`https://github.com/chhoumann/t3-pstack/issues/77`), which asks the same for T3 Code.
 
-Run on 2026-12-06 on a Linux host with OpenCode 1.19.6 (`opencode --version` prints `1.19.6`) and Orca 1.4.290 (`orca --version` prints `1.4.290`). OpenCode 2, which Orca runs as its separate `opencode2` agent and which the issue tested at 2.3.0, is not installed here, and npm's `opencode-ai` has no 2.x release (`npm view opencode-ai dist-tags` prints `latest 1.19.6`). So every statement about OpenCode 2 below is labelled **source** and is unverified.
+Run on a Linux host with Orca 1.4.290 (`orca --version` prints `1.4.290`) and two OpenCode majors:
+
+- **OpenCode 1.19.6**, on 2026-12-06. `opencode --version` prints `1.19.6`. It is npm's `opencode-ai` latest (`npm view opencode-ai dist-tags` prints `latest 1.19.6`), and Orca runs it as its `opencode` agent.
+- **OpenCode 2.4.5**, on 2026-12-07. Orca runs OpenCode 2 as its separate `opencode2` agent, and t3-pstack issue 77 tested 2.3.0. npm has no 2.x release, so this is the `opencode-linux-x64.tar.gz` asset of the `v2.4.5` release of `anomalyco/opencode`, whose SHA-256 matched the release's `SHA256SUMS` line (`51a439e5...40fdff`, `sha256sum -c` printed `OK`). It ran from `/tmp`, never on this host's `PATH`, and `opencode --version` prints `opencode v2.4.5`. Section 5 holds its findings. 2.3.0 was not tested.
 
 Evidence labels, as in [COEXISTENCE.md](COEXISTENCE.md):
 
@@ -39,8 +42,16 @@ The only spike outside the throwaway home is O2, the Orca worker that recorded i
 | P2. A transform that throws | Fails the turn | measured: `opencode run` exits 1 with `Error: spike: hook failed`, and no request reaches the provider |
 | D1. `fanout` and the sheet with `opencode/<model>` | Accepted | measured: section 4 |
 | D2. Orca's OpenCode model selection | `current` placement only, and effort depends on the model | measured: section 4 |
+| V1. The 0.3.0 draft's plugin on OpenCode 2.4.5 | Fails to load | measured: `level=WARN message="failed to load plugin" target=.../plugins/orca-pstack.js ... PluginModule.LoadError: Plugin must export a default definition with an id and an effect or setup function. (cause: SchemaError(Missing key at ["default"]))`, and the turn completed with neither skills nor text. [Section 5](#5-opencode-2) |
+| V2. One module for both majors | `default { id, server, setup }` | measured: 1.19.6 calls `server` and `setup`, and its `setup` ctx has no `session`. 2.4.5 calls only `setup` |
+| V3. Skills on 2.4.5 | One `Skill.Info` per skill, through `ctx.skill.transform` | measured: `editor.add` lists a skill, and `autoinvoke: false` keeps one out of the list |
+| V4. Text on 2.4.5 | `ctx.session.hook("context")` | measured: an appended system part reaches the request with tools, not the title request |
+| V5. The fixed plugin on 2.4.5 inside Orca's environment | Text and skills | measured: the routing text, and 10 skills listed, the 8 of ours without `disable-model-invocation` (`poteto-mode` among them) and OpenCode's `opencode` and `report`. Orca's own text stays |
+| V6. Option ids per major | Variants, given two ways | measured and source: section 5 |
 
 ## 1. Skill loading
+
+Sections 1 to 4 ran on 1.19.6. [Section 5](#5-opencode-2) has what differs on 2.4.5.
 
 OpenCode reads skills from `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`, the project's `.opencode/skills`, `.claude/skills`, and `.agents/skills`, and any `skills.paths` in its config, scanning each for `**/SKILL.md` (source: the built-in `customize-opencode` skill that `opencode debug skill` prints; measured for the three home folders in O1).
 
@@ -50,7 +61,7 @@ OpenCode reads skills from `~/.config/opencode/skills`, `~/.claude/skills`, `~/.
 
 `<plugin root>` and `scripts/fanout` resolve. The skill tool names the skill's folder (K4), as Claude Code's does. poteto-mode's `scripts/fanout` sits there, and the plugin root is two levels up. Measured from the installed copy: `Base directory for this skill: <config>/opencode/orca-pstack/skills/poteto-mode`, and `<that>/scripts/fanout` prints `usage: fanout <start|ledger|cleanup> ...`.
 
-The skill list costs context. OpenCode ignores `disable-model-invocation`, so all 68 skills are listed, the 24 `principle-*` leaves among them: `<available_skills>` is 25,532 bytes, and the system text grows from 9,555 to 36,553 characters (measured). Codex lists all 67 as well (COEXISTENCE.md 1.2).
+The skill list costs context. OpenCode 1.19.6 ignores `disable-model-invocation`, so all 68 skills are listed, the 24 `principle-*` leaves among them: `<available_skills>` is 25,532 bytes, and the system text grows from 9,555 to 36,553 characters (measured). Codex lists all 67 as well (COEXISTENCE.md 1.2). OpenCode 2.4.5 honours the flag and lists 8 (V3).
 
 ## 2. What Orca sets on an OpenCode agent
 
@@ -75,9 +86,9 @@ No T3 marker and no `ORCA_PANE_KEY`. So the hook's existing gate reads an Orca O
 | Speaks only inside Orca, never under a T3 marker | Only by where the config is delivered | Yes, measured |
 | Honours `session hook: off` | No, unless `/setup-pstack` edits OpenCode's config | Yes, measured |
 | Shows the sheet's role lines | No | Yes, measured |
-| API | Documented config key | A hook named `experimental` |
+| API | Documented config key | On 1.x a hook named `experimental`. On 2.x the `context` session hook (section 5) |
 
-Measured with the plugin, each a real `opencode run` against the capture provider:
+Measured with the plugin on 1.19.6, each a real `opencode run` against the capture provider. `tests/opencode-e2e.test.mjs` runs the same cases on 2.4.5 except the pane marker, with the same results, except that 2.4.5 lists none of the 60 skills marked `disable-model-invocation`:
 
 | Case | Routing text | `poteto-mode` listed |
 | --- | --- | --- |
@@ -88,11 +99,11 @@ Measured with the plugin, each a real `opencode run` against the capture provide
 | Orca, sheet with `session hook: off` | absent | present |
 | Orca, sheet with a role line | present, followed by `Model sheet (...)` and the line | present |
 
-The `instructions` entry fails two of the hook's three duties (I1), so the plugin is the only option that meets them. Its one cost is the `experimental` name: a later OpenCode may rename the hook. `tests/opencode-e2e.test.mjs` runs the plugin in the real CLI, so a rename shows the next time it runs.
+The `instructions` entry fails two of the hook's three duties (I1), so the plugin is the only option that meets them. Its one cost on 1.x is the `experimental` name: a later OpenCode may rename the hook. `tests/opencode-e2e.test.mjs` runs the plugin in each real CLI it finds, so a rename shows the next time it runs.
 
 A throwing transform fails the turn (P2). The plugin catches a failure of the hook script, prints it to stderr, and adds no text, the way a failed hook on the other agents leaves the session running.
 
-The transform runs for every request, title generation included, so the small model's title request carries the text too (measured: the title request, with no tools, had it). The plugin reads the text once per session, so a sheet edited mid-session reaches the next session, as on the other agents.
+On 1.19.6 the transform runs for every request, title generation included, so the small model's title request carries the text too (measured: the title request, with no tools, had it). On 2.4.5 it does not (V4). The plugin reads the text once per session, so a sheet edited mid-session reaches the next session, as on the other agents.
 
 ## 4. Dispatch from and to OpenCode
 
@@ -110,12 +121,43 @@ So an OpenCode seat on the sheet works for readers on `current` placement. A wri
 
 An OpenCode chat dispatches the same way as any other: `fanout` runs Orca's CLI, which the chat reaches through `ORCA_CLI_COMMAND`, and an `inherit-parent` role runs on `--self opencode/<model>`.
 
-## 5. The design
+## 5. OpenCode 2
 
-One OpenCode plugin, `plugins/pstack/hooks/opencode.mjs`, carries both halves:
+Everything in this section ran on 2.4.5 in a throwaway home, with the stand-in provider, and `--standalone` on every run. Without it OpenCode 2 connects to a background service (`--standalone  Run with a private server instead of the background service`), and Orca starts its `opencode2` agent with it too (source: `launchCmd:"opencode2 --standalone"`). OpenCode 2 has no `opencode debug skill`, so its skill list was read from the `<available_skills>` block of the captured system prompt, where it names each skill by `<id>`.
 
-- **Skills.** Its `config` hook appends the copy's `skills` folder to `skills.paths`.
-- **Session start.** Its `experimental.chat.system.transform` appends `session-start.sh opencode` (`session-start.ps1 opencode` on Windows) to each new session's system prompt.
+**The 0.3.0 draft's plugin does not load (V1).** Installed with the installer at `24d7fc3`, it logged `failed to load plugin ... Plugin must export a default definition with an id and an effect or setup function`. The turn completed, with no routing text and no skill of ours. OpenCode 2 reads a module's `default` export as `{ id, setup }` or `{ id, effect }` and refuses any other module (source: `packages/core/src/plugin/module.ts` at `v2.4.5`). OpenCode 1 reads `default` as `{ id, server }` (source: t3-pstack's record of `readV1Plugin`).
+
+**One module serves both (V2).** A probe that exported `default { id, server, setup }` and logged each call, measured:
+
+| | 1.19.6 | 2.4.5 |
+| --- | --- | --- |
+| Loads from `<config>/opencode/plugins/` | yes | yes |
+| Calls `server` | yes, then its `config` hook and its system transform | no |
+| Calls `setup` | yes, with ctx keys `agent, aisdk, catalog, command, integration, options, plugin, reference, skill` and no `session` | yes, with `session`, `skill`, and 24 other keys |
+| Runtime | Bun 1.4.4, with `Bun.YAML.parse` | Bun 1.4.4, with `Bun.YAML.parse` |
+
+So `setup` returns when `ctx.session` is missing and leaves 1.x to `server`. Otherwise 1.19.6 would get the skills twice.
+
+**Skills (V3).** A 2.x plugin gets no config hook. It hands over skills with `ctx.skill.transform`, whose editor takes `Skill.Info`, `{ id, name, description?, autoinvoke?, path, content }` (source: `packages/schema/src/skill.ts`). OpenCode 2's own loader reads a SKILL.md into the body after its frontmatter, and sets `autoinvoke: false` when the frontmatter sets `disable-model-invocation` (source: `packages/core/src/config/plugin/skill-file.ts`). The probe measured both: an added skill was listed, and one with `autoinvoke: false` was not. The plugin reads each SKILL.md the same way, with `Bun.YAML.parse`. So on 2.4.5 the model sees the 8 skills of ours that Claude Code shows it, where 1.19.6 lists all 68.
+
+**Text (V4).** `ctx.session.hook("context", ...)` gets each request's `system` as `{ type: "text", text }` parts, and a pushed part reached the request that offered tools (measured). The title request did not carry it, where 1.19.6's title request does.
+
+**Inside Orca's environment (V5).** The fixed plugin, installed by the installer, with the environment the O2 worker had, including Orca's `OPENCODE_CONFIG_CONTENT`. No plugin failed to load. The request with tools carried the routing text and its OpenCode sentence. It listed 10 skills: `deslop`, `fix-ci`, `fix-merge-conflicts`, `get-pr-comments`, `make-pr-easy-to-review`, `poteto-mode`, `setup-pstack`, `what-did-i-get-done`, and OpenCode's `opencode` and `report`. It also kept Orca's `## Inline visuals` text. A scripted `skill` call (OpenCode 2 takes `{ "id": "poteto-mode" }`, 1.x `{ "name": ... }`) returned `Base directory for this skill: <config>/opencode/orca-pstack/skills/poteto-mode`, so `<plugin root>` resolves on both majors.
+
+**Option ids (V6).** Both majors pick a reasoning level by the model's own variant names, given in two ways:
+
+- 1.19.6 takes `--variant`. `opencode models opencode --verbose` lists `high, low, max` for `opencode/deepseek-v4.1-flash-free` (measured).
+- 2.4.5 takes the level in the model id, `--model provider/model#variant` (measured, `opencode run --help`).
+- Orca maps `--effort` to `--variant` for its `opencode` agent and to `#<level>` for `opencode2` (source: the server bundle's agent table, `effortFlag:[{aliases:["--variant"]}]` against `effortFlag:[{aliases:["--model","-m"],modelVariant:!0}]`).
+
+So a sheet's `effort=` on an OpenCode seat must name one of the model's variants on either major. `models.json` still needs no change.
+
+## 6. The design
+
+One OpenCode plugin, `plugins/pstack/hooks/opencode.mjs`, carries both halves, as one `default { id, server, setup }` export that both majors load (V2):
+
+- **Skills.** On 1.x its `config` hook appends the copy's `skills` folder to `skills.paths`. On 2.x `setup` hands each skill to `ctx.skill.transform` as OpenCode 2 reads a SKILL.md.
+- **Session start.** It appends `session-start.sh opencode` (`session-start.ps1 opencode` on Windows) to each new session's system prompt, through `experimental.chat.system.transform` on 1.x and the `context` session hook on 2.x.
 
 Both act only in an Orca session that no T3 Code marker claims, with the gate `session-start.sh` uses, which a test keeps identical. The plugin loads in every OpenCode session from `<config>/opencode/plugins/`, as Orca's own status plugin does, so it needs no Orca setting. The routing text gains one sentence: on OpenCode the skill is `poteto-mode`, with no `orca-pstack:` prefix (K5).
 
@@ -131,9 +173,10 @@ It changes none of the files the owner reserves: `hooks/hooks.json`, `hooks/code
 
 Orca's agent settings could scope the plugin instead, as they do for Claude Code: `OPENCODE_CONFIG=<copy>/opencode.json` in Settings > Agents > OpenCode, with the file naming `skills.paths` and the plugin. T3 Code and plain sessions would then never load orca-pstack's code. It needs a manual setting, `doctor` could check it only from inside an Orca OpenCode chat, and whether Orca passes a user's `OPENCODE_CONFIG` to `opencode acp` is unverified without changing Orca's global settings. The self-gated plugin gives the same result in every session: a plain or T3 Code session gets no skill and no text, measured. And it has a precedent in Orca's own status plugin.
 
-## 6. Not checked
+## 7. Not checked
 
-- **OpenCode 2.** Whether `opencode2 --standalone` loads `~/.config/opencode/plugins` and has the same plugin hooks. Orca's own OpenCode 2 plugin goes through an overlay config folder, so OpenCode 2 loads plugins from a config folder (source), but not necessarily the global one.
-- **A live Orca chat with the plugin installed.** That needs the plugin in this host's real `~/.config/opencode`, which this work did not write. The e2e runs replay the environment Orca gave the O2 worker, including its `OPENCODE_CONFIG_CONTENT`: 69 skills from the copy, and the system prompt carries both the routing text and Orca's own `## Inline visuals` text.
-- **OpenCode's subagent sessions** (its `task` tool). Whether the transform reaches them, and so whether a subagent gets the routing text, was not measured.
-- **Windows.** No PowerShell here. CI's Windows job runs `session-start.ps1 opencode` and the plugin's Windows branch.
+- **Other OpenCode 2 versions.** Only 2.4.5 ran. The issue's 2.3.0 did not.
+- **A live Orca chat with the plugin installed.** That needs the plugin in this host's real `~/.config/opencode`, and for OpenCode 2 an `opencode2` that Orca finds, neither of which this work wrote. The e2e runs replay the environment Orca gave the O2 worker, including its `OPENCODE_CONFIG_CONTENT`. On 1.19.6 that gave 69 skills from the copy, and on 2.4.5 the 10 in V5. On both, the system prompt carried the routing text and Orca's own `## Inline visuals` text.
+- **An OpenCode 2 installed only as `opencode2`.** The installer looks for `opencode` on `PATH`, as the release archive names the binary, and skips the target without it.
+- **OpenCode's subagent sessions** (1.x `task`, 2.x `subagent`). Whether the hooks reach them, and so whether a subagent gets the routing text, was not measured.
+- **Windows.** No PowerShell or OpenCode on Windows here. CI's Windows job runs `session-start.ps1 opencode`, and the plugin's 1.x and 2.x paths through the test driver.

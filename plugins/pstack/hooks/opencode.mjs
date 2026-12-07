@@ -5,8 +5,12 @@
 // folder OpenCode scans on its own holds, because OpenCode skills have no
 // namespace, and appends session-start.sh's text to each session's system
 // prompt (docs/OPENCODE.md). The installer writes plugins/orca-pstack.js,
-// which re-exports OrcaPstack from the installed copy.
+// which re-exports this module's default from the installed copy.
+//
+// OpenCode 1.x reads `server` and OpenCode 2.x reads `setup`. 1.x calls
+// `setup` too, with no `ctx.session`, so `setup` leaves 1.x to `server`.
 import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,19 +42,47 @@ function sessionStartText() {
   }
 }
 
-export const OrcaPstack = async () => {
+// One text per session, read when it starts, so the system prompt stays the
+// same for the whole session.
+const texts = new Map();
+function textFor(sessionID) {
+  if (!texts.has(sessionID)) texts.set(sessionID, sessionStartText());
+  return texts.get(sessionID);
+}
+
+// Each skill as OpenCode 2.x's own loader reads a SKILL.md: the body without
+// its frontmatter, and hidden from the model when the frontmatter sets
+// `disable-model-invocation`.
+function skills() {
+  return readdirSync(join(root, "skills")).map((id) => {
+    const path = join(root, "skills", id, "SKILL.md");
+    const [, frontmatter, content] = readFileSync(path, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+    const data = Bun.YAML.parse(frontmatter);
+    return { id, name: data.name, description: data.description, ...(data["disable-model-invocation"] === true && { autoinvoke: false }), path, content };
+  });
+}
+
+const server = async () => {
   if (!inOrca(process.env)) return {};
-  // One text per session, read when it starts, so the system prompt stays the
-  // same for the whole session.
-  const texts = new Map();
   return {
     config: async (config) => {
       config.skills ??= {};
       config.skills.paths = [...(config.skills.paths ?? []), join(root, "skills")];
     },
     "experimental.chat.system.transform": async ({ sessionID }, output) => {
-      if (!texts.has(sessionID)) texts.set(sessionID, sessionStartText());
-      if (texts.get(sessionID)) output.system.push(texts.get(sessionID));
+      const text = textFor(sessionID);
+      if (text) output.system.push(text);
     },
   };
 };
+
+const setup = async (ctx) => {
+  if (!ctx.session || !inOrca(process.env)) return;
+  await ctx.skill.transform((editor) => skills().forEach((skill) => editor.add(skill)));
+  await ctx.session.hook("context", (event) => {
+    const text = textFor(event.sessionID);
+    if (text) event.system.push({ type: "text", text });
+  });
+};
+
+export default { id: "orca-pstack", server, setup };

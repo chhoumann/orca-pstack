@@ -253,20 +253,23 @@ describe("OpenCode copy", () => {
     { name: "plugin entry", ok: true, detail: entry() },
   ];
 
-  // What OpenCode does with the entry: load it once, then hand it the config.
-  const loadEntry = (env) => {
+  // What OpenCode 1 or 2 does with the entry: load it once, then hand it the
+  // config or the skills.
+  const loadEntry = (major, env) => {
     const session = join(root, "tests/fixtures/opencode-session.mjs");
-    const r = spawnSync(process.execPath, [session, entry(), "{}", "[]"], { env: { PATH: process.env.PATH, HOME: home, ...env }, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [session, entry(), String(major), "{}", "[]"], { env: { PATH: process.env.PATH, HOME: home, ...env }, encoding: "utf8" });
     return JSON.parse(r.stdout);
   };
 
-  test("installs a copy beside OpenCode's scanned folders, and an entry that loads its skills into an Orca session only", () => {
+  test("installs a copy beside OpenCode's scanned folders, and an entry that loads its skills into an Orca session only, on OpenCode 1 and 2", () => {
     expect(installOpenCode(target(), context)).toEqual([`installed ${version}`, `wrote ${entry()}`]);
     expect(readFileSync(join(copy(), "hooks/opencode.mjs"))).toEqual(readFileSync(join(pluginRoot, "hooks/opencode.mjs")));
     expect(readdirSync(config()).sort()).toEqual(["orca-pstack", "plugins"]);
     expect(readdirSync(join(config(), "plugins"))).toEqual(["orca-pstack.js"]);
-    expect(loadEntry({ ORCA_AGENT_SESSION_ID: "id" }).skillPaths).toEqual([join(copy(), "skills")]);
-    expect(loadEntry({}).skillPaths).toBeNull();
+    expect(loadEntry(1, { ORCA_AGENT_SESSION_ID: "id" }).skillPaths).toEqual([join(copy(), "skills")]);
+    expect(loadEntry(1, {}).skillPaths).toBeNull();
+    expect(loadEntry(2, { ORCA_AGENT_SESSION_ID: "id" }).skills.find((skill) => skill.id === "poteto-mode").path).toBe(join(copy(), "skills/poteto-mode/SKILL.md"));
+    expect(loadEntry(2, {}).skills).toEqual([]);
     expect(doctorOpenCode(target(), context)).toEqual(ok());
     expect(installOpenCode(target(), context)).toEqual([]);
   });
@@ -274,7 +277,7 @@ describe("OpenCode copy", () => {
   test("rewrites an entry that is missing or loads something else, and doctor fails it until then", () => {
     for (const [damage, detail] of [
       [() => rmSync(entry()), () => `${entry()} is missing`],
-      [() => writeFileSync(entry(), 'export { OrcaPstack } from "file:///elsewhere/hooks/opencode.mjs";\n'), () => `${entry()} does not load ${copy()}`],
+      [() => writeFileSync(entry(), 'export { default } from "file:///elsewhere/hooks/opencode.mjs";\n'), () => `${entry()} does not load ${copy()}`],
     ]) {
       installOpenCode(target(), context);
       damage();
@@ -291,7 +294,7 @@ describe("OpenCode copy", () => {
     expect(doctorOpenCode(target(), context)[0]).toEqual({ name: "installed", ok: false, detail: `0.0.9, expected ${version}`, fix: context.hint });
     expect(installOpenCode(target(), context)).toEqual([`updated 0.0.9 to ${version}`]);
     expect(existsSync(join(copy(), "dropped.md"))).toBe(false);
-    writeFileSync(join(copy(), "hooks/opencode.mjs"), "export const OrcaPstack = async () => ({});\n");
+    writeFileSync(join(copy(), "hooks/opencode.mjs"), 'export default { id: "orca-pstack", server: async () => ({}) };\n');
     expect(doctorOpenCode(target(), context)[0].ok).toBe(false);
     expect(installOpenCode(target(), context)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
     expect(doctorOpenCode(target(), context)).toEqual(ok());

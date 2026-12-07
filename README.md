@@ -17,7 +17,7 @@ npx -y github:chhoumann/orca-pstack doctor
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's managed Codex homes mirror `~/.codex`, and the Orca setting below turns the plugin on for Orca's launches only.
 - **Antigravity**: a copy at `~/.gemini/config/plugins/orca-pstack`, which Orca's agy sessions load. The installer never writes `~/.gemini/config/skills`, which T3 Code's Antigravity profiles link.
-- **OpenCode**: a copy at `~/.config/opencode/orca-pstack` (or under `$XDG_CONFIG_HOME`, or `--opencode-config <dir>`), and a plugin entry, `plugins/orca-pstack.js` there. OpenCode runs the plugin in every session, and it adds the skills and the session-start text only in an Orca session, so OpenCode needs no Orca setting. To remove it, delete those two paths.
+- **OpenCode**: a copy at `~/.config/opencode/orca-pstack` (or under `$XDG_CONFIG_HOME`, or `--opencode-config <dir>`), and a plugin entry, `plugins/orca-pstack.js` there. OpenCode runs the plugin in every session, and it adds the skills and the session-start text only in an Orca session, so OpenCode needs no Orca setting. One plugin file serves OpenCode 1 and OpenCode 2, which Orca runs as `opencode` and `opencode2`. It was measured on OpenCode 1.19.6 and 2.4.5. To remove it, delete those two paths.
 
 Then add the lines the installer prints to Orca's **Settings > Agents**:
 

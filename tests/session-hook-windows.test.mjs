@@ -106,28 +106,31 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   });
 
   // hooks/opencode.mjs runs the PowerShell hook on Windows, where `sh` is missing.
-  test.skipIf(process.platform !== "win32")("OpenCode's plugin appends the PowerShell hook's text", () => {
+  test.skipIf(process.platform !== "win32").each([1, 2])("OpenCode %i's plugin appends the PowerShell hook's text", (major) => {
     const fixture = mkdtempSync(join(tmpdir(), "orca-pstack windows opencode "));
     try {
       const plugin = join(fixture, "plugin with spaces");
       const profile = join(fixture, "user profile");
       cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+      cpSync(join(pluginRoot, "skills"), join(plugin, "skills"), { recursive: true, filter: (src) => !src.includes("node_modules") });
       const session = fileURLToPath(new URL("fixtures/opencode-session.mjs", import.meta.url));
       // bun needs more of the Windows environment than PowerShell does, so the
       // run keeps the runner's own, less every variable the gate reads.
       const MARKER = /^(ORCA_|T3CODE_THREAD_ID$|T3_ACP_MCP_ENDPOINT$|CLAUDE_CODE_ENTRYPOINT$|CODEX_INTERNAL_ORIGINATOR_OVERRIDE$|GEMINI_HOME$)/i;
       const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !MARKER.test(name)));
       const run = (env) => {
-        const r = spawnSync(process.execPath, [session, join(plugin, "hooks/opencode.mjs"), "{}", JSON.stringify([{ session: "ses_1" }])], {
+        const r = spawnSync(process.execPath, [session, join(plugin, "hooks/opencode.mjs"), String(major), "{}", JSON.stringify([{ session: "ses_1" }])], {
           env: { ...base, USERPROFILE: profile, HOME: profile, ...env },
           encoding: "utf8",
           timeout: 8000,
         });
         expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
-        return JSON.parse(r.stdout).systems;
+        return JSON.parse(r.stdout);
       };
-      expect(run({})).toEqual([[]]);
-      expect(run(ORCA)).toEqual([[context]]);
+      expect(run({}).systems).toEqual([[]]);
+      const inOrca = run(ORCA);
+      expect(inOrca.systems).toEqual([[context]]);
+      if (major === 2) expect(inOrca.skills.find((skill) => skill.id === "poteto-mode").path).toBe(join(plugin, "skills", "poteto-mode", "SKILL.md"));
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }

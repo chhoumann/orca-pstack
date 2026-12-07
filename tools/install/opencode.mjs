@@ -28,7 +28,7 @@ const PLUGIN_FILES = [
 
 const copyPath = (target) => join(target.dir, NAME);
 const entryPath = (target) => join(target.dir, "plugins", `${NAME}.js`);
-export const entryFile = (copy) => `export { OrcaPstack } from ${JSON.stringify(pathToFileURL(join(copy, "hooks", "opencode.mjs")).href)};\n`;
+export const entryFile = (copy) => `export { default } from ${JSON.stringify(pathToFileURL(join(copy, "hooks", "opencode.mjs")).href)};\n`;
 const layout = (pluginRoot, skills) => ({ pluginRoot, skills, manifest: MANIFEST, files: PLUGIN_FILES });
 
 export function installOpenCode(target, { pluginRoot, version, skills }) {

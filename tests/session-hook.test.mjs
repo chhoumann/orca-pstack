@@ -2,15 +2,16 @@
 // marker claims (docs/COEXISTENCE.md 1.1), and only while the machine's sheet
 // leaves it on. When it speaks, the sheet's role lines follow the routing
 // text. Each case runs session-start.sh the way its runtime's hooks file does,
-// or, for OpenCode, through hooks/opencode.mjs as OpenCode runs that plugin,
-// with a clean environment, so the user's own shell decides nothing.
+// or, for OpenCode 1 and 2, through hooks/opencode.mjs as each runs that
+// plugin, with a clean environment, so the user's own shell decides nothing.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseFrontmatter } from "../tools/derive-orca.mjs";
 import { hooksFile as antigravityHooksFile } from "../tools/install/antigravity.mjs";
 import { naming, sheetCases, withSheet, writeSheet } from "./session-hook-sheets.mjs";
 
@@ -31,23 +32,27 @@ const ORCA_PANE = { ORCA_PANE_KEY: "tab-1:leaf-1", ORCA_WORKTREE_ID: "repo::/wor
 
 const OPENCODE_SESSION = fileURLToPath(new URL("fixtures/opencode-session.mjs", import.meta.url));
 
-// One OpenCode process running the plugin at `plugin` through `steps`, as
-// fixtures/opencode-session.mjs reports it.
-function runOpenCode(plugin, env, { config = {}, steps = [{ session: "ses_1" }] } = {}) {
-  const r = spawnSync(process.execPath, [OPENCODE_SESSION, join(plugin, "hooks/opencode.mjs"), JSON.stringify(config), JSON.stringify(steps)], {
+// One process of OpenCode `major` running the plugin at `plugin` through
+// `steps`, as fixtures/opencode-session.mjs reports it.
+function runOpenCode(plugin, major, env, { config = {}, steps = [{ session: "ses_1" }] } = {}) {
+  const r = spawnSync(process.execPath, [OPENCODE_SESSION, join(plugin, "hooks/opencode.mjs"), String(major), JSON.stringify(config), JSON.stringify(steps)], {
     env: { PATH: process.env.PATH, ...env },
     encoding: "utf8",
   });
   if (r.status !== 0) throw new Error(`opencode-session.mjs exited ${r.status}: ${r.stderr}`);
   return { ...JSON.parse(r.stdout), stderr: r.stderr };
 }
+const OPENCODE_MAJORS = { opencode: 1, opencode2: 2 };
 
-// A copy of the hook files and the sheet reader at a path with spaces, and a
-// home for the machine's sheet.
+// A copy of the hook files, every SKILL.md, and the sheet reader at a path
+// with spaces, and a home for the machine's sheet.
 function hookFixture(fixture) {
   const plugin = join(fixture, "plugin with spaces");
   const home = join(fixture, "home");
   cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+  for (const name of readdirSync(join(pluginRoot, "skills"))) {
+    cpSync(join(pluginRoot, "skills", name, "SKILL.md"), join(plugin, "skills", name, "SKILL.md"));
+  }
   cpSync(join(pluginRoot, "skills/setup-pstack/scripts"), join(plugin, "skills/setup-pstack/scripts"), { recursive: true });
   mkdirSync(join(home, ".config/orca-pstack"), { recursive: true });
   return { plugin, home, sheetPath: join(home, ".config/orca-pstack/models.md") };
@@ -59,8 +64,8 @@ function runHook(runtime, env, { sheet } = {}) {
   try {
     const { plugin, home, sheetPath } = hookFixture(fixture);
     if (sheet !== undefined) writeSheet(sheetPath, sheet);
-    if (runtime === "opencode") {
-      const { systems, stderr } = runOpenCode(plugin, { HOME: home, ...env });
+    if (runtime in OPENCODE_MAJORS) {
+      const { systems, stderr } = runOpenCode(plugin, OPENCODE_MAJORS[runtime], { HOME: home, ...env });
       return { status: 0, stdout: naming(systems[0].join(""), sheetPath), stderr };
     }
     const antigravity = runtime === "antigravity";
@@ -97,7 +102,7 @@ const T3_MARKERS = [
 const ROLE_SHEET = '# defaults: 1\n# a comment\nbug-fix: "a\\b"\tcafé 中文\nsession hook: on\n';
 const ROLE_LINES = ["# defaults: 1", 'bug-fix: "a\\b"\tcafé 中文'];
 
-describe.each([...Object.keys(COMMANDS), "opencode"])("%s", (runtime) => {
+describe.each([...Object.keys(COMMANDS), ...Object.keys(OPENCODE_MAJORS)])("%s", (runtime) => {
   test("an Orca chat gets the routing text", () => {
     const r = runHook(runtime, ORCA_CHAT);
     expect(r.status).toBe(0);
@@ -155,7 +160,8 @@ test("an unknown runtime exits 2 naming the runtimes", () => {
 
 // OpenCode runs the plugin in every session, so the plugin itself scopes the
 // skills: they load in exactly the sessions the hook speaks in, whatever the
-// sheet says, as a Claude Code or Codex plugin's skills do.
+// sheet says, as a Claude Code or Codex plugin's skills do. OpenCode 1 takes
+// them as a skills path in its config, and OpenCode 2 as one entry per skill.
 describe("OpenCode's plugin", () => {
   let fixture;
   let files;
@@ -164,31 +170,59 @@ describe("OpenCode's plugin", () => {
     files = hookFixture(fixture);
   });
   afterEach(() => rmSync(fixture, { recursive: true, force: true }));
-  const run = (env, options) => runOpenCode(files.plugin, { HOME: files.home, ...env }, options);
-  const skills = () => join(files.plugin, "skills");
+  const run = (major, env, options) => runOpenCode(files.plugin, major, { HOME: files.home, ...env }, options);
+  const skillsPath = () => join(files.plugin, "skills");
+  // The skills each major ends up with.
+  const loaded = (major, result) => (major === 1 ? result.skillPaths : result.skills.map((skill) => skill.id));
+  const ALL = readdirSync(join(pluginRoot, "skills")).sort();
+  const expected = (major) => (major === 1 ? [skillsPath()] : ALL);
 
-  test("adds the skills after the paths the config already has, in an Orca chat and an Orca pane", () => {
+  test("on OpenCode 1, adds the skills after the paths the config already has, in an Orca chat and an Orca pane", () => {
     for (const env of [ORCA_CHAT, ORCA_PANE]) {
-      expect(run(env, { config: { skills: { paths: ["/orca/skills"] } } }).skillPaths).toEqual(["/orca/skills", skills()]);
-      expect(run(env).skillPaths).toEqual([skills()]);
+      expect(run(1, env, { config: { skills: { paths: ["/orca/skills"] } } }).skillPaths).toEqual(["/orca/skills", skillsPath()]);
+      expect(run(1, env).skillPaths).toEqual([skillsPath()]);
     }
   });
 
-  test("registers no hook outside Orca or where a T3 marker claims the session", () => {
+  // OpenCode 2's own loader reads a SKILL.md this way (docs/OPENCODE.md).
+  test("on OpenCode 2, hands over every skill with its body, and hides one marked disable-model-invocation", () => {
+    for (const env of [ORCA_CHAT, ORCA_PANE]) {
+      const { skills } = run(2, env);
+      expect(skills.map((skill) => skill.id).sort()).toEqual(ALL);
+      for (const skill of skills) {
+        const { data, body } = parseFrontmatter(readFileSync(join(pluginRoot, "skills", skill.id, "SKILL.md"), "utf8"));
+        expect(skill).toEqual({
+          id: skill.id,
+          name: data.name,
+          description: data.description,
+          ...(data["disable-model-invocation"] === true && { autoinvoke: false }),
+          path: join(skillsPath(), skill.id, "SKILL.md"),
+          content: body,
+        });
+      }
+      expect(skills.filter((skill) => skill.autoinvoke === undefined).map((skill) => skill.id)).toContain("poteto-mode");
+    }
+  });
+
+  test.each([1, 2])("on OpenCode %i, registers no hook outside Orca or where a T3 marker claims the session", (major) => {
     for (const env of [{}, ...T3_MARKERS.map(([, marker]) => ({ ...ORCA_PANE, ...ORCA_CHAT, ...marker }))]) {
-      expect(run(env, { config: { skills: { paths: ["/mine"] } } })).toMatchObject({ hooks: [], skillPaths: ["/mine"], systems: [[]] });
+      const result = run(major, env, { config: { skills: { paths: ["/mine"] } } });
+      expect(result).toMatchObject({ hooks: [], systems: [[]] });
+      expect(loaded(major, result)).toEqual(major === 1 ? ["/mine"] : []);
     }
   });
 
-  test("an off sheet silences the text and keeps the skills", () => {
+  test.each([1, 2])("on OpenCode %i, an off sheet silences the text and keeps the skills", (major) => {
     writeSheet(files.sheetPath, "bug-fix: configured-model\nsession hook: off\n");
-    expect(run(ORCA_CHAT)).toMatchObject({ skillPaths: [skills()], systems: [[]] });
+    const result = run(major, ORCA_CHAT);
+    expect(result.systems).toEqual([[]]);
+    expect(loaded(major, result).sort()).toEqual(expected(major));
   });
 
   // OpenCode rebuilds the system prompt for every request.
-  test("a session keeps the text it started with, and a new session reads the sheet again", () => {
+  test.each([1, 2])("on OpenCode %i, a session keeps the text it started with, and a new session reads the sheet again", (major) => {
     const steps = [{ session: "ses_1" }, { sheet: "bug-fix: configured-model\n" }, { session: "ses_1" }, { session: "ses_2" }];
-    const { systems } = run(ORCA_CHAT, { steps });
+    const { systems } = run(major, ORCA_CHAT, { steps });
     expect(systems.map((texts) => texts.map((text) => naming(text, files.sheetPath)))).toEqual([
       [context],
       [context],
@@ -196,12 +230,13 @@ describe("OpenCode's plugin", () => {
     ]);
   });
 
-  // OpenCode fails the request when a system transform throws (docs/OPENCODE.md).
-  test("a hook script that fails adds no text, says so, and leaves the session running", () => {
+  // OpenCode fails the request when a system transform or a context hook throws (docs/OPENCODE.md).
+  test.each([1, 2])("on OpenCode %i, a hook script that fails adds no text, says so, and leaves the session running", (major) => {
     writeFileSync(join(files.plugin, "hooks/session-start.sh"), "exit 3\n");
-    const r = run(ORCA_CHAT);
-    expect(r).toMatchObject({ skillPaths: [skills()], systems: [[]] });
-    expect(r.stderr).toContain("orca-pstack: the session-start hook failed");
+    const result = run(major, ORCA_CHAT);
+    expect(result.systems).toEqual([[]]);
+    expect(loaded(major, result).sort()).toEqual(expected(major));
+    expect(result.stderr).toContain("orca-pstack: the session-start hook failed");
   });
 
   test("gates on exactly the markers session-start.sh gates on", () => {
