@@ -1,6 +1,6 @@
 {
   "name": "orca-pstack",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "pstack for Orca on a Codex host: Lauren Tan's pstack with its Cursor mechanics rewritten in place for Orca, so subagents, panels, and fan-outs run as Orca workers.",
   "author": {
     "name": "Christian Bager Bach Houmann",
