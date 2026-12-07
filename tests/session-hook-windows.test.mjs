@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hooksFile as antigravityHooksFile } from "../tools/install/antigravity.mjs";
 import { naming, sheetCases, withSheet, writeSheet } from "./session-hook-sheets.mjs";
 
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
@@ -101,5 +102,42 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   test("outside Orca a sheet with role lines adds nothing", () => {
     expect(runHook("codex", {}, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
     expect(runHook("codex", { ...ORCA, T3CODE_THREAD_ID: "t" }, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
+  });
+});
+
+// agy runs a plugin's hook command with `cmd /c` in the plugin's root. The
+// installer writes the copy's hooks.json for the platform it runs on, and on
+// Windows its command must reach session-start.ps1 with no `sh` on PATH.
+const antigravityCommand = JSON.parse(antigravityHooksFile("win32"))["orca-pstack"].SessionStart[0].command;
+
+describe.skipIf(process.platform !== "win32" && process.env.PSTACK_REQUIRE_WINDOWS_HOOK !== "1")("Antigravity on native Windows", () => {
+  test("cmd.exe runs the hook command the installer writes, in the copy's root, and gets the routing text", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "orca-pstack antigravity hook "));
+    try {
+      const plugin = join(fixture, "plugin with spaces");
+      cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+      const env = {
+        SystemRoot: process.env.SystemRoot,
+        // Windows PowerShell's folder alone, so Git for Windows' sh cannot answer.
+        PATH: join(process.env.SystemRoot, "System32/WindowsPowerShell/v1.0"),
+        PATHEXT: process.env.PATHEXT,
+        USERPROFILE: join(fixture, "user profile"),
+        PSExecutionPolicyPreference: "Restricted",
+        ORCA_AGENT_SESSION_ID: "id",
+      };
+      for (const name of ["TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "ProgramData", "PSModulePath"]) {
+        if (process.env[name] !== undefined) env[name] = process.env[name];
+      }
+      const r = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", antigravityCommand], {
+        cwd: plugin,
+        env,
+        encoding: "utf8",
+        windowsVerbatimArguments: true,
+      });
+      const reply = JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] }) + "\n";
+      expect({ status: r.status, stdout: r.stdout, stderr: r.stderr }).toEqual({ status: 0, stdout: reply, stderr: "" });
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 });
