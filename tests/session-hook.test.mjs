@@ -82,12 +82,15 @@ function runHook(runtime, env, { sheet } = {}) {
 }
 
 // What a runtime prints when the hook speaks `text`, and when it stays silent.
+// OpenCode's text names each skill bare, since OpenCode skills have no namespace.
 const spoken = (runtime, text = context) =>
   runtime === "antigravity"
     ? JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] }) + "\n"
     : runtime === "devin"
       ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }) + "\n"
-      : text;
+      : runtime in OPENCODE_MAJORS
+        ? text.replaceAll("orca-pstack:", "")
+        : text;
 const silent = (runtime) => (runtime === "antigravity" || runtime === "devin" ? "{}\n" : "");
 
 const T3_MARKERS = [
@@ -219,14 +222,23 @@ describe("OpenCode's plugin", () => {
     expect(loaded(major, result).sort()).toEqual(expected(major));
   });
 
+  // OpenCode skills have no namespace, and OpenCode 1.19.6 and 2.4.5 both
+  // refuse `orca-pstack:poteto-mode` (docs/OPENCODE.md, K5).
+  test.each([1, 2])("on OpenCode %i, names each skill without the orca-pstack: namespace OpenCode refuses", (major) => {
+    const [[text]] = run(major, ORCA_CHAT).systems;
+    expect(text).not.toContain("orca-pstack:");
+    expect(text).toContain("Invoke the `poteto-mode` skill");
+    expect(text).toContain("still enter through `poteto-mode`");
+  });
+
   // OpenCode rebuilds the system prompt for every request.
   test.each([1, 2])("on OpenCode %i, a session keeps the text it started with, and a new session reads the sheet again", (major) => {
     const steps = [{ session: "ses_1" }, { sheet: "bug-fix: configured-model\n" }, { session: "ses_1" }, { session: "ses_2" }];
     const { systems } = run(major, ORCA_CHAT, { steps });
     expect(systems.map((texts) => texts.map((text) => naming(text, files.sheetPath)))).toEqual([
-      [context],
-      [context],
-      [withSheet(context, ["bug-fix: configured-model"])],
+      [spoken("opencode")],
+      [spoken("opencode")],
+      [spoken("opencode", withSheet(context, ["bug-fix: configured-model"]))],
     ]);
   });
 
