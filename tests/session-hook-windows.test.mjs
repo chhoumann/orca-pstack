@@ -16,6 +16,8 @@ const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url))
 const sh = readFileSync(join(pluginRoot, "hooks/session-start.sh"), "utf8");
 const ps1 = readFileSync(join(pluginRoot, "hooks/session-start.ps1"), "utf8");
 const context = readFileSync(join(pluginRoot, "hooks/session-start-context.md"), "utf8");
+// OpenCode's text names each skill bare, as session-start.sh prints it.
+const openCodeContext = context.replaceAll("orca-pstack:", "");
 
 // The marker variables each gate names, with the exact value it compares
 // against where it compares one.
@@ -99,8 +101,8 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\nsession hook: off\n` }).stdout).toBe("{}\n");
   });
 
-  test("OpenCode's runtime prints the plain text Codex's does", () => {
-    expect(runHook("opencode", ORCA).stdout).toBe(context);
+  test("OpenCode's runtime prints plain text, with each skill named bare", () => {
+    expect(runHook("opencode", ORCA).stdout).toBe(openCodeContext);
     expect(runHook("opencode", {}).stdout).toBe("");
     expect(runHook("opencode", ORCA, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("");
   });
@@ -129,7 +131,7 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
       };
       expect(run({}).systems).toEqual([[]]);
       const inOrca = run(ORCA);
-      expect(inOrca.systems).toEqual([[context]]);
+      expect(inOrca.systems).toEqual([[openCodeContext]]);
       if (major === 2) expect(inOrca.skills.find((skill) => skill.id === "poteto-mode").path).toBe(join(plugin, "skills", "poteto-mode", "SKILL.md"));
     } finally {
       rmSync(fixture, { recursive: true, force: true });

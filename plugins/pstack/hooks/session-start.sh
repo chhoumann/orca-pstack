@@ -95,6 +95,12 @@ if [ -n "$reply_head" ]; then
     echo '{}'
   fi
 elif $speak; then
-  cat "$context"
+  # OpenCode skills have no namespace, and OpenCode refuses
+  # `orca-pstack:poteto-mode`, so its text names each skill bare.
+  if [ "$1" = opencode ]; then
+    sed 's/orca-pstack://g' "$context"
+  else
+    cat "$context"
+  fi
   sheet_lines
 fi

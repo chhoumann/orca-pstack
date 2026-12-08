@@ -142,7 +142,7 @@ So `setup` returns when `ctx.session` is missing and leaves 1.x to `server`. Oth
 
 **Text (V4).** `ctx.session.hook("context", ...)` gets each request's `system` as `{ type: "text", text }` parts, and a pushed part reached the request that offered tools (measured). The title request did not carry it, where 1.19.6's title request does.
 
-**Inside Orca's environment (V5).** The fixed plugin, installed by the installer, with the environment the O2 worker had, including Orca's `OPENCODE_CONFIG_CONTENT`. No plugin failed to load. The request with tools carried the routing text and its OpenCode sentence. It listed 10 skills: `deslop`, `fix-ci`, `fix-merge-conflicts`, `get-pr-comments`, `make-pr-easy-to-review`, `poteto-mode`, `setup-pstack`, `what-did-i-get-done`, and OpenCode's `opencode` and `report`. It also kept Orca's `## Inline visuals` text. A scripted `skill` call (OpenCode 2 takes `{ "id": "poteto-mode" }`, 1.x `{ "name": ... }`) returned `Base directory for this skill: <config>/opencode/orca-pstack/skills/poteto-mode`, so `<plugin root>` resolves on both majors.
+**Inside Orca's environment (V5).** The fixed plugin, installed by the installer, with the environment the O2 worker had, including Orca's `OPENCODE_CONFIG_CONTENT`. No plugin failed to load. The request with tools carried 0.3.0's routing text, with its OpenCode sentence. It listed 10 skills: `deslop`, `fix-ci`, `fix-merge-conflicts`, `get-pr-comments`, `make-pr-easy-to-review`, `poteto-mode`, `setup-pstack`, `what-did-i-get-done`, and OpenCode's `opencode` and `report`. It also kept Orca's `## Inline visuals` text. A scripted `skill` call (OpenCode 2 takes `{ "id": "poteto-mode" }`, 1.x `{ "name": ... }`) returned `Base directory for this skill: <config>/opencode/orca-pstack/skills/poteto-mode`, so `<plugin root>` resolves on both majors.
 
 **Option ids (V6).** Both majors pick a reasoning level by the model's own variant names, given in two ways:
 
@@ -159,7 +159,7 @@ One OpenCode plugin, `plugins/pstack/hooks/opencode.mjs`, carries both halves, a
 - **Skills.** On 1.x its `config` hook appends the copy's `skills` folder to `skills.paths`. On 2.x `setup` hands each skill to `ctx.skill.transform` as OpenCode 2 reads a SKILL.md.
 - **Session start.** It appends `session-start.sh opencode` (`session-start.ps1 opencode` on Windows) to each new session's system prompt, through `experimental.chat.system.transform` on 1.x and the `context` session hook on 2.x.
 
-Both act only in an Orca session that no T3 Code marker claims, with the gate `session-start.sh` uses, which a test keeps identical. The plugin loads in every OpenCode session from `<config>/opencode/plugins/`, as Orca's own status plugin does, so it needs no Orca setting. The routing text gains one sentence: on OpenCode the skill is `poteto-mode`, with no `orca-pstack:` prefix (K5).
+Both act only in an Orca session that no T3 Code marker claims, with the gate `session-start.sh` uses, which a test keeps identical. The plugin loads in every OpenCode session from `<config>/opencode/plugins/`, as Orca's own status plugin does, so it needs no Orca setting. The `opencode` case of the hook prints the routing text with every `orca-pstack:` namespace removed, so it says "Invoke the `poteto-mode` skill" and "still enter through `poteto-mode`" (K5).
 
 | Installer | What |
 | --- | --- |

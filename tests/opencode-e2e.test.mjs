@@ -120,11 +120,14 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     if (root) rmSync(root, { recursive: true, force: true });
   });
 
-  test("an Orca session lists poteto-mode, and its system prompt carries the routing text", async () => {
+  // OpenCode refuses `orca-pstack:poteto-mode`, so the text names the skill bare.
+  test("an Orca session lists poteto-mode, and its system prompt carries the routing text with the skill named bare", async () => {
     const { systems } = await session(ORCA_CHAT);
     expect(systems.length).toBeGreaterThan(0);
     for (const system of systems) {
       expect(system).toContain(ROUTING);
+      expect(system).toContain("Invoke the `poteto-mode` skill");
+      expect(system).not.toContain("orca-pstack:poteto-mode");
       expect(listed(system, "poteto-mode")).toBe(true);
     }
   });
