@@ -1,5 +1,22 @@
 # Changes
 
+## 0.3.1 - OpenCode's routing text names poteto-mode bare
+
+0.3.0's routing text named `orca-pstack:poteto-mode` twice, and its OpenCode sentence, "On OpenCode, skill names carry no `orca-pstack:` prefix, so the skill is `poteto-mode`.", followed only the first. The second, "still enter through `orca-pstack:poteto-mode`", went to OpenCode uncorrected, since the `opencode` case of `session-start.sh` printed the text as it is. OpenCode skills have no namespace, and OpenCode 1.19.6 and 2.4.5 both refuse the prefixed name ([docs/OPENCODE.md](docs/OPENCODE.md), K5).
+
+**The fix.** The `opencode` case of `session-start.sh` prints the routing text with every `orca-pstack:` removed, and `session-start.ps1 opencode` does the same on Windows. So OpenCode reads "Invoke the `poteto-mode` skill" and "still enter through `poteto-mode`". The OpenCode sentence leaves the text the other agents share, and their text is otherwise unchanged. This ports t3-pstack 2.11.0's `0409c73c7`, which fixed the same gap in t3-pstack.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`. It is a patch release, since it fixes the routing text. `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` do not change. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again and OpenCode gets the new copy.
+
+Verification, on Linux with Bun 1.4.4, OpenCode 1.19.6 from npm, and OpenCode 2.4.5, the binary 0.3.0's checks ran:
+
+- On 0.3.0, `session-start.sh opencode` with an Orca chat's environment printed `orca-pstack:poteto-mode` on lines 4 and 12, and the OpenCode sentence on line 10.
+- A new test runs the hook through the OpenCode plugin on each major and expects no `orca-pstack:` in the text. On 0.3.0's hook it failed 2 of 2, on `expect(text).not.toContain("orca-pstack:")`. On this release it passes 2 of 2.
+- `tests/opencode-e2e.test.mjs`, with `ORCA_PSTACK_E2E=1` and both CLIs on `PATH`, now also expects "Invoke the `poteto-mode` skill" and no `orca-pstack:poteto-mode` in a real session's system prompt. On 0.3.0's hook it passed 9 and failed 2, one per major, on ``Expected to contain: "Invoke the `poteto-mode` skill"``. On this release it passes 11 of 11.
+- `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 495, skips 86, and fails 0, on 581 tests, against 493, 86, and 0 on 579 for 0.3.0. The sync dry runs at `aa9d1df` exit 0 for all three components. shellcheck passes on `session-start.sh`.
+
+No PowerShell was on this host, so `session-start.ps1` and its Windows tests are left to CI's Windows job. No live Orca chat on OpenCode was run.
+
 ## 0.3.0 - OpenCode as a host
 
 An Orca chat on OpenCode now gets orca-pstack's skills and its session-start routing text, as Claude Code, Codex, and Antigravity chats do. That holds on OpenCode 1 and OpenCode 2, which Orca runs as its `opencode` and `opencode2` agents. Until now it got neither: on this host OpenCode listed 11 skills, none of them orca-pstack's.
