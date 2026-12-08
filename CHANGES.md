@@ -14,8 +14,9 @@ Verification, on Linux with Bun 1.4.4, OpenCode 1.19.6 from npm, and OpenCode 2.
 - A new test runs the hook through the OpenCode plugin on each major and expects no `orca-pstack:` in the text. On 0.3.0's hook it failed 2 of 2, on `expect(text).not.toContain("orca-pstack:")`. On this release it passes 2 of 2.
 - `tests/opencode-e2e.test.mjs`, with `ORCA_PSTACK_E2E=1` and both CLIs on `PATH`, now also expects "Invoke the `poteto-mode` skill" and no `orca-pstack:poteto-mode` in a real session's system prompt. On 0.3.0's hook it passed 9 and failed 2, one per major, on ``Expected to contain: "Invoke the `poteto-mode` skill"``. On this release it passes 11 of 11.
 - `bun tools/generate.mjs --check` reports 14 generated files current. `bun test tests/` passes 495, skips 86, and fails 0, on 581 tests, against 493, 86, and 0 on 579 for 0.3.0. The sync dry runs at `aa9d1df` exit 0 for all three components. shellcheck passes on `session-start.sh`.
+- No PowerShell was on the Linux host. CI's Windows job ran `tests/session-hook-windows.test.mjs` under PowerShell, passing 37 of 37, among them OpenCode's runtime and both majors' plugin on `session-start.ps1`.
 
-No PowerShell was on this host, so `session-start.ps1` and its Windows tests are left to CI's Windows job. No live Orca chat on OpenCode was run.
+No live Orca chat on OpenCode was run.
 
 ## 0.3.0 - OpenCode as a host
 
