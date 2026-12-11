@@ -98,6 +98,8 @@ describe("checkSheet", () => {
     expect(roleEntries("swarm workers: codex/gpt-6.2-sol effort=high\n", models, "swarm workers").map((e) => e.text)).toEqual(["codex/gpt-6.2-sol effort=high"]);
     expect(roleEntries(null, models, "interrogate reviewers").map((e) => e.text)).toEqual(models.tiers.panel);
     expect(() => roleEntries(null, models, "reviewers")).toThrow('"reviewers" is not a pstack role');
+    // A role's name can hold a comma, so the list quotes each one.
+    expect(() => roleEntries(null, models, "feature")).toThrow('"feature" is not a pstack role; the roles are "feature, refactoring", "bug-fix",');
   });
 
   // The checker names a line that is not `<role>: <value>`; until the user

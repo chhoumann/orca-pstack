@@ -108,7 +108,7 @@ export function sheetPath(env = process.env, home = homedir()) {
 // else its tier default.
 export function roleEntries(sheetText, models, roleName) {
   const role = models.roles.find((r) => r.role === roleName || r.alias === roleName);
-  if (!role) throw new Error(`"${roleName}" is not a pstack role (${models.roles.map((r) => r.role).join(", ")})`);
+  if (!role) throw new Error(`"${roleName}" is not a pstack role; the roles are ${models.roles.map((r) => `"${r.role}"`).join(", ")}`);
   // A line that does not parse has no key, and a role with no alias has none either.
   const line = sheetText === null ? undefined : parseSheet(sheetText).find((l) => l.key && (l.key === role.role || l.key === role.alias));
   const texts = line ? line.value.split(",") : [models.tiers[role.tier]].flat();
