@@ -173,9 +173,22 @@ async function startSeat(seat, runId) {
     const r = got.result;
     return { ...line, dispatchId: r.dispatchId, taskId: r.taskId, agent: r.agent, model: r.model, effort: r.effort ?? null, workspace: r.workspace };
   }
+  const error = failure(out, got);
+  // Orca 1.4.304 starts opencode2 only on its own config's model, and a sheet
+  // entry always names one, so its "Omit --model" is no step here.
+  const noModel = error.match(/Agent (\S+) does not support launch-time model selection/);
+  if (noModel) {
+    return {
+      ...line,
+      error: `${noModel[1]} cannot run a sheet seat: Orca starts it only on the model in its own config, and every sheet entry names a model (Orca: ${error})`,
+      code: got?.error?.code ?? null,
+      next: ["Give this role an opencode/<provider>/<model> entry, or another agent's."],
+      failedStage: got?.result?.failedStage ?? null,
+    };
+  }
   return {
     ...line,
-    error: failure(out, got),
+    error,
     code: got?.error?.code ?? null,
     // Orca's parallel-start guide: a missing or cut-off receipt is an unknown outcome.
     next: got ? (got.error?.data?.nextSteps ?? got.result?.next ?? null) : [NO_RECEIPT_NEXT],

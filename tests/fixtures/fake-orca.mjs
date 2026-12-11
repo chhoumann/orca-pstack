@@ -45,6 +45,10 @@ if (group === "orchestration" && verb === "worker-start") {
     while (!(existsSync(process.env.FAKE_ORCA_OUT) && readFileSync(process.env.FAKE_ORCA_OUT, "utf8").includes('"seat":1,')) && Date.now() < until) sleep(20);
     if (Date.now() >= until) reply({ ok: false, error: { code: "held", message: "seat 1's receipt was not printed while this start ran" } }, 1);
   }
+  // Orca 1.4.304's refusal of any --model for opencode2.
+  if (flag("--agent") === "opencode2" && args.includes("--model")) {
+    reply({ ok: false, error: { code: "invalid_argument", message: "Agent opencode2 does not support launch-time model selection. Omit --model to run the model from its own config.", data: { nextSteps: ["Fix the command flags or RPC params exactly as described by the error message."] } } }, 1);
+  }
   if (spec.includes("FAIL")) {
     reply({ ok: false, error: { code: "invalid_argument", message: "Agent antigravity model gemini-4-neon does not support effort xhigh.", data: { nextSteps: ["Fix the command flags."] } } }, 1);
   }
