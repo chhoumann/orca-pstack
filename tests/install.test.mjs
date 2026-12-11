@@ -441,6 +441,15 @@ describe("model sheet", () => {
     expect(c.ok).toBe(false);
     expect(c.detail).toContain("does not start with <agentId>/<modelId>");
   });
+
+  test("with a catalog whose Claude list leaves out a model, the sheet passes and doctor warns", () => {
+    writeFileSync(join(home, "models.md"), "bug-fix: claude/claude-fable-5-2 effort=high\n");
+    const catalog = { agents: [{ id: "claude", models: [{ id: "claude-opus-5-5", efforts: ["high", "xhigh"] }] }, { id: "antigravity", models: [{ id: "gemini-4-neon-xhigh", efforts: [] }] }] };
+    const [sheet, unchecked] = doctorSheet(join(home, "models.md"), { ...opts, catalog });
+    expect(sheet).toEqual({ name: "model sheet", ok: true, detail: "every line parses and dispatches" });
+    expect(unchecked).toMatchObject({ name: "model sheet entries not checked", ok: false, warn: true });
+    expect(unchecked.detail).toContain(`bug-fix: claude/claude-fable-5-2: Claude Code's model list does not name "claude-fable-5-2"`);
+  });
 });
 
 describe("a Codex home's marketplace source", () => {

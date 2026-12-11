@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { detect, parseAgyModels, parseClaudeListing, parseCodexCache, parseInstalled } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
+import * as orcaSheet from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { checkSheet, family, parseEntry, parseSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -115,19 +116,54 @@ describe("checkSheet", () => {
   });
 });
 
+// Claude Code's model list is its picker's short list. On Claude Code 2.1.341
+// it named claude-fable-5-1 and not claude-fable-5-2, and the CLI ran
+// claude-fable-5-2, claude-sonnet-5-5, claude-haiku-5-5, and claude-opus-5,
+// none of them listed. Codex refused gpt-5.4, gpt-5.5, and gpt-9-nope, which
+// its cache does not list, with "unknown provider for model".
+describe("a model the agent's own list leaves out", () => {
+  const MEASURED = {
+    agents: [
+      { id: "claude", models: [{ id: "claude-opus-5-5", efforts: ["low", "medium", "high", "xhigh", "max"] }, { id: "claude-fable-5-1", efforts: ["low", "medium", "high", "xhigh", "max"] }] },
+      { id: "codex", models: [{ id: "gpt-6.2-sol", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] }] },
+      { id: "antigravity", models: [{ id: "gemini-4-neon-xhigh", efforts: [] }, { id: "gemini-4-neon-high", efforts: [] }] },
+    ],
+  };
+  const sheetOf = (file) => readFileSync(join(root, file), "utf8").match(/```markdown\n([\s\S]*?)```/)[1];
+
+  test("on Claude Code is a warning, so the shipped defaults pass on a machine whose list omits them", () => {
+    const defaults = sheetOf("plugins/pstack/skills/setup-pstack/SKILL.md");
+    expect(checkSheet(parseSheet(defaults), opts(MEASURED))).toEqual([]);
+    expect(checkSheet(parseSheet(""), opts(MEASURED))).toEqual([]);
+    const { warnings } = orcaSheet.checkSheetFull(parseSheet(defaults), opts(MEASURED));
+    expect(warnings).toEqual([
+      'arena runners: claude/claude-fable-5-2: Claude Code\'s model list does not name "claude-fable-5-2", and that list leaves out models Claude Code runs, so this entry is not checked here',
+      'interrogate reviewers: claude/claude-fable-5-2: Claude Code\'s model list does not name "claude-fable-5-2", and that list leaves out models Claude Code runs, so this entry is not checked here',
+    ]);
+  });
+
+  test("on Codex still fails, since Codex runs only the models its list names", () => {
+    expect(checkSheet(parseSheet("bug-fix: codex/gpt-9-nope effort=high\n"), opts(MEASURED))).toEqual(['bug-fix: codex/gpt-9-nope: "codex" does not list model "gpt-9-nope"']);
+  });
+});
+
 describe("orca-sheet.mjs CLI", () => {
-  test("exits 0 on a good sheet and 1 naming each problem", () => {
+  test("exits 0 on a good sheet, 0 with a warning for a model Claude Code's list leaves out, and 1 naming each problem", () => {
     const dir = mkdtempSync(join(tmpdir(), "orca-sheet-"));
     try {
       writeFileSync(join(dir, "catalog.json"), JSON.stringify(CATALOG));
       writeFileSync(join(dir, "good.md"), "bug-fix: claude/claude-opus-5-5 effort=high\n");
-      writeFileSync(join(dir, "bad.md"), "bug-fix: claude/claude-opus-9\n");
+      writeFileSync(join(dir, "bad.md"), "bug-fix: codex/gpt-9\n");
+      writeFileSync(join(dir, "unlisted.md"), "bug-fix: claude/claude-opus-9\n");
       const good = spawnSync("node", [script, join(dir, "good.md"), join(dir, "catalog.json")], { encoding: "utf8" });
       expect(good.status).toBe(0);
       expect(good.stdout).toContain("ok: every role line parses and dispatches on this Orca");
       const bad = spawnSync("node", [script, join(dir, "bad.md"), join(dir, "catalog.json")], { encoding: "utf8" });
       expect(bad.status).toBe(1);
-      expect(bad.stdout).toContain('bug-fix: claude/claude-opus-9: "claude" does not list model "claude-opus-9"');
+      expect(bad.stdout).toContain('bug-fix: codex/gpt-9: "codex" does not list model "gpt-9"');
+      const unlisted = spawnSync("node", [script, join(dir, "unlisted.md"), join(dir, "catalog.json")], { encoding: "utf8" });
+      expect(unlisted.status).toBe(0);
+      expect(unlisted.stdout).toContain(`warning: bug-fix: claude/claude-opus-9: Claude Code's model list does not name "claude-opus-9"`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
