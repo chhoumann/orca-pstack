@@ -398,6 +398,51 @@ describe.skipIf(!enabled)("the installer, on a release that changes the hook ent
   }, 300_000);
 });
 
+// Orca's Codex chats run on Orca's own Codex home, which links
+// ~/.codex/plugins and copies ~/.codex/config.toml at each Codex launch,
+// except a hook's trust that it already holds. So after an update that trusts
+// the hook in ~/.codex alone, Orca's chats run without it.
+describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
+  isolate([".codex"]);
+
+  test("an update trusts the hook again in the home Orca's Codex chats run on, and doctor fails it until then", async () => {
+    const source = pluginCopy(join(root, "source"));
+    expect(installer("install", { source }).status).toBe(0);
+    const data = join(root, "orca-data");
+    const orcaHome = join(data, "codex-runtime-home", "home");
+    mkdirSync(orcaHome, { recursive: true });
+    symlinkSync(join(home, ".codex", "plugins"), join(orcaHome, "plugins"));
+    cpSync(join(home, ".codex", "config.toml"), join(orcaHome, "config.toml"));
+    expect((await probe(orcaHome)).routedMessages).toBe(1);
+
+    // An update run where Orca's data folder is out of sight.
+    const next = "9.9.9";
+    bump(source, version, next);
+    expect(installer("update", { source }).status).toBe(0);
+    const stale = await probe(orcaHome);
+    console.log("orca home after an update of ~/.codex alone:", JSON.stringify(stale));
+    expect(stale.routedMessages).toBe(0);
+
+    process.env.ORCA_USER_DATA_PATH = data;
+    try {
+      const doctor = installer("doctor", { source }).report;
+      expect(doctor.homes.map((h) => h.dir)).toContain(orcaHome);
+      expect(failing(doctor.homes.find((h) => h.dir === orcaHome).checks)).toEqual([`session-start hook trusted: ${HOOK} modified`]);
+
+      const { status, report } = installer("update", { source });
+      console.log("update:", JSON.stringify(report.homes.map(({ dir, steps }) => ({ dir: relative(root, dir), steps }))));
+      expect(report.homes.find((h) => h.dir === orcaHome).steps).toEqual([`trusted hook ${HOOK} (was modified)`]);
+      expect(failing(codexChecks(report))).toEqual([]);
+      expect(status).toBe(0);
+    } finally {
+      delete process.env.ORCA_USER_DATA_PATH;
+    }
+    const after = await probe(orcaHome);
+    expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
+    expect(after.routedMessages).toBe(1);
+  }, 600_000);
+});
+
 // Git marketplaces, served from repositories in the throwaway root: the global
 // Git config sends each source's URL there.
 describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {

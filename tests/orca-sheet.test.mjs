@@ -99,6 +99,16 @@ describe("checkSheet", () => {
     expect(() => roleEntries(null, models, "reviewers")).toThrow('"reviewers" is not a pstack role');
   });
 
+  // The checker names a line that is not `<role>: <value>`; until the user
+  // fixes it, every role still resolves from the lines that parse.
+  test("a line that does not parse is no role's line", () => {
+    const sheet = "Feature, refactoring: claude/claude-opus-5-5\nbug-fix:claude/claude-opus-5-5\nswarm workers: codex/gpt-6.2-sol effort=high\n";
+    const resolve = (role) => roleEntries(sheet, models, role).map((e) => e.text);
+    expect(() => resolve("swarm workers")).not.toThrow();
+    expect(resolve("swarm workers")).toEqual(["codex/gpt-6.2-sol effort=high"]);
+    expect(resolve("feature, refactoring")).toEqual([models.tiers.default]);
+  });
+
   test("the sheet lives at one path per machine", () => {
     expect(sheetPath({}, "/home/x")).toBe("/home/x/.config/orca-pstack/models.md");
     expect(sheetPath({ XDG_CONFIG_HOME: "/xdg" }, "/home/x")).toBe("/xdg/orca-pstack/models.md");

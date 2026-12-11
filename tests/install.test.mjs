@@ -2,7 +2,7 @@
 // Nothing here touches the user's own ~/.claude, ~/.codex, ~/.gemini,
 // ~/.config/opencode, or Orca.
 // tests/install-e2e.test.mjs drives the real Codex CLI.
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/
 import { doctorOpenCode, installOpenCode } from "../tools/install/opencode.mjs";
 import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
-import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
+import { orcaCodexHomes, orcaDataDir, sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -548,6 +548,49 @@ describe("codex app-server output that is not JSON-RPC", () => {
   });
 });
 
+// Codex answers plugin/list only once it has read every marketplace, which
+// took 56 and 83 seconds on a host with large ones (measured).
+describe("a codex app-server that answers slowly", () => {
+  test("is waited for, however long it takes", async () => {
+    const go = join(home, "go");
+    const bin = join(home, "codex");
+    writeFileSync(
+      bin,
+      `#!/usr/bin/env node
+const { existsSync } = require("node:fs");
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) >= 0) {
+    const message = JSON.parse(buffer.slice(0, newline));
+    buffer = buffer.slice(newline + 1);
+    if (message.id === undefined) continue;
+    const reply = () => process.stdout.write(JSON.stringify({ id: message.id, result: { method: message.method } }) + "\\n");
+    if (message.method === "initialize") reply();
+    else {
+      const wait = setInterval(() => existsSync(${JSON.stringify(go)}) && (clearInterval(wait), reply()), 20);
+    }
+  }
+});
+`,
+    );
+    chmodSync(bin, 0o755);
+    const server = await AppServer.start({ dir: home, bin });
+    try {
+      jest.useFakeTimers();
+      const listed = server.request("plugin/list", {});
+      jest.advanceTimersByTime(10 * 60_000);
+      jest.useRealTimers();
+      writeFileSync(go, "");
+      expect(await listed.catch((err) => err.message)).toEqual({ method: "plugin/list" });
+    } finally {
+      jest.useRealTimers();
+      server.close();
+    }
+  });
+});
+
 describe("doctor's check of a Codex marketplace's pin", () => {
   test("passes on this release's tag, and on a local directory, which has no tag", () => {
     const git = { source_type: "git", source: "https://github.com/chhoumann/orca-pstack.git" };
@@ -617,6 +660,31 @@ describe("npxOrigin", () => {
       encoding: "utf8",
     });
     expect(JSON.parse(r.stdout).source).toBe("someone/orca-pstack");
+  });
+});
+
+// Orca's Codex chats run on Codex homes in Orca's data folder, which Orca's
+// server and CLI find the same way (Orca 1.4.304).
+describe("Orca's own Codex homes", () => {
+  test("live in ORCA_USER_DATA_PATH, else the platform's app data folder", () => {
+    expect(orcaDataDir({ ORCA_USER_DATA_PATH: "/data/orca" }, "/h", "linux")).toBe("/data/orca");
+    expect(orcaDataDir({}, "/h", "linux")).toBe("/h/.config/orca");
+    expect(orcaDataDir({ XDG_CONFIG_HOME: "/x" }, "/h", "linux")).toBe("/x/orca");
+    expect(orcaDataDir({}, "/h", "darwin")).toBe("/h/Library/Application Support/orca");
+    expect(orcaDataDir({ APPDATA: "C:/Users/u/AppData/Roaming" }, "/h", "win32")).toBe("C:/Users/u/AppData/Roaming/orca");
+  });
+
+  test("are the system account's and each added account's, where Orca has made them", () => {
+    const data = join(home, "orca");
+    expect(orcaCodexHomes({ ORCA_USER_DATA_PATH: data }, home)).toEqual([]);
+    for (const dir of ["codex-runtime-home/home", "codex-accounts/a1/home", "codex-accounts/a2/home"]) {
+      mkdirSync(join(data, dir), { recursive: true });
+      writeFileSync(join(data, dir, "config.toml"), "");
+    }
+    mkdirSync(join(data, "codex-accounts/half-made/home"), { recursive: true });
+    expect(orcaCodexHomes({ ORCA_USER_DATA_PATH: data }, home).sort()).toEqual(
+      ["codex-accounts/a1/home", "codex-accounts/a2/home", "codex-runtime-home/home"].map((dir) => join(data, dir)),
+    );
   });
 });
 

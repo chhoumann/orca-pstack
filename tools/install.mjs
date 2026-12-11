@@ -43,7 +43,7 @@ import { doctorClaude, installClaude, t3PstackInClaude } from "./install/claude.
 import { doctorCodex, installCodex, t3PstackInCodex } from "./install/codex.mjs";
 import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
 import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
-import { orcaCheck, sessionChecks, settingsLines } from "./install/orca.mjs";
+import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
 
@@ -104,7 +104,11 @@ export async function run(argv, env, home) {
   const context = { source, trusted, hint, home, pluginRoot: facts.pluginRoot, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
   const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
-  const codexHomes = values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex")];
+  // Orca's Codex chats run on Orca's own Codex homes, after the ones named here.
+  const codexHomes = [
+    ...(values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex")]),
+    ...orcaCodexHomes(env, home),
+  ];
   const targets = [
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),
