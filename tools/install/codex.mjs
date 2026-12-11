@@ -161,9 +161,13 @@ function installedVersions(dir) {
 
 const marketplaceSources = (config) => (config.marketplaces?.[MARKETPLACE] ? [codexSource(config.marketplaces[MARKETPLACE])] : []);
 
+// Signed in to ChatGPT, Codex adds OpenAI's remote plugin catalog to a plugin
+// list that names no marketplace kinds, and on Codex 0.177.1 that reply took
+// 60 to 178 seconds. The orca-pstack marketplace is local, a directory or a
+// clone that Codex keeps in the home.
 async function pluginState(server, dir, skills) {
   const { config } = await server.request("config/read", {});
-  const { marketplaces = [] } = await server.request("plugin/list", {});
+  const { marketplaces = [] } = await server.request("plugin/list", { marketplaceKinds: ["local"] });
   const plugin = marketplaces.flatMap((m) => m.plugins ?? []).find((p) => p.id === PLUGIN_ID);
   const versions = installedVersions(dir);
   return {
