@@ -544,8 +544,17 @@ describe("plan, changes, apply", () => {
       expect.stringContaining(`${hooks} changed, which stops its hook`),
     ]);
     const marketplace = ".agents/plugins/marketplace.json";
-    writeFileSync(join(root, marketplace), readFileSync(join(root, marketplace), "utf8").replace('"name": "orca-pstack",\n      "source"', '"name": "other",\n      "source"'));
-    expect(problems(root)).toContainEqual(expect.stringContaining('plugin name "other" != Codex manifest name "orca-pstack"'));
+    const listed = readFileSync(join(root, marketplace), "utf8");
+    for (const [from, to, fault] of [
+      ['"name": "orca-pstack",\n      "source"', '"name": "other",\n      "source"', 'plugin name "other" != Codex manifest name "orca-pstack"'],
+      ['{\n  "name": "orca-pstack"', '{\n  "name": "other"', 'marketplace name "other" != "orca-pstack", the name the installer adds it under'],
+      ['"path": "./plugins/pstack"', '"path": "./README.md"', 'source.path "./README.md" is not the plugin directory ./plugins/pstack'],
+      ['"path": "./plugins/pstack"', '"path": "./tools"', 'source.path "./tools" is not the plugin directory ./plugins/pstack'],
+    ]) {
+      expect(listed).toContain(from);
+      writeFileSync(join(root, marketplace), listed.replace(from, to));
+      expect(problems(root)).toContainEqual(expect.stringContaining(fault));
+    }
   });
 
   test("problems reports a hook path that resolves outside the plugin, through .. or through a symlink", () => {

@@ -1,6 +1,5 @@
-// What the Claude Code and Codex halves of the installer share: the plugin's
-// ids, the marketplace sources it trusts, the CLI runner, and the shape of a
-// doctor check.
+// What the installer's targets share: the plugin's ids, the marketplace
+// sources it trusts, the CLI runner, and the shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -8,7 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
 export const PLUGIN_ID = "orca-pstack@orca-pstack";
-export const MARKETPLACE = "orca-pstack";
+export { MARKETPLACE } from "../plugin.mjs";
 export const HOME_REPO = "chhoumann/orca-pstack";
 
 // `~`, `~/` and `~\` expand as a shell expands them, the way t3-pstack did
@@ -70,15 +69,8 @@ export function installHint(source) {
   return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${source.arg}\``;
 }
 
-// The sources a Claude Code home or a Codex home records for a marketplace.
-// A kind the installer never adds keys to itself, so it never matches.
-export function claudeSource(source) {
-  if (source.source === "github") return github(source.repo);
-  if (source.source === "git") return gitUrl(source.url);
-  if (source.source === "directory") return directory(source.path);
-  return { key: JSON.stringify(source), label: JSON.stringify(source) };
-}
-
+// The source a Codex home records for a marketplace. A kind the installer
+// never adds keys to itself, so it never matches.
 export function codexSource(entry) {
   if (entry.source_type === "git") return gitUrl(entry.source);
   if (entry.source_type === "local") return directory(entry.source);

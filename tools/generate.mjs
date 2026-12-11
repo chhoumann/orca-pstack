@@ -21,8 +21,7 @@
 // Also validated: skill frontmatter, the skills tree's links,
 // the plugin layout, agent frontmatter, the Codex marketplace, the Claude Code
 // and Codex hooks files against their pins in tools/frozen-hooks.json, and
-// Devin's hooks file. tests/runtime-packaging.test.mjs checks the Antigravity
-// hooks file the installer writes with validateAntigravityHooks.
+// Devin's hooks file.
 
 import { execFileSync } from "node:child_process";
 import {
@@ -36,7 +35,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, posix, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { Type } from "typebox";
@@ -44,7 +43,7 @@ import { Value } from "typebox/value";
 
 import { panelFamilies, parseEntry } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { applyRegions, orcaRegions, parseFrontmatter, ROUTED_SKILL } from "./derive-orca.mjs";
-import { FROZEN_HOOKS, hookDigest, INSTALL_RECORD, PLUGIN, SKILLS } from "./plugin.mjs";
+import { FROZEN_HOOKS, hookDigest, INSTALL_RECORD, MARKETPLACE, PLUGIN, SKILLS } from "./plugin.mjs";
 import { pathIsInside, validateSkillsTree, walk } from "./validate-skills.mjs";
 
 export { parseFrontmatter };
@@ -301,8 +300,13 @@ export function stampAgentPaths(manifestText, paths) {
   return JSON.stringify({ ...JSON.parse(manifestText), agents: paths }, null, 2) + "\n";
 }
 
-export function validateCodexMarketplace(text, { expectedName, pathExists }) {
+// The installer adds the marketplace under MARKETPLACE and installs the plugin
+// as <plugin>@<marketplace>, from the plugin directory.
+export function validateCodexMarketplace(text, { expectedName }) {
   const manifest = JSON.parse(text);
+  if (manifest.name !== MARKETPLACE) {
+    throw new Error(`.agents/plugins/marketplace.json: marketplace name "${manifest.name}" != "${MARKETPLACE}", the name the installer adds it under`);
+  }
   const plugins = manifest.plugins ?? [];
   if (plugins.length !== 1) {
     throw new Error(`.agents/plugins/marketplace.json: expected 1 plugin entry, found ${plugins.length}`);
@@ -314,8 +318,8 @@ export function validateCodexMarketplace(text, { expectedName, pathExists }) {
     );
   }
   const path = plugin.source?.path;
-  if (!path || !pathExists(path)) {
-    throw new Error(`.agents/plugins/marketplace.json: source.path "${path}" does not resolve to a directory`);
+  if (typeof path !== "string" || posix.normalize(path) !== PLUGIN) {
+    throw new Error(`.agents/plugins/marketplace.json: source.path "${path}" is not the plugin directory ./${PLUGIN}`);
   }
 }
 
@@ -406,32 +410,6 @@ export function validateHooks(hooksJson, { statOf, file = "hooks/hooks.json", ro
           else if (i === 0 && executed && !(st.mode & 0o111)) faults.push(`${event}: ${rel} is not executable`);
         });
       }
-    }
-  }
-  if (faults.length) throw new Error(`${file}:\n  ${faults.join("\n  ")}`);
-}
-
-// Antigravity's hooks file maps each hook's name to its events, and runs each
-// command in the plugin root, so the script a command hands to `sh` or
-// PowerShell must exist in the plugin. Antigravity trusts no hook by hash, so
-// the file has no pin.
-const ANTIGRAVITY_HANDLER = Type.Object(
-  { type: Type.Optional(Type.Literal("command")), command: Type.String({ minLength: 1 }), timeout: Type.Optional(Type.Integer({ minimum: 1 })) },
-  { additionalProperties: false },
-);
-const ANTIGRAVITY_HOOKS_FILE = Type.Record(
-  Type.String(),
-  Type.Object({ enabled: Type.Optional(Type.Boolean()), SessionStart: Type.Array(ANTIGRAVITY_HANDLER) }, { additionalProperties: false }),
-);
-
-export function validateAntigravityHooks(hooksJson, { statOf, file = "hooks.json" }) {
-  const raw = JSON.parse(hooksJson);
-  const faults = shapeFaults(ANTIGRAVITY_HOOKS_FILE, raw, "file");
-  for (const [name, spec] of faults.length ? [] : Object.entries(raw)) {
-    for (const { command } of spec.SessionStart) {
-      const script = command.match(/^(?:sh|powershell\.exe .*-File) \.\/(\S+)/)?.[1];
-      if (!script) faults.push(`${name}: command does not run a plugin script with sh ./<path> or powershell.exe -File ./<path>: ${command}`);
-      else if (!statOf(script)) faults.push(`${name}: ${script} does not exist in the plugin`);
     }
   }
   if (faults.length) throw new Error(`${file}:\n  ${faults.join("\n  ")}`);
@@ -606,10 +584,7 @@ export function problems(root, models) {
   const codex = attempt(() => JSON.parse(read(CODEX_MANIFEST)));
   if (codex) {
     attempt(() =>
-      validateCodexMarketplace(read(".agents/plugins/marketplace.json"), {
-        expectedName: codex.name,
-        pathExists: (rel) => existsSync(join(root, rel)),
-      }),
+      validateCodexMarketplace(read(".agents/plugins/marketplace.json"), { expectedName: codex.name }),
     );
   }
   const statOf = (rel) => {
