@@ -144,13 +144,20 @@ describe("applySubstitutions", () => {
     ["skills/poteto-mode/playbooks/shipping.md", "Merge it once its checks pass and its verdict survives.", ["Wait for those checks with the watcher, as Babysit's `drive` does."]],
     ["skills/poteto-mode/playbooks/shipping.md", "On GitHub, watch the run with `scripts/watch-pr/watch-pr --queued-stack` under `/loop` until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher.", ["as a loop inside the turn", "`--timeout 540`", "report and stop after three hours", "hand back instead of rerunning the watcher"]],
     ["skills/poteto-mode/playbooks/autopilot-full.md", "Each owner is a Cursor cloud agent that builds, opens its PR", ["Orca worker started with `--placement new-top-level`", "`$ORCA_AGENT_SESSION_ID`", "`orca orchestration send`", "not a leaf"]],
-    ["skills/no-comments/SKILL.md", '1. Spawn `Task` with `subagent_type: "comment-sicko"`. Pass the scope.', ["<plugin root>/agents/comment-sicko.md", "`--placement current`", "a new worktree lacks the scope's uncommitted changes"]],
+    ["skills/no-comments/SKILL.md", '1. Spawn `Task` with `subagent_type: "comment-sicko"`. Pass the scope.', ["<plugin root>/agents/comment-sicko.md", "`--placement current`", "a new worktree lacks the scope's uncommitted changes", "write nothing in your worktree until it reports"]],
     ["skills/poteto-mode/playbooks/opening-a-pr.md", "Run `/deslop` from `cursor-team-kit` over the diff before commit.", ["`orca orchestration worker-stop --dispatch <id>`", "`orca orchestration worker-show --dispatch <id>`", "read the tree you are about to ship"]],
     ["skills/poteto-mode/playbooks/shipping.md", "with `origin pr merge <pr>` or `gh pr merge <pr> --squash`. On Origin the plain command", ["`gh pr merge <pr> --squash --match-head-commit <head>`"]],
   ])("%s keeps its Orca insert", (rel, upstream, needles) => {
     const { text } = applySubstitutions(upstream, RULES.substitutions, rel);
     for (const needle of needles) expect(text).toContain(needle);
     expect(denylistHits(rel, text, RULES.denylist)).toEqual([]);
+  });
+
+  // Comment Sicko deletes comments, and no-comments' next step reviews its
+  // diff, so a spec that says "inspect only, change no file" breaks the skill.
+  test("Comment Sicko is dispatched as a writer, not a read-only worker", () => {
+    const { text } = applySubstitutions('1. Spawn `Task` with `subagent_type: "comment-sicko"`. Pass the scope.', RULES.substitutions, "skills/no-comments/SKILL.md");
+    expect(text).not.toContain("read-only");
   });
 
   test("no rule writes a T3 tool or product name", () => {

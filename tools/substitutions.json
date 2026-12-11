@@ -401,8 +401,8 @@
     },
     {
       "pattern": "1. Spawn `Task` with `subagent_type: \"comment-sicko\"`. Pass the scope.",
-      "replacement": "1. Dispatch one read-only Orca worker with `--placement current` whose spec opens with \"Read `<plugin root>/agents/comment-sicko.md` in full and act as it says\" (`<plugin root>` is the directory that holds this plugin's `skills/`). Pass the scope, and keep the worker in your worktree, because a new worktree lacks the scope's uncommitted changes.",
-      "rationale": "Orca form: comment-sicko runs as a read-only Orca worker in this checkout, whose spec reads its agent file.",
+      "replacement": "1. Dispatch one Orca worker with `--placement current` whose spec opens with \"Read `<plugin root>/agents/comment-sicko.md` in full and act as it says\" (`<plugin root>` is the directory that holds this plugin's `skills/`). Pass the scope. Keep the worker in your worktree, because a new worktree lacks the scope's uncommitted changes. It deletes comments there, so write nothing in your worktree until it reports.",
+      "rationale": "Orca form: comment-sicko runs as an Orca worker in this checkout, whose spec reads its agent file. It deletes comments in place, as upstream's subagent does and step 2's review of its diff assumes, so it is a writer, not a read-only worker, and the parent writes nothing beside it, per poteto-mode's one writer in a shared checkout.",
       "files": "^skills/no-comments/SKILL\\.md$"
     },
     {
