@@ -12,7 +12,7 @@ npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.1 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.3 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 20 or later, and installs for each agent CLI it finds:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's managed Codex homes mirror `~/.codex`, and the Orca setting below turns the plugin on for Orca's launches only.
@@ -66,6 +66,7 @@ orca-pstack is [MIT-licensed](LICENSE). Its Orca modifications and additions are
 - [pstack](https://github.com/cursor/plugins/tree/main/pstack) in cursor/plugins, MIT, © 2026 Lauren Tan (poteto), the skill stack itself.
 - [t3-pstack](https://github.com/chhoumann/t3-pstack), MIT, © 2026 Christian Bager Bach Houmann, whose sync, generator, and validation tooling this port re-targets at Orca.
 - [pstack-claude](https://github.com/michael-denyer/pstack-claude), MIT, © 2026 Michael Denyer, whose tooling t3-pstack carries.
+- [jutsu](https://github.com/sergchil/jutsu), MIT, © 2026 Sergey Chilingaryan, whose worktree-cleanup prune rule and playbook check t3-pstack carries.
 - The skills imported from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit), MIT, © 2026 Cursor. See [LICENSE-cursor-team-kit](LICENSE-cursor-team-kit).
 - The skills and review agents imported from [thermos](https://github.com/cursor/plugins/tree/main/thermos), MIT, © 2026 Cursor. See [LICENSE-thermos](LICENSE-thermos).
 

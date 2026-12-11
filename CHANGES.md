@@ -1,5 +1,16 @@
 # Changes
 
+## 0.3.3 - LICENSE carries jutsu's copyright line
+
+The worktree-cleanup playbook's prune rule, and the playbook check in `tools/generate.mjs`, come from [sergchil/jutsu](https://github.com/sergchil/jutsu/commit/da9442422c72cc99442c1ce3500d2f2485234a31) by way of t3-pstack, under MIT, (c) 2026 Sergey Chilingaryan. `NOTICE.md` and the installed plugin's notice both credit him and point at `LICENSE` for the terms, but `LICENSE` named only Lauren Tan, Michael Denyer, and Christian Bager Bach Houmann. MIT asks that the copyright notice travel with every copy, so `LICENSE` now carries his line, and the installed plugin's `skills/poteto-mode/references/licenses/LICENSE` with it. The README's license list names jutsu beside the other upstreams.
+
+This is a port release. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`. It is a patch release, since only the license text in the installed copy changes. No skill, hook, or installer behaviour changes, and `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` do not change. Rerun the installer after it, as after every release, so Codex trusts the session-start hook again.
+
+Verification, on Linux with Bun 1.4.4:
+
+- Before regenerating, `bun tools/generate.mjs --check` failed with `write: plugins/pstack/skills/poteto-mode/references/licenses/LICENSE`, so the line reaches the installed copy. After it, the check reports 14 generated files current.
+- `bun test tests/` passes 495, skips 86, and fails 0, on 581 tests, the same counts as 0.3.1.
+
 ## 0.3.1 - OpenCode's routing text names poteto-mode bare
 
 0.3.0's routing text named `orca-pstack:poteto-mode` twice, and its OpenCode sentence, "On OpenCode, skill names carry no `orca-pstack:` prefix, so the skill is `poteto-mode`.", followed only the first. The second, "still enter through `orca-pstack:poteto-mode`", went to OpenCode uncorrected, since the `opencode` case of `session-start.sh` printed the text as it is. OpenCode skills have no namespace, and OpenCode 1.19.6 and 2.4.5 both refuse the prefixed name ([docs/OPENCODE.md](docs/OPENCODE.md), K5).
