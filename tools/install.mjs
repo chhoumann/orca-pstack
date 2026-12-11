@@ -141,7 +141,7 @@ export async function run(argv, env, home) {
   report.sheet = { path: sheet, checks: doctorSheet(sheet, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired }) };
   report.orca = {
     settings: settingsLines({ claudeDir, t3InClaude: t3PstackInClaude(home), t3InCodex }),
-    checks: [orcaCheck(env.ORCA_CLI_COMMAND || "orca"), ...sessionChecks({ env, claudeDir })],
+    checks: [orcaCheck(env), ...sessionChecks({ env, claudeDir })],
   };
   const all = [...report.homes.flatMap((row) => row.checks), ...report.sheet.checks, ...report.orca.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;

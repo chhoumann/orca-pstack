@@ -727,6 +727,20 @@ describe("the CLI", () => {
     ]);
   });
 
+  // Orca's Linux packages install its CLI as orca-ide. Only Orca's own
+  // sessions get an `orca` and ORCA_CLI_COMMAND.
+  test("doctor in a plain terminal finds a running Orca by orca-ide, the name its Linux packages install", () => {
+    const bin = join(home, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "orca-ide"), `#!/bin/sh\n[ "$*" = "status --json" ] && echo '{"result":{"runtime":{"state":"ready"}}}'\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [cli, "doctor", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
+      encoding: "utf8",
+    });
+    expect(JSON.parse(r.stdout).orca.checks[0]).toMatchObject({ name: "Orca", ok: true, detail: "runtime ready" });
+  });
+
   // install never replaces a folder it cannot tell is its own copy, so install
   // and doctor must say to move one, and install must succeed once the user has.
   test("install's and doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {

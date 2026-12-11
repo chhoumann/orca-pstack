@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { check } from "./common.mjs";
+import { check, hasCli } from "./common.mjs";
 import { ENABLE_ARGS } from "./codex.mjs";
 
 // Orca's data folder, found the way Orca 1.4.304's server and its CLI find it:
@@ -71,7 +71,10 @@ export function sessionChecks({ env, claudeDir }) {
   ];
 }
 
-export function orcaCheck(orca = process.env.ORCA_CLI_COMMAND || "orca") {
+// Orca's Linux packages install its CLI as orca-ide. Only Orca's own sessions
+// get an `orca` and ORCA_CLI_COMMAND.
+export function orcaCheck(env) {
+  const orca = env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca";
   try {
     const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] }));
     const state = status.result?.runtime?.state ?? status.runtime?.state;
