@@ -35,7 +35,7 @@ Orca keeps its settings where no CLI reads them, so only an Orca Claude Code cha
 
 Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
 
-Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. Without a sheet, every role runs on the defaults in its skill's Models section.
+Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. OpenCode 2 cannot be named on the sheet: Orca starts `opencode2` only on the model in its own config and refuses any `--model` for it, while every entry names a model. An OpenCode 2 chat can still coordinate, and a role on an `opencode/<provider>/<model>` entry runs on OpenCode 1. Without a sheet, every role runs on the defaults in its skill's Models section.
 
 ## Use
 

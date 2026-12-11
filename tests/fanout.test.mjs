@@ -135,6 +135,15 @@ describe("start", () => {
     expect(starts()).toHaveLength(2);
   });
 
+  // Orca starts opencode2 only on its own config's model, and a sheet entry
+  // always names one, so Orca's "Omit --model" is a step fanout cannot take.
+  test("an opencode2 seat fails naming why no sheet entry can start it", () => {
+    const r = run(["start", "--entry", "opencode2/opencode/big-pickle", "--spec", spec("a.md")]);
+    expect(r.status).toBe(1);
+    expect(r.lines[0].error).toContain("opencode2 cannot run a sheet seat: Orca starts it only on the model in its own config, and every sheet entry names a model");
+    expect(r.lines[0].next).toEqual(["Give this role an opencode/<provider>/<model> entry, or another agent's."]);
+  });
+
   test("a relative path placement is refused before anything starts", () => {
     const r = run(["start", "--entry", "claude/claude-opus-5-5", "--placement", "path:rel/dir", "--spec", spec("a.md")]);
     expect(r.status).toBe(2);
