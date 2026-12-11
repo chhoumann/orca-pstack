@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { check } from "./common.mjs";
+import { check, sameNameChecks, sameNameSkills } from "./common.mjs";
 import { installedCheck, NAME, ownsCopy, writeCopy } from "./copy.mjs";
 
 // The copy is the whole plugin, so it carries the Claude Code manifest, which
@@ -42,12 +42,17 @@ export function installOpenCode(target, { pluginRoot, version, skills }) {
   return [...steps, `wrote ${entry}`];
 }
 
-export function doctorOpenCode(target, { pluginRoot, version, skills, hint }) {
+// OpenCode 2 loads a same-name skill from a folder it scans in place of the
+// plugin's, even in an Orca session. OpenCode 1 keeps the plugin's there, and
+// loads the other in every other session.
+export function doctorOpenCode(target, { pluginRoot, version, skills, hint, home }) {
   const copy = copyPath(target);
   const entry = entryPath(target);
   const loads = existsSync(entry) && readFileSync(entry, "utf8") === entryFile(copy);
+  const folders = [join(target.dir, "skills"), join(home, ".claude", "skills"), join(home, ".agents", "skills")];
   return [
     installedCheck(copy, { version, hint, ...layout(pluginRoot, skills) }),
     check("plugin entry", loads, loads ? entry : existsSync(entry) ? `${entry} does not load ${copy}` : `${entry} is missing`, hint),
+    ...sameNameChecks(sameNameSkills(folders, skills), "OpenCode 2 loads them in place of the plugin's"),
   ];
 }

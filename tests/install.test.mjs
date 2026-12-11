@@ -35,6 +35,8 @@ const context = {
 };
 const cli = join(root, "tools/install.mjs");
 const FIX = "rerun `npx -y github:chhoumann/orca-pstack install`";
+// The check every copy's doctor ends with when no skill outside the plugin shares a plugin skill's name.
+const NO_COPIES = { name: "no plain copies of plugin skills", ok: true, detail: "none" };
 
 // A bin directory holding a stand-in for each named CLI, which the installer
 // only looks up on PATH.
@@ -55,7 +57,7 @@ describe("Claude Code copy", () => {
     const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
     expect(installClaude(target, context)).toEqual([`installed ${version}`]);
     expect(readFileSync(join(target.dir, "hooks/session-start.sh"), "utf8")).toBe(readFileSync(join(pluginRoot, "hooks/session-start.sh"), "utf8"));
-    expect(doctorClaude(target, context)).toEqual([{ name: "installed", ok: true, detail: version }]);
+    expect(doctorClaude(target, context)).toEqual([{ name: "installed", ok: true, detail: version }, NO_COPIES]);
     expect(installClaude(target, context)).toEqual([]);
   });
 
@@ -75,6 +77,7 @@ describe("Claude Code copy", () => {
     expect(JSON.parse(readFileSync(join(target.dir, ".claude-plugin/plugin.json"), "utf8")).name).toBe("t3-pstack");
     expect(doctorClaude(target, context)).toEqual([
       { name: "installed", ok: false, detail: `${target.dir} is not an orca-pstack copy`, fix: "move it, then rerun the installer" },
+      NO_COPIES,
     ]);
   });
 
@@ -87,8 +90,9 @@ describe("Claude Code copy", () => {
 });
 
 describe("Antigravity copy", () => {
-  const linux = { ...context, platform: "linux" };
-  const windows = { ...context, platform: "win32" };
+  // Spread before any test runs, so each reads the test's home itself.
+  const linux = { ...context, platform: "linux", get home() { return home; } };
+  const windows = { ...context, platform: "win32", get home() { return home; } };
   const installedAt = (target) => join(target.dir, "config/plugins/orca-pstack");
   // The hooks file agy reads from the copy, which runs its command in the copy
   // with `sh -c` on Unix and `cmd /c` on Windows.
@@ -119,6 +123,7 @@ describe("Antigravity copy", () => {
       { name: "installed", ok: true, detail: version },
       { name: "enabled", ok: true, detail: "yes" },
       { name: "no t3-pstack copy here", ok: true, detail: "none", warn: true },
+      NO_COPIES,
     ]);
   });
 
@@ -214,7 +219,7 @@ describe("Antigravity copy", () => {
       process.platform === "win32" ? POWERSHELL_HOOK : SH_HOOK,
     );
     expect(run("update").steps).toEqual([]);
-    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here"]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here", NO_COPIES.name]);
     for (const dir of [".local", ".codex", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 
@@ -260,6 +265,7 @@ describe("OpenCode copy", () => {
   const ok = () => [
     { name: "installed", ok: true, detail: version },
     { name: "plugin entry", ok: true, detail: entry() },
+    NO_COPIES,
   ];
 
   // What OpenCode 1 or 2 does with the entry: load it once, then hand it the
@@ -331,7 +337,7 @@ describe("OpenCode copy", () => {
     expect(first).toMatchObject({ dir: join(xdg, "opencode"), steps: [`installed ${version}`, `wrote ${join(xdg, "opencode/plugins/orca-pstack.js")}`] });
     expect(first.checks.every((c) => c.ok)).toBe(true);
     expect(run("update").steps).toEqual([]);
-    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry"]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry", NO_COPIES.name]);
     for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 });

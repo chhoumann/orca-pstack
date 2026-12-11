@@ -124,17 +124,39 @@ export function sameNameSkill(name, skillFile, skills) {
   return lf(readFileSync(skillFile, "utf8")) === lf(skills.get(name)) ? "copy" : "other";
 }
 
-// Claude Code and Codex load a same-name skill beside the plugin's. A plain
-// copy fails its own check. Another version only warns, since it can be the
-// user's own.
-export const sameNameCheck = (detail, host) =>
-  check(
-    "same-name skills",
-    false,
-    `${detail} share a plugin skill's name, not its SKILL.md`,
-    `delete each old copy of an orca-pstack skill, and rename your own; ${host} loads them beside the plugin's`,
-    true,
+// Each `<dir>/<name>/SKILL.md` that has a plugin skill's name, as
+// `{ path, kind }`, for an agent that reads plain skills from `dirs`.
+export const sameNameSkills = (dirs, skills) =>
+  dirs.flatMap((dir) =>
+    [...skills.keys()].flatMap((name) => {
+      const path = join(dir, name, "SKILL.md");
+      const kind = sameNameSkill(name, path, skills);
+      return kind ? [{ path, kind }] : [];
+    }),
   );
+
+// An agent loads a same-name skill beside the plugin's, or OpenCode 2 in its
+// place. A plain copy fails, since it also loads outside Orca. Another version
+// only warns, since it can be the user's own.
+export function sameNameChecks(found, effect) {
+  const few = (paths) => paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
+  const plain = found.filter((s) => s.kind === "copy").map((s) => s.path);
+  const others = found.filter((s) => s.kind === "other").map((s) => s.path);
+  return [
+    check("no plain copies of plugin skills", plain.length === 0, plain.length ? few(plain) : "none", "delete these copies; the plugin ships the same skills"),
+    ...(others.length
+      ? [
+          check(
+            "same-name skills",
+            false,
+            `${few(others)} share a plugin skill's name, not its SKILL.md`,
+            `delete each old copy of an orca-pstack skill, and rename your own; ${effect}`,
+            true,
+          ),
+        ]
+      : []),
+  ];
+}
 
 // An install whose recorded version still has its files: the manifest and
 // each skill's SKILL.md.
