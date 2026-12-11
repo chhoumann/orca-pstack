@@ -1,7 +1,8 @@
 // fanout starts one Orca worker per spec on a role's entries, at most four at
 // a time, prints the ledger from each worker's effective launch, and cleans up
 // a worker with its worktree and branch (docs/SPIKES.md S1, S2). A fake orca
-// stands in for the CLI and records each call.
+// stands in for the CLI and records each call. Its worker records are shaped
+// like Orca 1.4.304's, which names a new worktree only in `worker.worktreeId`.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -143,7 +144,7 @@ describe("cleanup", () => {
     const main = repo();
     const child = join(dir, "child");
     git(main, "worktree", "add", "-q", "-b", "pstack-w-1", child, "HEAD");
-    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { startOptions: { worktree: "new-child", resolvedWorktreeId: `repo::${child}` } } } }));
+    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { worktreeId: `repo::${child}`, startOptions: { worktree: "new-child", resolvedWorktreeId: null } } } }));
     const r = run(["cleanup", "ctx_w"]);
     expect(r.lines).toEqual([{ dispatchId: "ctx_w", released: true, worktreeRemoved: true, branchDeleted: "pstack-w-1", problems: [] }]);
     expect(r.status).toBe(0);
@@ -156,7 +157,7 @@ describe("cleanup", () => {
     const child = join(dir, "child");
     git(main, "worktree", "add", "-q", "-b", "pstack-w-2", child, "HEAD");
     git(child, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "only here");
-    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { startOptions: { worktree: "new-child", resolvedWorktreeId: `repo::${child}` } } } }));
+    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { worktreeId: `repo::${child}`, startOptions: { worktree: "new-child", resolvedWorktreeId: null } } } }));
     const r = run(["cleanup", "ctx_w"]);
     expect(r.status).toBe(1);
     expect(r.lines[0].branchDeleted).toBeNull();
@@ -165,7 +166,7 @@ describe("cleanup", () => {
   });
 
   test("a worker in the coordinator's own checkout is released and nothing is removed", () => {
-    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_c: { worker: { startOptions: { worktree: "current", resolvedWorktreeId: `repo::${dir}` } } } }));
+    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_c: { worker: { worktreeId: `repo::${dir}`, startOptions: { worktree: "current", resolvedWorktreeId: `repo::${dir}` } } } }));
     const r = run(["cleanup", "ctx_c"]);
     expect(r.lines).toEqual([{ dispatchId: "ctx_c", released: true, worktreeRemoved: null, branchDeleted: null, problems: [] }]);
     expect(calls().some((c) => c[0] === "worktree")).toBe(false);

@@ -200,7 +200,8 @@ async function cleanup(opts) {
     try {
       const shown = await show(id);
       const placed = shown.worker?.startOptions?.worktree;
-      const path = shown.worker?.startOptions?.resolvedWorktreeId?.split("::").pop();
+      // Orca names a new worktree in worker.worktreeId; startOptions.resolvedWorktreeId is null for it.
+      const path = shown.worker?.worktreeId?.split("::").pop();
       const created = NEW_WORKTREE.has(placed) && path && existsSync(path);
       // Read the branch and the shared .git before the worktree goes.
       const branch = created ? git(path, ["branch", "--show-current"]) : "";
