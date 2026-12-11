@@ -60,8 +60,22 @@ if (@($shown | Where-Object { $_ -cnotmatch '^#' }).Count) {
 }
 if ($Runtime -eq 'antigravity') {
     # Antigravity reads a JSON reply and injects each step's text as a system
-    # message. Escaped as session-start.sh escapes it, so both write the same bytes.
-    $text = $context.Replace('\', '\\').Replace('"', '\"').Replace("`t", '\t').Replace("`r", '\r').Replace("`n", '\n')
+    # message. The text is one JSON string, with a quote, a backslash, and each
+    # control character escaped as JSON.stringify and session-start.sh escape
+    # them, so both hooks write the same bytes.
+    $text = [regex]::Replace($context, '[\x00-\x1f"\\]', [System.Text.RegularExpressions.MatchEvaluator] {
+            param($m)
+            switch ([int][char]$m.Value) {
+                8 { '\b' }
+                9 { '\t' }
+                10 { '\n' }
+                12 { '\f' }
+                13 { '\r' }
+                34 { '\"' }
+                92 { '\\' }
+                default { '\u{0:x4}' -f $_ }
+            }
+        })
     $context = '{"injectSteps":[{"systemMessage":{"systemMessage":"' + $text + '"}}]}' + "`n"
 }
 [Console]::Write($context)

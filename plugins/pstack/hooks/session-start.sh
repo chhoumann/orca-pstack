@@ -88,8 +88,26 @@ sheet_lines() {
 
 if [ -n "$reply_head" ]; then
   if $speak; then
-    sheet_lines | awk -v head="$reply_head" -v tail="$reply_tail" 'BEGIN { printf "%s\"", head }
-      { gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r"); printf "%s\\n", $0 }
+    # One JSON string, escaped as JSON.stringify escapes it: a quote, a
+    # backslash, and each control character. The escapes are string constants,
+    # never a gsub replacement, whose backslashes busybox awk and gawk --posix
+    # read differently from gawk and mawk.
+    sheet_lines | LC_ALL=C awk -v head="$reply_head" -v tail="$reply_tail" '
+      BEGIN {
+        for (i = 1; i < 32; i++) esc[sprintf("%c", i)] = sprintf("\\u%04x", i)
+        esc[sprintf("%c", 8)] = "\\b"; esc["\t"] = "\\t"; esc["\n"] = "\\n"; esc[sprintf("%c", 12)] = "\\f"; esc["\r"] = "\\r"
+        esc["\""] = "\\\""; esc["\\"] = "\\\\"
+        printf "%s\"", head
+      }
+      {
+        line = $0 "\n"
+        out = ""
+        for (i = 1; i <= length(line); i++) {
+          c = substr(line, i, 1)
+          out = out ((c in esc) ? esc[c] : c)
+        }
+        printf "%s", out
+      }
       END { print "\"" tail }' "$context" -
   else
     echo '{}'

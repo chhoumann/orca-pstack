@@ -4,7 +4,7 @@
 // they run on CI's Windows job, or anywhere pwsh is installed.
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,14 +43,16 @@ test.skipIf(process.env.PSTACK_REQUIRE_WINDOWS_HOOK !== "1")("PowerShell is avai
   expect(powershell).toBeTruthy();
 });
 
-// The output names the sheet's path as `<sheet>`.
-function runHook(runtime, env, { sheet } = {}) {
+// The output names the sheet's path as `<sheet>`. `text` replaces the routing
+// text in the fixture's copy of the hook files.
+function runHook(runtime, env, { sheet, text } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "orca-pstack windows hook "));
   try {
     const plugin = join(fixture, "plugin with spaces");
     const profile = join(fixture, "user profile");
     const sheetPath = join(profile, ".config/orca-pstack/models.md");
     cpSync(join(pluginRoot, "hooks"), join(plugin, "hooks"), { recursive: true });
+    if (text !== undefined) writeFileSync(join(plugin, "hooks/session-start-context.md"), text);
     mkdirSync(join(profile, ".config/orca-pstack"), { recursive: true });
     if (sheet !== undefined) writeSheet(sheetPath, sheet);
     const r = spawnSync(powershell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(plugin, "hooks/session-start.ps1"), ...(runtime === "codex" ? [] : [runtime])], {
@@ -99,6 +101,11 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
     const shown = ['bug-fix: "a\\b"\tcafé 中文'];
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\n` }).stdout).toBe(json(withSheet(context, shown)));
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\nsession hook: off\n` }).stdout).toBe("{}\n");
+  });
+
+  test("Antigravity's reply escapes a quote, a backslash, and each control character as JSON.stringify does", () => {
+    const text = `${context}"quoted" C:\\path\\ tab\there ${Array.from({ length: 31 }, (_, i) => String.fromCharCode(i + 1)).join("")} café 中文\n`;
+    expect(runHook("antigravity", ORCA, { text }).stdout).toBe(json(text));
   });
 
   test("OpenCode's runtime prints plain text, with each skill named bare", () => {

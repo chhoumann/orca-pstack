@@ -4,9 +4,9 @@
 // text. Each case runs session-start.sh the way its runtime's hooks file does,
 // or, for OpenCode 1 and 2, through hooks/opencode.mjs as each runs that
 // plugin, with a clean environment, so the user's own shell decides nothing.
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,12 +58,14 @@ function hookFixture(fixture) {
   return { plugin, home, sheetPath: join(home, ".config/orca-pstack/models.md") };
 }
 
-// The output names the sheet's path as `<sheet>`.
-function runHook(runtime, env, { sheet } = {}) {
+// The output names the sheet's path as `<sheet>`. `text` replaces the routing
+// text in the fixture's copy of the hook files.
+function runHook(runtime, env, { sheet, text } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "orca-pstack hook "));
   try {
     const { plugin, home, sheetPath } = hookFixture(fixture);
     if (sheet !== undefined) writeSheet(sheetPath, sheet);
+    if (text !== undefined) writeFileSync(join(plugin, "hooks/session-start-context.md"), text);
     if (runtime in OPENCODE_MAJORS) {
       const { systems, stderr } = runOpenCode(plugin, OPENCODE_MAJORS[runtime], { HOME: home, ...env });
       return { status: 0, stdout: naming(systems[0].join(""), sheetPath), stderr };
@@ -151,6 +153,43 @@ describe("the machine's sheet", () => {
 
   test("an off sheet keeps a JSON runtime's reply valid", () => {
     expect(runHook("antigravity", ORCA_CHAT, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("{}\n");
+  });
+});
+
+// Antigravity and Devin read the hook's reply as JSON. Alpine and other small
+// images ship busybox's awk, and some systems run awk in strict POSIX mode.
+// Each awk this machine has writes the reply; the others skip.
+const AWKS = [
+  ["the default awk", null],
+  ["gawk", 'exec gawk "$@"'],
+  ["gawk --posix", 'exec gawk --posix "$@"'],
+  ["mawk", 'exec mawk "$@"'],
+  ["nawk", 'exec nawk "$@"'],
+  ["busybox awk", 'exec busybox awk "$@"'],
+];
+const shims = mkdtempSync(join(tmpdir(), "orca-pstack awk "));
+afterAll(() => rmSync(shims, { recursive: true, force: true }));
+// Every character a JSON string must escape, and a few it need not.
+const ESCAPED = `${context}"quoted" C:\\path\\ tab\there ${Array.from({ length: 31 }, (_, i) => String.fromCharCode(i + 1)).join("")} café 中文\n`;
+
+describe.each(AWKS)("the JSON reply under %s", (name, script) => {
+  let path = process.env.PATH;
+  if (script) {
+    const dir = join(shims, name.replace(/\W+/g, "-"));
+    mkdirSync(dir);
+    writeFileSync(join(dir, "awk"), `#!/bin/sh\n${script}\n`);
+    chmodSync(join(dir, "awk"), 0o755);
+    path = `${dir}:${process.env.PATH}`;
+  }
+  const missing = spawnSync("/bin/sh", ["-c", "awk 'BEGIN { exit 0 }'"], { env: { PATH: path } }).status !== 0;
+
+  test.skipIf(missing).each(["antigravity", "devin"])("%s's reply is the routing text and the sheet's lines as one JSON string", (runtime) => {
+    const r = runHook(runtime, { ...ORCA_CHAT, PATH: path }, { sheet: ROLE_SHEET });
+    expect(r.stdout).toBe(spoken(runtime, withSheet(context, ROLE_LINES)));
+  });
+
+  test.skipIf(missing).each(["antigravity", "devin"])("%s's reply escapes a quote, a backslash, and each control character as JSON.stringify does", (runtime) => {
+    expect(runHook(runtime, { ...ORCA_CHAT, PATH: path }, { text: ESCAPED }).stdout).toBe(spoken(runtime, ESCAPED));
   });
 });
 
