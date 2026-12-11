@@ -419,7 +419,7 @@
     {
       "pattern": "Read the whole transcript.",
       "files": "^skills/reflect/SKILL\\.md$",
-      "replacement": "Read this chat's whole transcript: the JSONL file that `orca search` names as `source.filePath` for this session (search for a phrase from its first message, with `--path` set to this worktree), from its first line. `orca agent read $ORCA_AGENT_SESSION_ID` shows only the newest 100 entries, so it is not enough on its own.",
+      "replacement": "Read this chat's whole transcript: the JSONL file that `orca search` names as `source.filePath` for this session (search for a phrase from its first message, with `--path` set to this worktree), from its first line. `orca agent read $ORCA_AGENT_SESSION_ID` shows only the newest 100 entries, so it is not enough on its own. Before the first `orca search`, run `orca search --index-status --json`: when it shows `\"enabled\": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop.",
       "rationale": "Orca form: Orca names no transcript path in the system prompt, so reflect finds this chat's transcript file through orca search, since orca agent read shows only the newest 100 entries."
     },
     {
@@ -480,7 +480,7 @@
     },
     {
       "pattern": "Transcripts live at `~/.cursor/projects/<slug>/agent-transcripts/<uuid>/<uuid>.jsonl`, where `<slug>` is the workspace path with the leading slash dropped and each \"/\" turned into \"-\" (so `/Users/you/proj` becomes `Users-you-proj`). Every line is one chat message.",
-      "replacement": "Your chat history lives in Orca. `orca search \"<words>\" --path <worktree> --sort newest --json` searches the sessions of every agent on this host, and each hit carries its `updatedAt` and its transcript's `source.filePath`. `orca agent read <orca_session_id>` reads the newest 100 entries of one session, and the transcript file holds the rest.",
+      "replacement": "Your chat history lives in Orca. `orca search \"<words>\" --path <worktree> --sort newest --json` searches the sessions of every agent on this host, and each hit carries its `updatedAt` and its transcript's `source.filePath`. `orca agent read <orca_session_id>` reads the newest 100 entries of one session, and the transcript file holds the rest. Before the first `orca search`, run `orca search --index-status --json`: when it shows `\"enabled\": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop.",
       "rationale": "Orca form: Orca keeps each agent's chat history and searches it with orca search, in place of Cursor's agent-transcripts directory."
     },
     {
@@ -511,7 +511,7 @@
     },
     {
       "pattern": "Locate the active workspace's transcripts before fanning out. The system prompt names the workspace's `agent-transcripts/` directory. Use only that path. Don't glob across `~/.cursor/projects/*/`.",
-      "replacement": "Locate this project's conversations before fanning out. Run `orca search` with one `--path` per worktree of this repo (`orca worktree list --json`), so only this project's sessions come back. Don't search without `--path`, which reaches other projects.",
+      "replacement": "Locate this project's conversations before fanning out. Run `orca search` with one `--path` per worktree of this repo (`orca worktree list --json`), so only this project's sessions come back. Don't search without `--path`, which reaches other projects. Before the first `orca search`, run `orca search --index-status --json`: when it shows `\"enabled\": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop.",
       "rationale": "Orca form: orca search with one --path per worktree finds only this project's sessions, in place of the transcripts directory Cursor's system prompt names."
     },
     {
@@ -536,7 +536,7 @@
     },
     {
       "pattern": "Read this run's transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path). Don't glob across `~/.cursor/projects/*/`. That reads unrelated private chats.",
-      "replacement": "Read this run's own transcript, the file `orca search` names as `source.filePath` for this session, and each worker's with `orca orchestration worker-read --dispatch <id> --source transcript`. Don't read other projects' sessions. That reads unrelated private chats.",
+      "replacement": "Read this run's own transcript, the file `orca search` names as `source.filePath` for this session, and each worker's with `orca orchestration worker-read --dispatch <id> --source transcript`. Don't read other projects' sessions. That reads unrelated private chats. Before the first `orca search`, run `orca search --index-status --json`: when it shows `\"enabled\": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop.",
       "rationale": "Orca form: this run's transcript comes from orca search and each worker's from orca orchestration worker-read, in place of Cursor's transcripts directory."
     },
     {
@@ -676,7 +676,7 @@
     },
     {
       "pattern": "A local transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path. Do not glob across `~/.cursor/projects/*/`, that crosses workspace boundaries and reads private chats from unrelated projects), a cloud-agent URL, or a pushed branch.",
-      "replacement": "An Orca session in this project (`orca search` with a `--path` per worktree of this repo, then its transcript file or `orca agent read`. Do not search without `--path`, that crosses workspace boundaries and reads private chats from unrelated projects), or a pushed branch.",
+      "replacement": "An Orca session in this project (`orca search` with a `--path` per worktree of this repo, then its transcript file or `orca agent read`. Do not search without `--path`, that crosses workspace boundaries and reads private chats from unrelated projects), or a pushed branch. Before the first `orca search`, run `orca search --index-status --json`: when it shows `\"enabled\": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop.",
       "rationale": "Orca form: an earlier session in this project is found with orca search, one --path per worktree, and read from its transcript file or with orca agent read, in place of Cursor's transcripts directory.",
       "files": "^skills/poteto-mode/playbooks/"
     },
