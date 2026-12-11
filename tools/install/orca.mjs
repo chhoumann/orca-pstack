@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, expandHome, hasCli } from "./common.mjs";
+import { check, childEnv, expandHome, hasCli, launch, neutralCwd } from "./common.mjs";
 import { ENABLE_ARGS } from "./codex.mjs";
 
 // Orca's data folder, found the way Orca 1.4.304's server and its CLI find it:
@@ -78,9 +78,11 @@ export function sessionChecks({ env, claudeDir, home }) {
 // runtime: Orca 1.4.304 answered `runtime_timeout` in 1.2 s from a runtime that
 // accepted the connection and never replied, so this sets no limit of its own.
 export function orcaCheck(env) {
-  const orca = env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca";
+  const orca = launch(env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca", ["status", "--json"]);
   try {
-    const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    const status = JSON.parse(
+      execFileSync(orca.file, orca.args, { ...orca.options, cwd: neutralCwd(), env: childEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
+    );
     const state = status.result?.runtime?.state ?? status.runtime?.state;
     return check("Orca", state === "ready", state ? `runtime ${state}` : "no runtime state", "open Orca, or run `orca open`", true);
   } catch {

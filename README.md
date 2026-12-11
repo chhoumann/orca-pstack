@@ -14,6 +14,8 @@ npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
+Run them from your home folder, not from inside a project. npm reads the `.npmrc` of the folder it runs in before the installer starts, and a project's `.npmrc` can name the program npm runs to fetch the package.
+
 `npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.4 doctor`. `install` and `update` are the same command, and a second run changes nothing. For each agent CLI it finds, it installs:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
@@ -31,7 +33,7 @@ Then add the lines the installer prints to Orca's agent settings. Open **Setting
 
 On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the installer on the server. Orca's [settings reference](https://orca.dev/docs/settings#agents) says a remote workspace uses the agent settings of the machine that runs it, so set these lines in the server's agent settings, from a desktop app paired with it.
 
-Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `npx -y github:chhoumann/orca-pstack doctor`. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
+Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `cd ~ && npx -y github:chhoumann/orca-pstack doctor`, since a chat runs in a project's folder. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
 
 Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash. An installer older than what it finds, such as a pinned release's, keeps the newer install and says so; `--allow-downgrade` replaces it.
 

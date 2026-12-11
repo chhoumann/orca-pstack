@@ -2,9 +2,9 @@
 // sources it trusts, the CLI runner, and the shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 
 export const PLUGIN_ID = "orca-pstack@orca-pstack";
 export { MARKETPLACE } from "../plugin.mjs";
@@ -206,6 +206,32 @@ export function neutralCwd() {
   return neutral;
 }
 
+// PATH without the folders a project can put on it. npx run inside a project
+// adds the node_modules/.bin of that folder and of each folder above it, and
+// a relative entry resolves against the folder npx ran in, so the agent CLIs
+// the installer starts, and the programs they start, come only from the
+// user's own folders.
+const userPath = () => (process.env.PATH ?? "").split(delimiter).filter((dir) => isAbsolute(dir) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir));
+
+// The environment of every program the installer starts, on that PATH.
+// Windows spells the key Path, and a second key would not replace it.
+export function childEnv(extra = {}) {
+  const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  return { ...process.env, [key]: userPath().join(delimiter), ...extra };
+}
+
+// A file that can run: a folder or a file without an execute bit on PATH is
+// not the CLI. Windows runs a file by its extension.
+function runnable(path) {
+  try {
+    if (!statSync(path).isFile()) return false;
+    if (process.platform !== "win32") accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The file `bin` runs: `bin` itself when it is a path, else its first match
 // on PATH. Windows, like cmd.exe, tries PATHEXT's extensions on a name that
 // has none, and so skips the extensionless sh script npm installs beside a
@@ -213,9 +239,9 @@ export function neutralCwd() {
 export function resolveCli(bin) {
   if (basename(bin) !== bin) return existsSync(bin) ? bin : undefined;
   const extensions = process.platform === "win32" && !extname(bin) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+  for (const dir of userPath()) {
     for (const ext of extensions) {
-      if (dir && existsSync(join(dir, bin + ext))) return join(dir, bin + ext);
+      if (runnable(join(dir, bin + ext))) return join(dir, bin + ext);
     }
   }
 }
@@ -255,7 +281,7 @@ export function runCli(bin, args, env) {
     return execFileSync(run.file, run.args, {
       ...run.options,
       cwd: neutralCwd(),
-      env: { ...process.env, ...env },
+      env: childEnv(env),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });

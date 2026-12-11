@@ -30,6 +30,7 @@ import { join } from "node:path";
 import { hookDigest, PLUGIN } from "../plugin.mjs";
 import {
   check,
+  childEnv,
   codexSource,
   installHint,
   keptNewer,
@@ -90,7 +91,7 @@ export class AppServer {
     this.proc = spawn(run.file, run.args, {
       ...run.options,
       cwd: neutralCwd(),
-      env: { ...process.env, CODEX_HOME: home.dir },
+      env: childEnv({ CODEX_HOME: home.dir }),
       stdio: ["pipe", "pipe", "ignore"],
     });
     this.nextId = 0;

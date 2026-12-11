@@ -818,6 +818,32 @@ describe("treeDiff", () => {
   });
 });
 
+// npx run inside a project puts that project's node_modules/.bin on PATH.
+describe("the CLIs the installer starts", () => {
+  test("come from the user's own PATH, never a project's node_modules/.bin or a relative entry, and skip a folder or a file that cannot run", () => {
+    const script = (dir, body) => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "codex"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    };
+    const project = join(home, "project");
+    script(join(project, "node_modules/.bin"), "echo project");
+    script(join(project, "bin"), "echo relative");
+    mkdirSync(join(home, "folder/codex"), { recursive: true });
+    script(join(home, "not-runnable"), "echo not-runnable");
+    chmodSync(join(home, "not-runnable/codex"), 0o644);
+    script(join(home, "user-bin"), 'printf %s "$PATH"');
+    const PATH = [join(project, "node_modules/.bin"), "bin", join(home, "folder"), join(home, "not-runnable"), join(home, "user-bin")].join(":");
+    const common = JSON.stringify(join(root, "tools/install/common.mjs"));
+    const r = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", `import { resolveCli, runCli } from ${common}; console.log(JSON.stringify({ found: resolveCli("codex"), path: runCli("codex", []) }));`],
+      { cwd: project, env: { HOME: home, PATH }, encoding: "utf8" },
+    );
+    expect(r.stderr).toBe("");
+    expect(JSON.parse(r.stdout)).toEqual({ found: join(home, "user-bin/codex"), path: [join(home, "folder"), join(home, "not-runnable"), join(home, "user-bin")].join(":") });
+  });
+});
+
 describe("codex app-server output that is not JSON-RPC", () => {
   test("fails the request instead of crashing the run", async () => {
     const bin = join(home, "codex");
