@@ -63,7 +63,9 @@ async function mergeAssessment(
 // GitHub reads BLOCKED for a moment while it computes mergeability, while a
 // queued PR changes state, and until a required check on a new head registers.
 // A BLOCKED read stops the watcher only once the same head has read BLOCKED,
-// with no check pending, across this many seconds.
+// with no check pending, across this many seconds: more than six times the
+// slowest pstack-claude #223 measured, a first check within 9 seconds of each
+// of 67 pushes and mergeability within 8 seconds on 26 of 26 PRs.
 const BLOCKED_CONFIRM_SECONDS = 60;
 class BlockUnconfirmed extends Error {
   readonly pr: T.PrContext;
