@@ -168,6 +168,14 @@ export async function run(argv, env, home) {
   return { report, json: values.json };
 }
 
+// A URL as the report shows it: without a user name and password, which can
+// be a token, and without the query and fragment, which can carry one too.
+// An ssh:// URL keeps a user name, since SSH signs in with a key. Doctor's
+// output is what a bug report pastes.
+const URL_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)(?:([^\s/?#@"'`]*)@)?([^\s?#"'`]*)(?:[?#][^\s"'`]*?)?(?=[,;.:)\]]*(?:[\s"'`]|$))/gi;
+export const redact = (text) =>
+  text.replace(URL_TEXT, (_, scheme, user, rest) => scheme + (user && /^ssh:/i.test(scheme) && !user.includes(":") ? `${user}@` : "") + rest);
+
 export function render({ command, version, source, homes, sheet, orca, failed, warnings }, home) {
   const lines = [`orca-pstack ${version} from ${source}`];
   const section = (title, steps, checks) => {
@@ -204,11 +212,12 @@ if (invoked === fileURLToPath(import.meta.url)) {
       console.error(USAGE);
       process.exitCode = 2;
     } else {
-      console.log(json ? JSON.stringify(report, null, 2) : render(report, home));
+      const shown = JSON.parse(JSON.stringify(report), (_, value) => (typeof value === "string" ? redact(value) : value));
+      console.log(json ? JSON.stringify(shown, null, 2) : render(shown, home));
       process.exitCode = report.failed ? 1 : 0;
     }
   } catch (err) {
-    console.error(`orca-pstack: ${err.message}`);
+    console.error(`orca-pstack: ${redact(err.message)}`);
     process.exitCode = 2;
   }
 }

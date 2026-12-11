@@ -632,6 +632,22 @@ describe("--source", () => {
     expect(fixes(local)).toEqual([`claude installed: ${fromDir}`, `antigravity installed: ${fromDir}`]);
   });
 
+  // CONTRIBUTING asks a bug report for doctor's output, and a Git URL can
+  // carry a token in its user name, password, query, or fragment.
+  test("doctor prints a URL without its credentials, query, or fragment, in text and in JSON", () => {
+    const source = "https://user:SECRET1@git.example.test/orca-pstack.git?token=SECRET2#SECRET3";
+    for (const json of [false, true]) {
+      const r = spawnSync(process.execPath, [cli, "doctor", "--source", source, ...(json ? ["--json"] : [])], {
+        cwd: home,
+        env: { HOME: home, PATH: fakeBin(join(home, "bin"), "claude"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      const shown = r.stdout + r.stderr;
+      expect(shown.match(/SECRET\d/g), `--json ${json}`).toBeNull();
+      expect(shown).toContain("https://git.example.test/orca-pstack.git");
+    }
+  });
+
   // A checkout that links its plugins/pstack in from where the plugin is kept.
   test("a directory whose plugins/pstack is a link installs real copies, and nothing is written into the linked plugin", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy", "opencode");

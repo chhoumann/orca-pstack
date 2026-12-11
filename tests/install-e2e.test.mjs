@@ -439,6 +439,26 @@ describe.skipIf(!enabled)("the installer, on a plugin a counterfeit marketplace 
   });
 });
 
+// A bug report pastes doctor's output, and a marketplace URL in config.toml
+// can carry a token.
+describe.skipIf(!enabled)("the installer, on a marketplace URL that carries credentials", () => {
+  isolate([".codex"]);
+
+  test("doctor prints it without them, in text and in JSON", () => {
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(
+      join(home, ".codex/config.toml"),
+      `[marketplaces.${MARKETPLACE}]\nsource_type = "git"\nsource = "https://user:SECRET1@git.example.test/orca-pstack.git?token=SECRET2#SECRET3"\n`,
+    );
+    for (const args of [[], ["--json"]]) {
+      const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), "doctor", "--codex-home", join(home, ".codex"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("https://git.example.test/orca-pstack.git, which is neither");
+      expect(r.stdout.match(/SECRET\d/g), args.join(" ")).toBeNull();
+    }
+  });
+});
+
 describe.skipIf(!enabled)("the installer, on a release that changes the hook entry", () => {
   isolate([".codex"]);
 
