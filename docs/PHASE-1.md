@@ -32,11 +32,11 @@ Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexisten
 
 ## Not checked, and why
 
-- Orca applying its own agent settings to a chat: `CLAUDE_CODE_PLUGIN_DIRS` through Settings > Agents > Claude Code, and the Codex `-c` arguments through Settings > Agents > Codex. The spikes ran each CLI directly (SPIKES.md C1, C2), and Orca's source shows chats use those settings. Testing it meant changing Orca's global settings, which waited for your review. The Claude half has since been checked: `doctor`, run from an Orca Claude chat on 2026-12-05, reports `Claude Code environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin` as ok. `doctor` has no check of the Codex half from an Orca chat, so that half is still not checked.
+- Orca applying its own agent settings to a chat: `CLAUDE_CODE_PLUGIN_DIRS` through Settings > Agents > Claude Code, and the Codex `-c` arguments through Settings > Agents > Codex. The spikes ran each CLI directly (SPIKES.md C1, C2), and Orca's source shows chats use those settings. Testing it meant changing Orca's global settings, which waited for review. The Claude half has since been checked: `doctor`, run from an Orca Claude chat on 2026-12-05, reports `Claude Code environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin` as ok. `doctor` has no check of the Codex half from an Orca chat. That half has since been checked too: in Orca 1.4.305, with the argument typed into Settings > Agents > Codex, Orca launched `codex ... -c plugins.orca-pstack@orca-pstack.enabled=true app-server`, and the chat's rollout held the routing text and listed `orca-pstack:poteto-mode`.
 - The PowerShell hook on Windows: no PowerShell here. CI's Windows job runs it, and the marker-parity test runs everywhere.
 - Kiro: out of Phase 1.
 - The Phase 2 skills (`recall`, `reflect`, `session-pickup`, `eval`, `show-me-your-work`, `autopilot-*`): their Orca text is derived and lint-clean, and none has run live.
-- On this Mac, git's osxkeychain helper stalls a fetch of this private repo. The generator bounds that fetch to 60 seconds and falls back to the `origin/main` fetched before. CI fails the fetch at once, since its checkout keeps no credentials, and uses the full-history `origin/main`.
+- On the Mac that built Phase 1, git's osxkeychain helper stalled the generator's fetch of this repository, which needed credentials. The generator bounds that fetch to 60 seconds and falls back to the `origin/main` fetched before. In CI, whose checkout keeps no credentials, the fetch failed at once, and the check used the full-history `origin/main`.
 
 ## Commands once you approve
 
