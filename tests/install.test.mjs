@@ -614,6 +614,36 @@ describe("--source", () => {
     expect(copies.filter((path) => lstatSync(path).isSymbolicLink())).toEqual([]);
     expect(readFileSync(join(plugin, "hooks.json"), "utf8")).toBe(devinHooks);
   });
+
+  // The Antigravity copy's hooks.json is the file the installer writes into
+  // each copy, so a link there would take the write outside the plugin.
+  test("a directory whose plugin holds a symlink installs nothing, and writes nothing through it", () => {
+    const bin = fakeBin(join(home, "bin"), "agy");
+    const run = (source) =>
+      spawnSync(process.execPath, [cli, "install", "--source", source, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+    expect(run(root).status).toBe(0);
+    const copy = join(home, ".gemini/config/plugins/orca-pstack");
+    const installed = readFileSync(join(copy, "hooks.json"), "utf8");
+
+    const source = join(home, "source");
+    for (const path of ["plugins", "tools"]) cpSync(join(root, path), join(source, path), { recursive: true, filter: (src) => !src.includes("node_modules") });
+    const sentinel = join(home, "outside.json");
+    writeFileSync(sentinel, "not the plugin's\n");
+    rmSync(join(source, "plugins/pstack/hooks.json"));
+    symlinkSync(sentinel, join(source, "plugins/pstack/hooks.json"));
+    const r = run(source);
+    expect({ status: r.status, stdout: r.stdout, stderr: r.stderr }).toEqual({
+      status: 2,
+      stdout: "",
+      stderr: `orca-pstack: ${join(source, "plugins/pstack/hooks.json")} is a symlink or a special file, and a plugin the installer copies holds only files and folders\n`,
+    });
+    expect(readFileSync(sentinel, "utf8")).toBe("not the plugin's\n");
+    expect(readFileSync(join(copy, "hooks.json"), "utf8")).toBe(installed);
+  });
 });
 
 describe("codex app-server output that is not JSON-RPC", () => {

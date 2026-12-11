@@ -2,7 +2,7 @@
 // sources it trusts, the CLI runner, and the shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
@@ -149,6 +149,18 @@ export function sameNameChecks(found, effect) {
         ]
       : []),
   ];
+}
+
+// Each entry under `root` as `{ path, stat }`, with its path relative to
+// `root`, in sorted order, a folder before what it holds. A link is listed,
+// never followed.
+export function* walk(root, dir = "") {
+  for (const name of readdirSync(join(root, dir)).sort()) {
+    const path = join(dir, name);
+    const stat = lstatSync(join(root, path));
+    yield { path, stat };
+    if (stat.isDirectory()) yield* walk(root, path);
+  }
 }
 
 // An install whose recorded version still has its files: the manifest and

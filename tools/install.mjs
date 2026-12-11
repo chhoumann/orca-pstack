@@ -42,7 +42,7 @@ import { parseArgs } from "node:util";
 import { doctorAntigravity, installAntigravity } from "./install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "./install/claude.mjs";
 import { doctorCodex, installCodex, t3PstackInCodex } from "./install/codex.mjs";
-import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
+import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, walk } from "./install/common.mjs";
 import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
@@ -63,6 +63,12 @@ const USAGE =
 // source, or else this package, which is the marketplace's own repo.
 function pluginFacts(root) {
   const plugin = join(root, "plugins/pstack");
+  // The installer copies the plugin and then writes into the copy, so a link
+  // inside it would carry that write, or a session's read, out of the plugin.
+  // The plugin folder itself may be a link, since the copy starts from its
+  // real path.
+  const odd = [...walk(plugin)].find(({ stat }) => !stat.isFile() && !stat.isDirectory());
+  if (odd) throw new Error(`${join(plugin, odd.path)} is a symlink or a special file, and a plugin the installer copies holds only files and folders`);
   const { roles, tiers, retired } = readJson(join(plugin, "models.json"));
   const hooks = readJson(join(plugin, ".codex-plugin/plugin.json")).hooks.replace(/^\.\//, "");
   // A skill is a folder with a SKILL.md. A checkout leaves a dropped skill's
