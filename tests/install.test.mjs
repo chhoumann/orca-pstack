@@ -325,6 +325,18 @@ describe("OpenCode copy", () => {
     expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry"]);
     for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
+
+  // Orca runs OpenCode 2 as `opencode2`, so a machine can have only that name.
+  test("the installer CLI installs for OpenCode when only opencode2 is on PATH", () => {
+    const r = spawnSync(process.execPath, [cli, "install", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: fakeBin(join(home, "bin"), "opencode2"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    const row = JSON.parse(r.stdout).homes.find((h) => h.harness === "opencode");
+    expect(row.steps).toEqual([`installed ${version}`, `wrote ${entry()}`]);
+    expect(row.checks.every((c) => c.ok)).toBe(true);
+  });
 });
 
 describe("Orca settings", () => {
