@@ -32,6 +32,19 @@ if (group === "orchestration" && verb === "worker-start") {
   sleep(250);
   rmSync(me);
   const spec = readFileSync(flag("--spec-file"), "utf8");
+  if (spec.includes("NO RECEIPT")) {
+    console.error("error: not signed in");
+    process.exit(1);
+  }
+  // Holds this start open until fanout's stdout, which the test sends to
+  // $FAKE_ORCA_OUT, shows seat 1's receipt. fanout prints a receipt within
+  // milliseconds of its start returning, so the ten seconds run out only on a
+  // fanout that holds receipts back until every start returns.
+  if (spec.includes("HOLD")) {
+    const until = Date.now() + 10_000;
+    while (!(existsSync(process.env.FAKE_ORCA_OUT) && readFileSync(process.env.FAKE_ORCA_OUT, "utf8").includes('"seat":1,')) && Date.now() < until) sleep(20);
+    if (Date.now() >= until) reply({ ok: false, error: { code: "held", message: "seat 1's receipt was not printed while this start ran" } }, 1);
+  }
   if (spec.includes("FAIL")) {
     reply({ ok: false, error: { code: "invalid_argument", message: "Agent antigravity model gemini-4-neon does not support effort xhigh.", data: { nextSteps: ["Fix the command flags."] } } }, 1);
   }

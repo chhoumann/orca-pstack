@@ -9,10 +9,12 @@
 //   fanout ledger <dispatchId>... [--json]
 //   fanout cleanup <dispatchId>...
 //
-// `start` gives spec i the role's entry i, round-robin, starts at most four
-// workers at a time (Orca's parallel-start guide), and prints one JSON line per
-// worker. It never retries a failed start: it prints the receipt's error and
-// next step instead, as Orca requires. `ledger` reads each worker's effective
+// `start` gives spec i the role's entry i, round-robin, checks every seat
+// before Orca creates a Run or a worker, starts at most four workers at a time
+// (Orca's parallel-start guide), and prints one JSON line per worker as its
+// start returns, so the lines name their seat and come in any order. It never
+// retries a failed start: it prints the receipt's error and next step
+// instead, as Orca requires. `ledger` reads each worker's effective
 // launch, because worker-list shows only an Antigravity model's base ID
 // (docs/SPIKES.md, S1). `cleanup` releases each worker, removes a worktree the
 // start created, and deletes its branch, because `orca worktree rm` leaves the
@@ -54,6 +56,15 @@ function receipt({ stdout }) {
     return null;
   }
 }
+
+// Orca's error message, or how the command ended when it printed no receipt.
+function failure(out, got = receipt(out)) {
+  if (got?.error?.message) return got.error.message;
+  const said = out.stderr.trim();
+  return `exited ${out.code} with no receipt${said ? `: ${said}` : ""}`;
+}
+
+const NO_RECEIPT_NEXT = "The start may have run: check `orca orchestration worker-list --environment local` before anything else, and never start that spec again blindly.";
 
 function git(cwd, args) {
   return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -113,59 +124,60 @@ async function start(opts) {
   const placement = opts.placement ?? "current";
   const sheetFile = opts.sheet ?? sheetPath();
   const sheet = existsSync(sheetFile) ? readFileSync(sheetFile, "utf8") : null;
-  const seats = planSeats({ ...opts, sheet });
   // Orca bases a new worktree on the repo's default branch, never on HEAD
   // (docs/SPIKES.md, S2), so a child gets this checkout's commit unless told otherwise.
   const base = opts.base ?? (placement === "new-child" ? git(process.cwd(), ["rev-parse", "HEAD"]) : undefined);
   const name = opts.name ?? `pstack-${(opts.role ?? "seat").replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`;
+  // Every seat's flags before anything starts, so a seat that cannot start
+  // stops the whole fan-out before Orca creates a Run or a worker.
+  const seats = planSeats({ ...opts, sheet }).map((seat) => ({
+    ...seat,
+    flags: [
+      "--spec-file",
+      seat.spec,
+      "--task-title",
+      `${opts.title ?? opts.role ?? "pstack"} seat ${seat.seat}: ${basename(seat.spec)}`,
+      ...placementArgs(placement, seat.seat, { base, name, setup: opts.setup }),
+      ...workerArgs(seat.entry, opts.self),
+    ],
+  }));
   let runId = opts.run;
   if (!runId) {
-    const made = receipt(await orca(["orchestration", "run-create", "--environment", "local", "--objective", opts.title ?? `pstack ${opts.role ?? "fan-out"}`, "--json"]));
-    runId = made?.result?.runId;
-    if (!runId) throw new Error(`run-create returned no runId: ${JSON.stringify(made)}`);
+    const out = await orca(["orchestration", "run-create", "--environment", "local", "--objective", opts.title ?? `pstack ${opts.role ?? "fan-out"}`, "--json"]);
+    runId = receipt(out)?.result?.runId;
+    if (!runId) throw new Error(`run-create returned no runId: ${failure(out)}`);
   }
-  const lines = [];
+  let failed = false;
   for (let at = 0; at < seats.length; at += MAX_PARALLEL) {
-    const wave = seats.slice(at, at + MAX_PARALLEL);
-    const results = await Promise.all(
-      wave.map(async (seat) => {
-        const args = [
-          "orchestration",
-          "worker-start",
-          "--environment",
-          "local",
-          "--run",
-          runId,
-          "--spec-file",
-          seat.spec,
-          "--task-title",
-          `${opts.title ?? opts.role ?? "pstack"} seat ${seat.seat}: ${basename(seat.spec)}`,
-          ...placementArgs(placement, seat.seat, { base, name, setup: opts.setup }),
-          ...workerArgs(seat.entry, opts.self),
-          "--json",
-        ];
-        const out = await orca(args);
-        const got = receipt(out);
-        if (out.code === 0 && got?.ok) {
-          const r = got.result;
-          return { seat: seat.seat, spec: seat.spec, entry: seat.text, runId, dispatchId: r.dispatchId, taskId: r.taskId, agent: r.agent, model: r.model, effort: r.effort ?? null, workspace: r.workspace };
-        }
-        return {
-          seat: seat.seat,
-          spec: seat.spec,
-          entry: seat.text,
-          runId,
-          error: got?.error?.message ?? (out.stderr.trim() || `worker-start exited ${out.code} with no receipt`),
-          code: got?.error?.code ?? null,
-          next: got?.error?.data?.nextSteps ?? got?.result?.next ?? null,
-          failedStage: got?.result?.failedStage ?? null,
-        };
+    await Promise.all(
+      seats.slice(at, at + MAX_PARALLEL).map(async (seat) => {
+        const line = await startSeat(seat, runId);
+        // Print each receipt as its start returns, so a start that hangs, or
+        // a fanout the caller kills, loses no other worker's dispatchId.
+        console.log(JSON.stringify(line));
+        if (line.error) failed = true;
       }),
     );
-    lines.push(...results);
   }
-  for (const line of lines) console.log(JSON.stringify(line));
-  return lines.some((l) => l.error) ? 1 : 0;
+  return failed ? 1 : 0;
+}
+
+async function startSeat(seat, runId) {
+  const out = await orca(["orchestration", "worker-start", "--environment", "local", "--run", runId, ...seat.flags, "--json"]);
+  const got = receipt(out);
+  const line = { seat: seat.seat, spec: seat.spec, entry: seat.text, runId };
+  if (out.code === 0 && got?.ok) {
+    const r = got.result;
+    return { ...line, dispatchId: r.dispatchId, taskId: r.taskId, agent: r.agent, model: r.model, effort: r.effort ?? null, workspace: r.workspace };
+  }
+  return {
+    ...line,
+    error: failure(out, got),
+    code: got?.error?.code ?? null,
+    // Orca's parallel-start guide: a missing or cut-off receipt is an unknown outcome.
+    next: got ? (got.error?.data?.nextSteps ?? got.result?.next ?? null) : [NO_RECEIPT_NEXT],
+    failedStage: got?.result?.failedStage ?? null,
+  };
 }
 
 async function show(id) {

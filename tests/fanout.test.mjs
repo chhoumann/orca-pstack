@@ -5,7 +5,7 @@
 // like Orca 1.4.304's, which names a new worktree only in `worker.worktreeId`.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,18 +32,24 @@ function repo() {
   return path;
 }
 
-function run(args, { cwd = dir, sheet } = {}) {
+// With `out`, fanout's stdout goes to that file, which the fake orca can read
+// while fanout runs.
+function run(args, { cwd = dir, sheet, env = {}, out } = {}) {
   const sheetFile = join(dir, "models.md");
   if (sheet !== undefined) writeFileSync(sheetFile, sheet);
+  const fd = out && openSync(out, "w");
   const r = spawnSync(fanout, [...args, ...(args[0] === "start" ? ["--sheet", sheetFile] : [])], {
     cwd,
     encoding: "utf8",
-    env: { ...process.env, ORCA_CLI_COMMAND: fake, FAKE_ORCA_DIR: dir, GIT_CONFIG_GLOBAL: "/dev/null" },
+    env: { ...process.env, ORCA_CLI_COMMAND: fake, FAKE_ORCA_DIR: dir, FAKE_ORCA_OUT: out, GIT_CONFIG_GLOBAL: "/dev/null", ...env },
+    stdio: ["ignore", fd || "pipe", "pipe"],
   });
-  return { status: r.status, lines: r.stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l)), stderr: r.stderr };
+  if (fd) closeSync(fd);
+  const stdout = out ? readFileSync(out, "utf8") : r.stdout;
+  return { status: r.status, lines: stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l)), stderr: r.stderr };
 }
 
-const calls = () => readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const calls = () => (existsSync(join(dir, "calls.jsonl")) ? readFileSync(join(dir, "calls.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const starts = () => calls().filter((c) => c[1] === "worker-start");
 const spec = (name, text = "do the thing\n") => {
   const path = join(dir, name);
@@ -65,7 +71,8 @@ describe("start", () => {
       ["--agent", "claude", "--model", "claude-opus-5-5", "--effort", "high"],
       ["--agent", "antigravity", "--model", "gemini-4-neon-xhigh"],
     ]);
-    expect(r.lines.map((l) => [l.seat, l.dispatchId, l.runId])).toEqual([
+    // Each line prints as its start returns, so lines come in any order.
+    expect(r.lines.map((l) => [l.seat, l.dispatchId, l.runId]).sort()).toEqual([
       [1, "ctx_a", "run_fake"],
       [2, "ctx_b", "run_fake"],
       [3, "ctx_c", "run_fake"],
@@ -111,15 +118,56 @@ describe("start", () => {
   test("a refused start reports Orca's error and next step, exits 1, and is not retried", () => {
     const r = run(["start", "--entry", "claude/claude-opus-5-5 effort=low", "--spec", spec("ok.md"), "--spec", spec("bad.md", "FAIL\n")]);
     expect(r.status).toBe(1);
-    expect(r.lines[1]).toMatchObject({ seat: 2, code: "invalid_argument", next: ["Fix the command flags."] });
-    expect(r.lines[1].error).toContain("does not support effort xhigh");
+    const bad = r.lines.find((l) => l.seat === 2);
+    expect(bad).toMatchObject({ code: "invalid_argument", next: ["Fix the command flags."] });
+    expect(bad.error).toContain("does not support effort xhigh");
     expect(starts()).toHaveLength(2);
   });
 
   test("a relative path placement is refused before anything starts", () => {
-    const r = run(["start", "--entry", "claude/claude-opus-5-5", "--placement", "path:rel/dir", "--run", "run_x", "--spec", spec("a.md")]);
+    const r = run(["start", "--entry", "claude/claude-opus-5-5", "--placement", "path:rel/dir", "--spec", spec("a.md")]);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("the path must be absolute");
+    expect(calls()).toEqual([]);
+  });
+
+  // A panel whose second seat is inherit-parent, started without --self.
+  test("a seat that cannot start stops the fan-out before Orca creates a Run or starts any worker", () => {
+    const sheet = "interrogate reviewers: codex/gpt-6.2-sol, auto, antigravity/gemini-4-neon-xhigh\n";
+    const r = run(["start", "--role", "interrogate reviewers", "--spec", spec("a.md"), "--spec", spec("b.md"), "--spec", spec("c.md")], { sheet });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("inherit-parent needs --self");
+    expect(calls()).toEqual([]);
+  });
+
+  test("a seat in a later wave that cannot start stops the first wave from starting too", () => {
+    const specs = ["1", "2", "3", "4", "5"].flatMap((n) => ["--spec", spec(`${n}.md`)]);
+    const entries = ["claude/claude-opus-5-5", "claude/claude-opus-5-5", "claude/claude-opus-5-5", "claude/claude-opus-5-5", "auto"].flatMap((e) => ["--entry", e]);
+    const r = run(["start", ...entries, ...specs]);
+    expect(r.status).toBe(2);
+    expect(calls()).toEqual([]);
+  });
+
+  test("each receipt prints as its start returns, while another start still runs", () => {
+    const r = run(["start", "--entry", "claude/claude-opus-5-5", "--spec", spec("quick.md"), "--spec", spec("slow.md", "HOLD\n")], { out: join(dir, "out.jsonl") });
+    expect(r.lines.find((l) => l.seat === 2)?.error).toBeUndefined();
+    expect(r.lines.map((l) => l.seat)).toEqual([1, 2]);
+    expect(r.status).toBe(0);
+  });
+
+  test("a start that prints no receipt says what the CLI printed and to check worker-list before starting that spec again", () => {
+    const r = run(["start", "--entry", "claude/claude-opus-5-5", "--spec", spec("a.md", "NO RECEIPT\n")]);
+    expect(r.status).toBe(1);
+    expect(r.lines[0].error).toBe("exited 1 with no receipt: error: not signed in");
+    expect(r.lines[0].next).toEqual([expect.stringContaining("orca orchestration worker-list --environment local")]);
+    expect(r.lines[0].next[0]).toContain("never start that spec again blindly");
+  });
+
+  test("a run-create that fails says why, not only that it returned no Run", () => {
+    const r = run(["start", "--entry", "claude/claude-opus-5-5", "--spec", spec("a.md")], { env: { ORCA_CLI_COMMAND: join(dir, "no-such-orca") } });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("run-create returned no runId: exited 127 with no receipt");
+    expect(r.stderr).toContain("ENOENT");
   });
 });
 
