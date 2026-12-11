@@ -439,6 +439,17 @@ describe("doctor's check of skills outside the plugin that share a plugin skill'
     expect(flagged(doctorOpenCode(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${others.join(", ")} ${SHARE}`]);
   });
 
+  // The fix says to delete each copy, so the check names every one.
+  test("every copy is named, however many there are", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, ctx());
+    const names = ["why", "tdd", "deslop", "unslop", "reframe", "sharpen"];
+    for (const name of names) cpSync(join(pluginRoot, "skills", name), join(home, ".claude/skills", name), { recursive: true });
+    const plain = names.map((name) => join(home, ".claude/skills", name, "SKILL.md")).sort();
+    const [failed] = doctorClaude(target, ctx()).filter((c) => !c.ok);
+    expect(failed.detail.split(", ").sort()).toEqual(plain);
+  });
+
   test("a skill of the user's own with another name passes", () => {
     const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
     installClaude(target, ctx());

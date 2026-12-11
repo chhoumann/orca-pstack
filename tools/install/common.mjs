@@ -139,17 +139,16 @@ export const sameNameSkills = (dirs, skills) =>
 // place. A plain copy fails, since it also loads outside Orca. Another version
 // only warns, since it can be the user's own.
 export function sameNameChecks(found, effect) {
-  const few = (paths) => paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
   const plain = found.filter((s) => s.kind === "copy").map((s) => s.path);
   const others = found.filter((s) => s.kind === "other").map((s) => s.path);
   return [
-    check("no plain copies of plugin skills", plain.length === 0, plain.length ? few(plain) : "none", "delete these copies; the plugin ships the same skills"),
+    check("no plain copies of plugin skills", plain.length === 0, plain.length ? plain.join(", ") : "none", "delete these copies; the plugin ships the same skills"),
     ...(others.length
       ? [
           check(
             "same-name skills",
             false,
-            `${few(others)} share a plugin skill's name, not its SKILL.md`,
+            `${others.join(", ")} share a plugin skill's name, not its SKILL.md`,
             `delete each old copy of an orca-pstack skill, and rename your own; ${effect}`,
             true,
           ),
