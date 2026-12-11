@@ -1,5 +1,56 @@
 # Changes
 
+## 0.3.4 - Fixes from running every skill path live on Orca 1.4.304
+
+This release collects the fixes found while running orca-pstack's skills live on Orca 1.4.304 and installing it on clean machines. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`. It is a patch release: it fixes scripts, the installer, the OpenCode plugin, and one sentence of skill text, and adds no skill, capability, or harness. `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` do not change. **Rerun the installer after it**, as after every release. This time it also trusts the session-start hook in Orca's own Codex home, which fixes Codex chats that lost the routing text after an update.
+
+### Orca's Codex chats keep the routing hook after an update (#26, #23, #30)
+
+Orca's Codex chats run on Orca's own Codex home in its data folder, not on `~/.codex`. That home links `~/.codex/plugins` and copies `~/.codex/config.toml` at each Codex launch, but it keeps a hook's trust that it already holds. Codex 0.164 and later trust a plugin hook by a hash of the plugin's files, so after each update the installer trusted the new files in `~/.codex` while Orca's home kept the old hash, and every Orca Codex chat started with `Codex SessionStart hook failed: plugin contents changed; hook approval required` and no routing text. The installer and `doctor` now add Orca's Codex homes, the system account's and one per account added in Orca, found where Orca's server and CLI find its data folder: `$ORCA_USER_DATA_PATH`, which Orca sets in its own terminals and chats, else `~/Library/Application Support/orca`, `%APPDATA%\orca`, or `~/.config/orca`. `doctor` fails a stale trust there, and `update` trusts the hook again. If Orca keeps its data elsewhere, run the installer from an Orca terminal. The README and FEASIBILITY.md said Orca's homes mirror the hook trust; FEASIBILITY.md had compared only the entry hash, which never changes.
+
+On a Codex signed in to ChatGPT, `plugin/list` also returns OpenAI's remote plugin catalog: 20,973 plugins in about 84 MB, which took 55.8 seconds to more than 150 seconds, so the installer's 60-second cap on each app-server request failed `install` and `doctor` with `plugin/list: no reply from codex app-server in 60s`. The installer now asks only for local marketplaces (`marketplaceKinds: ["local"]`, Codex 0.129.0 and later; older ones ignore the field), which answered in 0.1 seconds on the same home (#30), and a request waits for its reply however long Codex takes, while an app-server that exits still fails every request (#23).
+
+Measured on Linux with Orca 1.4.304 and codex-cli 0.177.1: after 0.3.3's `update`, a new Orca Codex chat showed the error and no routing text; after this release's `update`, the row for Orca's home read `trusted hook orca-pstack@orca-pstack:hooks/codex-hooks.json:session_start:0:0 (was modified)` and a new chat quoted the routing text. With Orca's entry removed, Orca's next Codex launch copied the one from `~/.codex`; with an entry present, it kept its own. A new end-to-end case builds an Orca home as Orca does and fails on 0.3.3's installer at `toContain(orcaHome)`; a fake-timer test fails on 0.3.3 with the 60-second message.
+
+### fanout's ledger and cleanup work on Orca 1.4.304 (#18, #39)
+
+On Orca 1.4.304, `fanout ledger` and `fanout cleanup` failed for every worker, so no playbook could print its dispatch ledger, and cleanup released no worker, removed no worktree, and deleted no branch. `worker-show --full --json` and `worktree rm --json` now print indented JSON, and fanout parsed only the last line that starts with `{`; and for a worker in a new worktree, `startOptions.resolvedWorktreeId` is null and the worktree is in `worker.worktreeId`. fanout parses each receipt whole and reads `worker.worktreeId`. Live, swarm, arena, interrogate, and thermos coordinator chats on 0.3.3 all hit the failure and deleted their workers' branches by hand; with this release, `fanout ledger` printed each launch and `fanout cleanup` removed three reviewers' worktrees and branches. Cleanup then deleted a worker's branch with `git branch -d` against the main checkout's `HEAD`, so it refused every branch a chat had merged into its own branch, since Orca starts each chat in a worktree of its own; it now runs `git branch -d` in the coordinator's checkout, and a live swarm chat's cleanup printed `"branchDeleted":"rename-topn-1"`. `orca worktree rm` still refuses a worktree that holds untracked files, such as a worker's report, and cleanup reports that.
+
+### One mistyped sheet line no longer stops every fan-out (#28)
+
+A model sheet line that is not `<role>: <value>`, such as `Feature, refactoring: ...` or `bug-fix:claude/...`, became the line of every role without an alias, and `fanout start --role` failed for every role with `Cannot read properties of undefined (reading 'split')`. Only a line that parses can be a role's line now. `/setup-pstack`'s checker already names the bad line.
+
+### Feature's code-writing step goes to a worker, as upstream says (#33)
+
+poteto-mode's Dispatch on Orca insert let a coordinator keep any delegated step "unless you state a reason such as a step too small to brief", which overrode upstream Feature's "Mandatory: no skip-with-reason escape". The insert now adds: "A step the playbook makes mandatory, such as Feature's code-writing step, takes no such reason." On three small independent changes with a drive-to-done ask, Claude Code coordinator chats on 0.3.3 started a worker for the code in 0 of 4 runs; on this text, in 3 of 3 (Fisher exact two-sided p = 0.029).
+
+### OpenCode 2 keeps the plugin when skills/ holds a .DS_Store (#21)
+
+A file in the installed copy's `skills/`, such as the `.DS_Store` Finder writes, made the plugin's skill transform throw on OpenCode 2, which then disabled the plugin and ran each Orca session with neither the skills nor the routing text. The plugin hands OpenCode 2 only the entries of `skills/` that hold a `SKILL.md`. Measured on OpenCode 2.4.5 and 2.5.1; OpenCode 1 was not affected. [docs/OPENCODE.md](docs/OPENCODE.md) records it as V8. Thanks to @vibecodooor, who reported the same bug in t3-pstack's copy of this plugin ([t3-pstack#112](https://github.com/chhoumann/t3-pstack/pull/112)).
+
+### A first install that reads as clean, and a README that covers it (#37, #43)
+
+`package.json` now declares `engines.node` `>=18.11`, the real floor, bisected on nodejs.org builds (Node added `parseArgs` default values in 18.11.0, and 18.10.0 fails with `Cannot read properties of undefined (reading 'length')`), so npm warns below it, and a `files` list of what the installer reads, which ends the `npm warn gitignore-fallback` line every first `npx` run printed on npm 11. The README gains the prerequisites, where Orca's agent settings sit, an Uninstall section for each agent, including the hook trust Codex leaves and Orca's own Codex homes, and a Status section of what was measured on which platform.
+
+### Installer, doctor, generator, and test fixes already on main (#22, #24, #25, #27, #29, #31, #32, #35)
+
+These merged without a version bump and reach installed copies with this release.
+
+- **A symlink at either end of a copy's swap (#22).** A link at a copy's path whose target was gone made every install fail with `ENOTDIR` and leave another temp copy behind, and a `--source` whose `plugins/pstack` was a link made each copy a link to the source, so the Antigravity install wrote over the source's own `hooks.json`. The swap now moves such a link aside and copies the source's real path. Thanks to @vibecodooor, who reported both against t3-pstack's installer ([t3-pstack#111](https://github.com/chhoumann/t3-pstack/pull/111)).
+- **doctor names same-name skills that Claude Code, Antigravity, and OpenCode load (#24).** A stale skill with a plugin skill's name in `~/.claude/skills`, Antigravity's `config/skills` or `~/.agents/skills`, or OpenCode's skill folders replaced the plugin's skill there, and `doctor` passed. Each copy's row now fails a plain copy of a plugin skill and warns of another version.
+- **The generator reads origin/main's files relative to the copy (#25).** A repository that keeps orca-pstack as a git subtree could not pass `bun tools/generate.mjs --check`, which failed with `fatal: path 'vendor/orca-pstack/VERSION' exists, but not 'VERSION'`. Thanks to @Upd4ting, who reported it against t3-pstack's generator ([t3-pstack#113](https://github.com/chhoumann/t3-pstack/pull/113)).
+- **doctor reads a Codex home that does not exist as not installed (#27)**, with that reason, instead of `codex app-server exited with 1`.
+- **The installer lists only the `skills/` folders that hold a SKILL.md (#29)**, so `install --source` from a checkout with a leftover skill folder no longer exits 2 with `ENOENT`.
+- **The installer installs for OpenCode when only `opencode2` is on PATH (#32)**, which is how Orca runs OpenCode 2, instead of skipping it.
+- **doctor finds Orca's CLI as `orca-ide` on Linux (#35).** Orca's Linux packages install the CLI as `orca-ide`, and an `orca` command exists only inside Orca's own sessions, so `doctor` from a plain terminal said to install Orca. It now asks `ORCA_CLI_COMMAND`, else the first of `orca` and `orca-ide` on `PATH`.
+- **The OpenCode plugin tests pass on macOS (#31).** macOS's temporary folder is a symlink, and four tests built their expected paths from the unresolved folder; the fixture takes its real path. Only a test changed.
+
+The plugin's own README said every skill appears as `/orca-pstack:<name>`; that holds on Claude Code and Antigravity, and it now also names `$orca-pstack:<name>` on Codex and the bare name on OpenCode.
+
+Docs and CI only, with nothing a user installs: the Windows hook tests drop time limits that had no reason and failed on cold runners (#36), CI comments and records are worded to hold before and after the repository goes public (#38), CONTRIBUTING and SECURITY cover contributions from forks and outside reports (#41), and the glossary and design records name what was since measured (#42).
+
+Verification: each PR above records its own failing-then-passing test and live run. On this release, `bun tools/generate.mjs --check` reports the generated files current, `bun test tests/` passes 514, skips 93, and fails 0 on 607 tests, against 495, 86, and 0 on 581 for 0.3.3, and the sync dry runs at `aa9d1df` exit 0 for all three components.
+
 ## 0.3.3 - LICENSE carries jutsu's copyright line
 
 The worktree-cleanup playbook's prune rule, and the playbook check in `tools/generate.mjs`, come from [sergchil/jutsu](https://github.com/sergchil/jutsu/commit/da9442422c72cc99442c1ce3500d2f2485234a31) by way of t3-pstack, under MIT, (c) 2026 Sergey Chilingaryan. `NOTICE.md` and the installed plugin's notice both credit him and point at `LICENSE` for the terms, but `LICENSE` named only Lauren Tan, Michael Denyer, and Christian Bager Bach Houmann. MIT asks that the copyright notice travel with every copy, so `LICENSE` now carries his line, and the installed plugin's `skills/poteto-mode/references/licenses/LICENSE` with it. The README's license list names jutsu beside the other upstreams.
