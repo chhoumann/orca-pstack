@@ -29,6 +29,11 @@ describe("README facts match the tree", () => {
     expect([...readme.matchAll(/npx -y github:chhoumann\/orca-pstack#v([^\s`]+)/g)].map((m) => m[1])).toEqual([version]);
   });
 
+  test("the Node floor the README states is the one package.json's engines makes npm warn below", () => {
+    const { engines } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+    expect([...readme.matchAll(/Node (\d+(?:\.\d+)*) or later/g)].map((m) => `>=${m[1]}`)).toEqual([engines?.node]);
+  });
+
   test("the documented upstream pin matches every component's pin", () => {
     const named = [...readme.matchAll(/synced against upstream `([0-9a-f]+)`/g)].map((m) => m[1]);
     expect(named).toHaveLength(1);
