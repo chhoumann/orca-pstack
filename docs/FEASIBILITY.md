@@ -100,7 +100,7 @@ Use counts of each T3 tool across the plugin: `delegate_task` 39, `orchestrator_
 
 - `agy` encodes the level in the model ID. Measured: `agy models` lists `gemini-4-neon-low|medium|high|xhigh`.
 - Orca's Antigravity effort select offers only `low|medium|high` for a model it does not list, and it lists none (`models: []`). So `--effort xhigh` is refused before launch (source: `checkAgentLaunchModelPreferences`).
-- Combining `--effort` with a leveled ID makes `agy` run another model (#39556, `composeAntigravityLaunchModel`).
+- Combining `--effort` with a leveled ID makes `agy` run another model (stablyai/orca#39556, `composeAntigravityLaunchModel`).
 
 So the Gemini seat is `antigravity/gemini-4-neon-xhigh` with no effort option.
 
