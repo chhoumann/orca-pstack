@@ -64,11 +64,13 @@ function pluginFacts(root) {
   const plugin = join(root, "plugins/pstack");
   const { roles, tiers, retired } = readJson(join(plugin, "models.json"));
   const hooks = readJson(join(plugin, ".codex-plugin/plugin.json")).hooks.replace(/^\.\//, "");
-  const skills = readdirSync(join(plugin, "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  // A skill is a folder with a SKILL.md. A checkout leaves a dropped skill's
+  // folder behind while it holds an ignored file, such as a .DS_Store.
+  const skills = readdirSync(join(plugin, "skills")).filter((name) => existsSync(join(plugin, "skills", name, "SKILL.md")));
   return {
     pluginRoot: plugin,
     version: readJson(join(plugin, ".claude-plugin/plugin.json")).version,
-    skills: new Map(skills.map(({ name }) => [name, readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8")])),
+    skills: new Map(skills.map((name) => [name, readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8")])),
     codexHook: { path: hooks, sha256: readJson(join(root, FROZEN_HOOKS))[`plugins/pstack/${hooks}`].sha256 },
     roles,
     tiers,
