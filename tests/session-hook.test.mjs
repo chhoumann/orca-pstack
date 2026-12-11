@@ -6,7 +6,7 @@
 // plugin, with a clean environment, so the user's own shell decides nothing.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,7 +169,8 @@ describe("OpenCode's plugin", () => {
   let fixture;
   let files;
   beforeEach(() => {
-    fixture = mkdtempSync(join(tmpdir(), "orca-pstack opencode "));
+    // The plugin reports real paths, and macOS's temporary folder is a symlink.
+    fixture = realpathSync(mkdtempSync(join(tmpdir(), "orca-pstack opencode ")));
     files = hookFixture(fixture);
   });
   afterEach(() => rmSync(fixture, { recursive: true, force: true }));
