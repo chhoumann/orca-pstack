@@ -44,11 +44,12 @@ function orca(args) {
   });
 }
 
-// The receipt `--json` prints, or null when the output is cut off.
+// The receipt `--json` prints, or null when the output is cut off. Orca prints
+// an orchestration verb's concise receipt on one line, and `--full` and other
+// verbs, such as `worktree rm`, indented over many, so parse stdout whole.
 function receipt({ stdout }) {
-  const line = stdout.trim().split("\n").reverse().find((l) => l.startsWith("{"));
   try {
-    return line ? JSON.parse(line) : null;
+    return JSON.parse(stdout);
   } catch {
     return null;
   }

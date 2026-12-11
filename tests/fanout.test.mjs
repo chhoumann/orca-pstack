@@ -132,8 +132,9 @@ describe("ledger", () => {
       }),
     );
     const r = spawnSync(fanout, ["ledger", "ctx_g", "ctx_c"], { encoding: "utf8", env: { ...process.env, ORCA_CLI_COMMAND: fake, FAKE_ORCA_DIR: dir } });
-    expect(r.status).toBe(0);
+    expect(r.stderr).toBe("");
     expect(r.stdout).toBe("ctx_g antigravity/gemini-4-neon effort=xhigh\nctx_c claude/claude-fable-5-2 effort=high\n");
+    expect(r.status).toBe(0);
   });
 });
 
@@ -144,8 +145,8 @@ describe("cleanup", () => {
     git(main, "worktree", "add", "-q", "-b", "pstack-w-1", child, "HEAD");
     writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { startOptions: { worktree: "new-child", resolvedWorktreeId: `repo::${child}` } } } }));
     const r = run(["cleanup", "ctx_w"]);
-    expect(r.status).toBe(0);
     expect(r.lines).toEqual([{ dispatchId: "ctx_w", released: true, worktreeRemoved: true, branchDeleted: "pstack-w-1", problems: [] }]);
+    expect(r.status).toBe(0);
     expect(existsSync(child)).toBe(false);
     expect(git(main, "branch", "--list", "pstack-w-1").stdout.trim()).toBe("");
   });
