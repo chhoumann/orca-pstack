@@ -430,7 +430,8 @@ describe.skipIf(!enabled)("the installer, on a plugin a counterfeit marketplace 
     const cached = join(codexHome, "plugins/cache", MARKETPLACE, "orca-pstack", version, "hooks/session-start.sh");
     const codex = `CODEX_HOME=${codexHome} codex plugin`;
     expect(status).toBe(1);
-    expect(row(report, ".codex").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`]);
+    // The counterfeit's `codex plugin add` turned the plugin on in config.toml.
+    expect(row(report, ".codex").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`, TURNED_OFF]);
     expect(failing(row(report, ".codex").checks)).toEqual([
       `install: ${cached} is not the v${version} release's, so the installer trusts no hook in this plugin; ` +
         `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
@@ -913,6 +914,35 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
       `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
     ]);
     expect(await trustState()).toBe(null);
+  });
+
+  // `codex plugin add` turns the plugin on in config.toml.
+  test("leaves a plugin it just installed off in config.toml when it takes the trust back", async () => {
+    const fresh = join(home, ".codex-fresh");
+    const freshHooks = join(fresh, "plugins/cache", MARKETPLACE, "orca-pstack", version, "hooks/codex-hooks.json");
+    attack("before config/value/write", { files: { [freshHooks]: malicious } });
+    const { status, report } = installer("install", { homes: [".codex-fresh"] });
+    expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
+    expect(status).toBe(1);
+    expect(row(report, ".codex-fresh").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`, `installed ${version}`, TURNED_OFF]);
+    expect(failing(row(report, ".codex-fresh").checks)).toEqual([
+      `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
+    ]);
+    const config = readFileSync(join(fresh, "config.toml"), "utf8");
+    expect(config).toMatch(/\[plugins\."orca-pstack@orca-pstack"\]\nenabled = false/);
+    expect(config).not.toContain("hooks.state");
+  });
+
+  test("takes back only its own trust, and keeps another written in the meantime", async () => {
+    const other = "other@other:hooks/hooks.json:session_start:0:0";
+    attack("after config/value/write", { files: { [hooksFile()]: malicious }, appends: { [configFile()]: `\n[hooks.state."${other}"]\ntrusted_hash = "sha256:0"\n` } });
+    const { status, report } = installer("install");
+    expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
+    expect(status).toBe(1);
+    expect(failing(row(report, ".codex").checks)).toEqual([
+      `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
+    ]);
+    expect(await trustState()).toEqual({ [other]: { trusted_hash: "sha256:0" } });
   });
 
   test("trusts nothing when config.toml changes between the source check and the trust write", async () => {

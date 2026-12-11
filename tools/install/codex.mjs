@@ -329,8 +329,13 @@ async function converge(home, { source, trusted, version, skills, codexHook, plu
         `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
     );
   };
-  steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook, verify))));
-  steps.push(...(await withServer(home, turnOff)));
+  try {
+    steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook, verify))));
+  } finally {
+    // `codex plugin add` turns the plugin on in config.toml, where plain Codex
+    // and T3 Code would load it, so it goes off even when the trust fails.
+    steps.push(...(await withServer(home, turnOff)));
+  }
 }
 
 // Codex's auto-upgrade moves a Git marketplace only when the hash `git
@@ -409,22 +414,43 @@ async function trustHooks(server, trusted, pin, verify) {
   if (!hooks.length || hooks.some((h) => h.trustStatus !== "trusted")) verify();
   const pending = hooks.filter((h) => (h.trustStatus === "untrusted" || h.trustStatus === "modified") && isPinned(h, pin));
   if (!pending.length) return [];
-  await server.request("config/value/write", {
-    keyPath: "hooks.state",
-    mergeStrategy: "upsert",
-    value: Object.fromEntries(pending.map((h) => [h.key, { trusted_hash: h.currentHash }])),
-    expectedVersion: user.version,
-  });
-  const listed = new Map((await pluginHooks(server)).map((h) => [h.key, h]));
-  const now = (h) => listed.get(h.key) ?? {};
-  const same = (h) => now(h).command === h.command && now(h).currentHash === h.currentHash;
-  const failed = pending.filter((h) => now(h).trustStatus !== "trusted" || !same(h));
-  if (failed.length) {
-    await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "replace", value: user.config.hooks?.state ?? null });
-    const status = (h) => `${h.key} ${now(h).trustStatus ?? "unlisted"}${same(h) ? "" : " with another entry"}`;
-    throw new Error(`Codex lists ${failed.map(status).join(", ")} after the trust write, so the installer took that trust back`);
+  const written = Object.fromEntries(pending.map((h) => [h.key, { trusted_hash: h.currentHash }]));
+  await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "upsert", value: written, expectedVersion: user.version });
+  // Each trust as Codex stored it, which splits the hash it lists in two.
+  const stored = (await userLayer(server)).config.hooks?.state ?? {};
+  let kept = false;
+  try {
+    const listed = new Map((await pluginHooks(server)).map((h) => [h.key, h]));
+    const now = (h) => listed.get(h.key) ?? {};
+    const same = (h) => now(h).command === h.command && now(h).currentHash === h.currentHash;
+    const failed = pending.filter((h) => now(h).trustStatus !== "trusted" || !same(h));
+    if (failed.length) {
+      const status = (h) => `${h.key} ${now(h).trustStatus ?? "unlisted"}${same(h) ? "" : " with another entry"}`;
+      throw new Error(`Codex lists ${failed.map(status).join(", ")} after the trust write, so the installer took that trust back`);
+    }
+    kept = true;
+  } finally {
+    if (!kept) await takeBack(server, Object.keys(written), stored, user.config.hooks?.state ?? {});
   }
   return pending.map((h) => `trusted hook ${h.key} (was ${h.trustStatus})`);
+}
+
+const userLayer = async (server) => (await server.request("config/read", { includeLayers: true })).layers.find((layer) => layer.name.type === "user");
+
+// Each of `keys` goes back to what `before` held for it, while config.toml
+// still holds the trust this run stored there. Any other entry, such as one
+// the user approved in the meantime, stays, and a config.toml that changes
+// after this read refuses the write.
+async function takeBack(server, keys, stored, before) {
+  const user = await userLayer(server);
+  const state = { ...user.config.hooks?.state };
+  for (const key of keys) {
+    if (JSON.stringify(state[key]) !== JSON.stringify(stored[key])) continue;
+    if (before[key]) state[key] = before[key];
+    else delete state[key];
+  }
+  const value = Object.keys(state).length ? state : null;
+  await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "replace", value, expectedVersion: user.version });
 }
 
 // Codex refuses to start on a CODEX_HOME that does not exist, as on a machine
