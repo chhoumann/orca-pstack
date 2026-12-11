@@ -200,18 +200,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # This job and the two below reach for their tool through docker or npx
-      # because the repository's Actions settings allow only GitHub-owned
-      # actions, verified creators, oven-sh/setup-bun and
+      # This job and the two below reach for their tool through a release
+      # download or npx because the repository's Actions settings allow only
+      # GitHub-owned actions, verified creators, oven-sh/setup-bun and
       # zizmorcore/zizmor-action, and require each to be pinned to a full SHA.
       #
-      # The 1.7.12 tag is mutable, so the digest is what actually pins this.
-      # Resolved with: docker buildx imagetools inspect rhysd/actionlint:1.7.12
+      # This job and the link check take their tool from its GitHub release,
+      # checked against the SHA-256 the release publishes, and not from Docker
+      # Hub, whose token endpoint failed six of this workflow's image pulls on
+      # 2026-12-11 with a 500 or 504.
+      # Resolved with: gh release download v1.7.12 -R rhysd/actionlint -p 'actionlint_*_checksums.txt'
       - name: Run actionlint
+        env:
+          VERSION: "1.7.12"
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
-            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 \
-            -no-color
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -no-color
 
   markdownlint:
     name: Markdown lint
@@ -239,11 +247,17 @@ jobs:
       # Upstream's prompt templates write `(url)` as a placeholder link, which
       # validate-skills.mjs also skips, so a bare `url` file target is excluded.
       #
-      # Resolved with: docker buildx imagetools inspect lycheeverse/lychee:0.24.2
+      # Resolved with: gh release download lychee-v0.24.2 -R lycheeverse/lychee -p 'lychee-x86_64-unknown-linux-gnu.tar.gz.sha256'
       - name: Check relative links and fragments
+        env:
+          VERSION: "0.24.2"
+          SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo \
-            lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d \
+          archive="$RUNNER_TEMP/lychee.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/lycheeverse/lychee/releases/download/lychee-v$VERSION/lychee-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/lychee-x86_64-unknown-linux-gnu/lychee" \
             --offline --no-progress --include-fragments \
             --exclude 'file://.*/url$' \
             --exclude-path node_modules --exclude-path .git '**/*.md'
