@@ -11,7 +11,7 @@ const audit = fileURLToPath(
   new URL("../plugins/pstack/skills/poteto-mode/scripts/worktree-audit.sh", import.meta.url),
 );
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack", import.meta.url));
-const TOOLS = ["git", "jq", "du", "awk", "sort", "date", "mktemp", "grep", "head", "rm", "xargs", "stat"];
+const TOOLS = ["git", "jq", "du", "awk", "sort", "date", "mktemp", "grep", "head", "rm"];
 
 const roots = [];
 afterEach(() => {
@@ -72,16 +72,15 @@ function runAudit({ root, repo, bin }, ...args) {
   });
   expect(result.stderr).not.toContain("error:");
   expect(result.status).toBe(0);
+  const lines = result.stdout.trim().split("\n");
+  // Orca keeps chats in each agent's own store, so the audit has no column
+  // for the last chat in a worktree, which it could never fill.
+  expect(lines[1]).toBe("SIZE\tAGE\tMERGED\tDIRTY\tREMOTE\tPR\tBUCKET\tWORKTREE");
   return Object.fromEntries(
-    result.stdout
-      .trim()
-      .split("\n")
+    lines
       .slice(2)
       .map((line) => line.split("\t"))
-      .map((cells) => [
-        cells[8].split("/").at(-1),
-        { merged: cells[2], dirty: cells[3], remote: cells[4], pr: cells[5], lastChat: cells[6], bucket: cells[7] },
-      ]),
+      .map((cells) => [cells[7].split("/").at(-1), { merged: cells[2], dirty: cells[3], remote: cells[4], pr: cells[5], bucket: cells[6] }]),
   );
 }
 
@@ -107,11 +106,11 @@ printf '%s' '[{"number":7,"state":"MERGED","headRefName":"shipped"},{"number":8,
   expect(readFileSync(calls, "utf8")).toBe(
     "pr list --author @me --state all --limit 1000 --json number,state,headRefName\n",
   );
-  const summary = ({ pr, lastChat, bucket }) => ({ pr, lastChat, bucket });
+  const summary = ({ pr, bucket }) => ({ pr, bucket });
   expect(Object.fromEntries(Object.entries(rows).map(([name, row]) => [name, summary(row)]))).toEqual({
-    shipped: { pr: "#7/merged", lastChat: "-", bucket: "safe" },
-    "in-review": { pr: "#8/open", lastChat: "-", bucket: "hold-open-pr" },
-    "no-pr": { pr: "-", lastChat: "-", bucket: "review" },
+    shipped: { pr: "#7/merged", bucket: "safe" },
+    "in-review": { pr: "#8/open", bucket: "hold-open-pr" },
+    "no-pr": { pr: "-", bucket: "review" },
   });
 });
 

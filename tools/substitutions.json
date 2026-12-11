@@ -849,6 +849,18 @@
       "rationale": "Fixes cursor/plugins#449: the audit is read-only unless asked to fetch."
     },
     {
+      "pattern": "uncommitted work, PR state, and the newest chat that touched it, then suggests a bucket. The transcript scan is slow, so background it.",
+      "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
+      "replacement": "uncommitted work, and PR state, then suggests a bucket. Orca keeps each agent's chats in its own store, so the audit reads no chat, and step 2 finds the worktrees in use.",
+      "rationale": "Orca form: the port's audit drops upstream's scan of Cursor's transcripts directory, which Orca has no counterpart for, so the playbook neither names a chat column nor backgrounds a scan that never runs."
+    },
+    {
+      "pattern": "For every `verify-recent-chat` row, or anything you doubt,",
+      "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
+      "replacement": "For any worktree you doubt,",
+      "rationale": "Orca form: the port's audit reads no chat, so it never prints upstream's verify-recent-chat bucket."
+    },
+    {
       "pattern": "`scratch:N` is untracked throwaway, safe to drop, but name the files. Per Autonomy, clean and merged and not-in-use proceeds. `wip` and in-use pause.",
       "files": "^skills/poteto-mode/playbooks/worktree-cleanup\\.md$",
       "replacement": "`scratch:N` is N untracked paths. Name them and get a decision, then delete only the ones the user approves with `git --literal-pathspecs -C <path> clean -fd -- <file>...`, so a name such as `notes[1].md` matches only itself. `ignored:N` is N ignored paths outside the build and cache directories the audit names, such as `.env` or `.claude/settings.local.json`, which may exist nowhere else. List them with the call the audit counts from, `git -C <path> status --porcelain --untracked-files=normal --ignored=matching`. `reflog:N` is N commits that no branch, tag, or remote reaches, kept only by the worktree's HEAD or its reflog, such as work committed on a detached HEAD. They are HEAD or among the entries `git -C <path> reflog` prints, and `git branch <name> <sha>` keeps one. `unknown` means git could not read the worktree, so treat it as `wip`. When `git worktree list` marks it `prunable`, its directory is gone, a plain remove does not refuse it, and removing it drops its HEAD and HEAD reflog. Its `<id>` is the directory under `.git/worktrees/` whose `gitdir` file names its path. From the main checkout, `git log -1 worktrees/<id>/HEAD` shows its HEAD and `git reflog show worktrees/<id>/HEAD` its reflog. Remove it per path in step 5, never with a bulk prune. Per Autonomy, clean and merged and not-in-use proceeds. `wip`, `unknown`, `scratch`, `ignored`, `reflog`, and in-use pause.",
