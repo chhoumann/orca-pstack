@@ -9,13 +9,14 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { deriveOrca } from "../tools/derive-orca.mjs";
 import { loadModels } from "../tools/generate.mjs";
 import {
@@ -885,7 +886,7 @@ describe("syncComponent", () => {
     expect(readFileSync(join(local, "sibling.md"), "utf8")).toBe("old\n");
   });
 
-  test("an upstream symlink is reported, never followed", () => {
+  test("an upstream symlink fails the run, never followed", () => {
     const outside = tree({ "secret.txt": "local secret\n", "dir/inner.md": "inner\n" });
     const oldUp = tree({ "was-file.md": "body\n" });
     const newUp = tree({});
@@ -897,12 +898,8 @@ describe("syncComponent", () => {
 
     const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
 
-    expect(report.conflicts).toEqual([
-      { rel: "dir-link", reason: "symlink" },
-      { rel: "file-link.md", reason: "symlink" },
-      { rel: "was-file.md", reason: "symlink" },
-      { rel: "old-link.md", reason: "removed-upstream" },
-    ]);
+    expect(report.symlinks).toEqual(["dir-link", "file-link.md", "was-file.md"]);
+    expect(report.conflicts).toEqual([{ rel: "old-link.md", reason: "removed-upstream" }]);
     expect(report.written).toEqual([]);
     expect(report.deleted).toEqual([]);
     expect(existsSync(join(local, "file-link.md"))).toBe(false);
@@ -910,7 +907,7 @@ describe("syncComponent", () => {
     expect(readFileSync(join(local, "old-link.md"), "utf8")).toBe("local secret\n");
   });
 
-  test("a local symlink at an upstream path is reported, never followed or written through", () => {
+  test("a local symlink at an upstream path fails the run, never followed or written through", () => {
     const outside = tree({ "forked.md": "a\nport\n", "same.md": "a\n" });
     const oldUp = tree({ "linked.md": "a\n", "gone.md": "a\n" });
     const newUp = tree({ "dangling.md": "upstream\n", "linked.md": "a\n" });
@@ -922,11 +919,8 @@ describe("syncComponent", () => {
 
     const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
 
-    expect(report.conflicts).toEqual([
-      { rel: "dangling.md", reason: "symlink" },
-      { rel: "linked.md", reason: "symlink" },
-      { rel: "gone.md", reason: "symlink" },
-    ]);
+    expect(report.symlinks).toEqual(["dangling.md", "linked.md", "gone.md"]);
+    expect(report.conflicts).toEqual([]);
     expect(report.written).toEqual([]);
     expect(report.deleted).toEqual([]);
     expect(report.forked).toEqual([]);
@@ -935,7 +929,7 @@ describe("syncComponent", () => {
     for (const rel of ["dangling.md", "linked.md", "gone.md"]) expect(lstatSync(join(local, rel)).isSymbolicLink()).toBe(true);
   });
 
-  test("a local symlink at a directory above upstream paths is reported at the link, and nothing is written through it", () => {
+  test("a local symlink at a directory above upstream paths fails the run at the link, and nothing is written through it", () => {
     const outside = tree({ "dir/x.md": "a\n", "file.md": "f\n" });
     const oldUp = tree({ "d/x.md": "a\n" });
     const newUp = tree({ "d/x.md": "b\n", "d/new.md": "n\n", "f/z.md": "z\n" });
@@ -945,10 +939,8 @@ describe("syncComponent", () => {
 
     const report = sync({ oldDir: oldUp, newDir: newUp, localDir: local });
 
-    expect(report.conflicts).toEqual([
-      { rel: "d", reason: "symlink" },
-      { rel: "f", reason: "symlink" },
-    ]);
+    expect(report.symlinks).toEqual(["d", "f"]);
+    expect(report.conflicts).toEqual([]);
     expect(report.written).toEqual([]);
     expect(report.portOnly).toEqual([]);
     expect(readdirSync(join(outside, "dir"))).toEqual(["x.md"]);
@@ -1375,7 +1367,7 @@ describe("syncComponent", () => {
     expect(report.portOnly).toEqual(["dangling.md", "linked-dir"]);
   });
 
-  test("an upstream symlink over a local directory is reported, and the files upstream deleted under it go", () => {
+  test("an upstream symlink over a local directory fails the run, and the files upstream deleted under it stay", () => {
     for (const dryRun of [true, false]) {
       const oldDir = tree({ "foo/x.md": "x\n", "keep.md": "k\n" });
       const newDir = tree({ "keep.md": "k\n" });
@@ -1384,10 +1376,10 @@ describe("syncComponent", () => {
 
       const report = sync({ oldDir, newDir, localDir, dryRun });
 
-      expect(report.conflicts).toEqual([{ rel: "foo", reason: "symlink" }]);
+      expect(report.symlinks).toEqual(["foo"]);
       expect(report.deleted).toEqual(["foo/x.md"]);
       expect(report.unchanged).toBe(1);
-      expect(existsSync(join(localDir, "foo/x.md"))).toBe(dryRun);
+      expect(existsSync(join(localDir, "foo/x.md"))).toBe(true);
     }
   });
 
@@ -1440,6 +1432,21 @@ describe("bootstrapComponent", () => {
     expect(readdirSync(join(outside, "arena"))).toEqual(["SKILL.md"]);
     expect(readFileSync(join(outside, "arena/SKILL.md"), "utf8")).toBe("outside\n");
     expect(readFileSync(join(localDir, "skills/how/SKILL.md"), "utf8")).toBe("old\n");
+  });
+
+  test("a new file is created through the umask, as a sync creates one", () => {
+    const newDir = tree({ "a.md": "a\n", "run.sh": "#!/bin/sh\n" });
+    chmodSync(join(newDir, "run.sh"), 0o755);
+    const localDir = tree({});
+    const umask = process.umask(0o077);
+    try {
+      bootstrapComponent({ newDir, localDir, rules: [] });
+    } finally {
+      process.umask(umask);
+    }
+
+    expect(statSync(join(localDir, "a.md")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(localDir, "run.sh")).mode & 0o777).toBe(0o700);
   });
 });
 
@@ -1705,6 +1712,38 @@ describe("sync CLI", () => {
     expect(kept.status).toBe(0);
     expect(kept.stdout).toContain("fork kept: plugins/pstack/skills/s.md");
     expect(local()).toBe("the port's fork\n");
+  });
+
+  test("a symlink in place of a derived file fails the check at the pinned SHA naming it", () => {
+    const { runAt, oldSha, port } = cli({ oldText: "one\n", newText: "one\n", localText: "one\n" });
+    const skill = join(port, "plugins/pstack/skills/s.md");
+    const target = join(port, "elsewhere.md");
+    writeFileSync(target, "one\nedited where the sync never looks\n");
+    rmSync(skill);
+    symlinkSync(target, skill);
+
+    const result = runAt(oldSha, "--dry-run");
+
+    expect(result.stderr).toContain("FAIL: symlink at plugins/pstack/skills/s.md; the sync never follows or writes one");
+    expect(result.status).toBe(1);
+  });
+
+  test.each([
+    ["the component's directory", "plugins/pstack/skills"],
+    ["a directory above it", "plugins/pstack"],
+  ])("a symlink at %s fails a sync and a bootstrap naming it, and nothing is written through it", (_, linked) => {
+    const { run, pin, oldSha, port } = cli({ oldText: "one\n", newText: "two\n", localText: "one\n" });
+    const real = join(port, "real");
+    renameSync(join(port, linked), real);
+    symlinkSync(real, join(port, linked));
+    const inTarget = join(real, relative(linked, "plugins/pstack/skills/s.md"));
+
+    for (const result of [run("--dry-run"), run(), run("--bootstrap")]) {
+      expect(result.stderr).toContain(`FAIL: symlink at ${linked}; the sync never follows or writes one`);
+      expect(result.status).toBe(1);
+    }
+    expect(readFileSync(inTarget, "utf8")).toBe("one\n");
+    expect(pin()).toBe(oldSha);
   });
 
   test("--clone reads upstream from a local clone", () => {
