@@ -82,11 +82,22 @@ function sh(bin, args, env = {}) {
 }
 
 // `source` null runs with no --source, as a user does. Each run names the
-// suite's Codex homes, as a user with more than one home does.
-function installer(command, { source = repoRoot, homes = codexHomes } = {}) {
+// suite's Codex homes, as a user with more than one home does. `from` is the
+// installer to run, this checkout's unless a test names another.
+function installer(command, { source = repoRoot, homes = codexHomes, from = join(repoRoot, "tools/install.mjs") } = {}) {
   const args = [command, ...(source ? ["--source", source] : []), ...homes.flatMap((dir) => ["--codex-home", join(home, dir)]), "--json"];
-  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
+  const r = spawnSync("node", [from, ...args], { cwd: root, env: process.env, encoding: "utf8" });
   return { status: r.status, report: JSON.parse(r.stdout) };
+}
+
+// The installer `npx -y github:<repo>` runs: this checkout's, where npx keeps
+// a package, with the spec npx records two levels above it.
+function npxInstaller(repo) {
+  const dir = join(root, "npx", repo.replace("/", "-"));
+  const pkg = join(dir, "node_modules/orca-pstack");
+  for (const path of ["tools", "plugins"]) cpSync(join(repoRoot, path), join(pkg, path), { recursive: true, filter: (src) => !src.includes("node_modules") });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { "orca-pstack": `github:${repo}` } }));
+  return join(pkg, "tools/install.mjs");
 }
 
 const row = (report, dir) => report.homes.find((h) => h.dir === join(home, dir));
@@ -646,7 +657,6 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     const urls = [
       [origin, `https://github.com/${HOME_REPO}.git`],
       [origin, "https://github.com/someone/orca-pstack.git"],
-      [origin, "https://git.example.test/orca-pstack.git"],
       [untagged, "https://github.com/someone/untagged.git"],
     ];
     writeFileSync(join(root, "gitconfig"), urls.map(([dir, url]) => `[url "file://${dir}"]\n\tinsteadOf = ${url}\n`).join(""));
@@ -708,26 +718,20 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(snapshot()).toEqual(before);
   });
 
-  test("pins a GitHub or Git URL --source too, leaves a local directory unpinned, and leaves a source without the tag as it was", () => {
-    const run = (source, dir) => installer("install", { source, homes: [dir] });
-    for (const [source, dir, url] of [
-      ["someone/orca-pstack", ".codex-fork", "https://github.com/someone/orca-pstack.git"],
-      ["https://git.example.test/orca-pstack.git", ".codex-url", "https://git.example.test/orca-pstack.git"],
-    ]) {
-      const { status, report } = run(source, dir);
-      expect(status).toBe(0);
-      expect(row(report, dir).steps).toEqual([
-        `added the ${MARKETPLACE} marketplace from ${source}`,
-        `pinned the marketplace to ${tag} (was unpinned)`,
-        `installed ${version}`,
-        `trusted hook ${HOOK} (was untrusted)`,
-        TURNED_OFF,
-      ]);
-      expect(marketplace(dir)).toBe(pinned(url));
-    }
+  test("pins a fork's marketplace when the fork's installer runs, leaves a local directory unpinned, and installs nothing from a source without the tag", () => {
+    const fork = installer("install", { source: null, homes: [".codex-fork"], from: npxInstaller("someone/orca-pstack") });
+    expect(fork.status).toBe(0);
+    expect(row(fork.report, ".codex-fork").steps).toEqual([
+      `added the ${MARKETPLACE} marketplace from someone/orca-pstack`,
+      `pinned the marketplace to ${tag} (was unpinned)`,
+      `installed ${version}`,
+      `trusted hook ${HOOK} (was untrusted)`,
+      TURNED_OFF,
+    ]);
+    expect(marketplace(".codex-fork")).toBe(pinned("https://github.com/someone/orca-pstack.git"));
 
     const local = pluginCopy(join(root, "local"));
-    const fromDir = run(local, ".codex-local");
+    const fromDir = installer("install", { source: local, homes: [".codex-local"] });
     expect(fromDir.status).toBe(0);
     expect(row(fromDir.report, ".codex-local").steps).toEqual([
       `added the ${MARKETPLACE} marketplace from ${local}`,
@@ -739,7 +743,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(marketplace(".codex-local")).toBe(`[marketplaces.orca-pstack]\nsource_type = "local"\nsource = "${local}"`);
 
     // Without the release's tag there is nothing to install, nor to trust.
-    const untagged = run("someone/untagged", ".codex-untagged");
+    const untagged = installer("install", { source: null, homes: [".codex-untagged"], from: npxInstaller("someone/untagged") });
     expect(untagged.status).toBe(1);
     const steps = row(untagged.report, ".codex-untagged").steps;
     expect(steps).toHaveLength(2);

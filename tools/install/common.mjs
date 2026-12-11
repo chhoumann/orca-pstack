@@ -40,7 +40,8 @@ const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(pat
 // The GitHub repository npx fetched this installer from, so a fork's own
 // `npx -y github:<owner>/orca-pstack` installs from that fork with no --source.
 // npx writes the spec it was given to the package.json two levels above the
-// package, at <npm cache>/_npx/<hash>/node_modules/orca-pstack.
+// package, at <npm cache>/_npx/<hash>/node_modules/orca-pstack: a GitHub
+// shorthand, or a Git URL such as git+https://github.com/<owner>/<repo>.git.
 const GITHUB_SPEC = /^(?:github:)?([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?(?:#.*)?$/;
 export function npxOrigin(packageRoot) {
   const root = resolve(packageRoot);
@@ -51,7 +52,8 @@ export function npxOrigin(packageRoot) {
   } catch {
     return undefined;
   }
-  return typeof spec === "string" ? spec.match(GITHUB_SPEC)?.[1] : undefined;
+  if (typeof spec !== "string") return undefined;
+  return spec.match(GITHUB_SPEC)?.[1] ?? spec.replace(/^git\+/, "").replace(/#.*$/, "").match(GITHUB_URL)?.[1];
 }
 
 // `--source`, read as both CLIs read it: `owner/repo` is GitHub, a URL or

@@ -614,7 +614,7 @@ describe("--source", () => {
     expect(() => parseSource("./missing", cwd)).toThrow("--source ./missing: not owner/repo, a Git URL, or an existing directory");
   });
 
-  test("is in every fix doctor prints, and a GitHub --source runs that repository's installer", () => {
+  test("is in every fix doctor prints", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy");
     const fixes = (source) => {
       const r = spawnSync(process.execPath, [cli, "doctor", "--source", source, "--json"], {
@@ -625,11 +625,33 @@ describe("--source", () => {
       const { homes } = JSON.parse(r.stdout);
       return homes.flatMap((row) => row.checks.filter((c) => !c.ok && !c.warn).map((c) => `${row.harness} ${c.name}: ${c.fix}`));
     };
-    const fork = "rerun `npx -y github:someone/orca-pstack install --source someone/orca-pstack`";
-    expect(fixes("someone/orca-pstack")).toEqual([`claude installed: ${fork}`, `antigravity installed: ${fork}`]);
     const local = resolve(root);
     const fromDir = `rerun \`npx -y github:chhoumann/orca-pstack install --source ${local}\``;
     expect(fixes(local)).toEqual([`claude installed: ${fromDir}`, `antigravity installed: ${fromDir}`]);
+  });
+
+  // The copies come from this package, so a run that named another
+  // repository would give Codex one plugin and every other agent another.
+  test("a remote --source other than the installer's own repository installs nothing, and names what to run", () => {
+    const bin = fakeBin(join(home, "bin"), "claude");
+    const run = (source) => {
+      const r = spawnSync(process.execPath, [cli, "install", "--source", source, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      return { status: r.status, stdout: r.status === 2 ? r.stdout : "", stderr: r.stderr };
+    };
+    const refused = (source, then) => ({
+      status: 2,
+      stdout: "",
+      stderr: `orca-pstack: --source ${source} is not chhoumann/orca-pstack, where this installer comes from, and the installer copies its own plugin into Claude Code, Antigravity, and OpenCode; ${then}\n`,
+    });
+    expect(run("someone/orca-pstack")).toEqual(refused("someone/orca-pstack", "run its own installer, `npx -y github:someone/orca-pstack install`"));
+    expect(run("https://git.example.test/orca-pstack.git")).toEqual(refused("https://git.example.test/orca-pstack.git", "clone it, then pass that folder as --source"));
+    expect(existsSync(join(home, ".local"))).toBe(false);
+    // Another spelling of the installer's own repository is that repository.
+    expect(run("git@github.com:chhoumann/orca-pstack.git")).toEqual({ status: 0, stdout: "", stderr: "" });
   });
 
   // CONTRIBUTING asks a bug report for doctor's output, and a Git URL can
@@ -830,6 +852,8 @@ describe("npxOrigin", () => {
     expect(npxOrigin(npxCache("github:someone/orca-pstack"))).toBe("someone/orca-pstack");
     expect(npxOrigin(npxCache("github:someone/orca-pstack#v0.1.0"))).toBe("someone/orca-pstack");
     expect(npxOrigin(npxCache("chhoumann/orca-pstack"))).toBe("chhoumann/orca-pstack");
+    expect(npxOrigin(npxCache("git+https://github.com/someone/orca-pstack.git"))).toBe("someone/orca-pstack");
+    expect(npxOrigin(npxCache("git+ssh://git@github.com/someone/orca-pstack.git#v0.1.0"))).toBe("someone/orca-pstack");
   });
 
   test("names nothing for a checkout, a registry spec, or a cache without a record", () => {

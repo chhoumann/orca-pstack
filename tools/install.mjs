@@ -20,11 +20,13 @@
 //
 // A Codex home's orca-pstack marketplace must come from chhoumann/orca-pstack
 // or from this run's --source, which defaults to the repository npx fetched
-// this installer from. A home whose marketplace has another source gets
-// nothing installed and no hook trusted, and doctor fails it with that source.
+// this installer from. A remote --source must be that repository, since the
+// other agents get this package's own plugin. A home whose marketplace has
+// another source gets nothing installed and no hook trusted, and doctor fails
+// it with that source.
 //
 //   npx -y github:chhoumann/orca-pstack <install|update|doctor>
-//     --source <owner/repo|git URL|dir>   plugin source, default the repo npx ran, else chhoumann/orca-pstack
+//     --source <owner/repo|git URL|dir>   plugin source: the repo npx ran (the default, else chhoumann/orca-pstack), or a checkout
 //     --claude-dir <dir>                  the Claude Code copy, default ~/.local/share/orca-pstack/plugin
 //     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex
 //     --gemini-home <dir>                 the Antigravity home, default ~/.gemini
@@ -106,6 +108,13 @@ export async function run(argv, env, home) {
   const packageRoot = fileURLToPath(new URL("..", import.meta.url));
   const origin = npxOrigin(packageRoot) ?? HOME_REPO;
   const source = parseSource(values.source ?? origin, home);
+  // Claude Code, Antigravity, and OpenCode get this package's plugin unless
+  // --source is a folder, so a remote --source must name this package's own
+  // repository, or the copies and Codex would hold different plugins.
+  if (!source.local && source.key !== parseSource(origin, home).key) {
+    const instead = source.repo ? `run its own installer, \`npx -y github:${source.repo} install\`` : "clone it, then pass that folder as --source";
+    throw new Error(`--source ${source.arg} is not ${origin}, where this installer comes from, and the installer copies its own plugin into Claude Code, Antigravity, and OpenCode; ${instead}`);
+  }
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
   const hint = installHint(source);
