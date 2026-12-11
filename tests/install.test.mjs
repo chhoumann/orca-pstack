@@ -354,6 +354,26 @@ describe("Antigravity copy", () => {
     });
   });
 
+  // Rerunning alone would fail the same way.
+  test("a config.json that does not parse fails doctor with a fix that says to mend it first", () => {
+    const gemini = join(home, ".gemini");
+    mkdirSync(join(gemini, "config"), { recursive: true });
+    writeFileSync(join(gemini, "config/config.json"), "{broken");
+    const r = spawnSync(process.execPath, [cli, "doctor", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: fakeBin(join(home, "bin"), "agy"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    expect(JSON.parse(r.stdout).homes.find((row) => row.harness === "antigravity").checks).toEqual([
+      {
+        name: "doctor",
+        ok: false,
+        detail: `${join(gemini, "config/config.json")}: invalid JSON`,
+        fix: `rerun \`npx -y github:chhoumann/orca-pstack install --source ${resolve(root)}\` once the cause above is fixed`,
+      },
+    ]);
+  });
+
   test("doctor reads a config.json that PowerShell wrote with a UTF-8 byte-order mark", () => {
     const target = { dir: join(home, ".gemini") };
     const config = join(target.dir, "config/config.json");
@@ -710,6 +730,28 @@ describe("--source", () => {
     const local = resolve(root);
     const fromDir = `rerun \`npx -y github:chhoumann/orca-pstack install --source ${local}\``;
     expect(fixes(local)).toEqual([`claude installed: ${fromDir}`, `antigravity installed: ${fromDir}`]);
+
+    // A folder whose path a shell would split, quoted so it reads back whole.
+    const spaced = join(home, "plugin source's copy");
+    for (const path of ["plugins", "tools"]) cpSync(join(root, path), join(spaced, path), { recursive: true, filter: (src) => !src.includes("node_modules") });
+    const [fix] = fixes(spaced);
+    const word = fix.match(/--source (.*)`$/)[1];
+    expect(word).toBe(`'${spaced.replace("'", "'\\''")}'`);
+    expect(spawnSync("sh", ["-c", `printf %s ${word}`], { encoding: "utf8" }).stdout).toBe(spaced);
+  });
+
+  test("the text report shortens the home folder only where a path starts with it", () => {
+    const user = join(home, "ho/me");
+    const claudeDir = join(home, "ho/meadow/p");
+    mkdirSync(user, { recursive: true });
+    const r = spawnSync(process.execPath, [cli, "doctor", "--source", root, "--claude-dir", claudeDir], {
+      cwd: home,
+      env: { HOME: user, PATH: fakeBin(join(home, "bin"), "claude"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    expect(r.stdout).toContain(`Claude Code  ${claudeDir}\n`);
+    expect(r.stdout).toContain(`CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  `);
+    expect(r.stdout).toContain("Model sheet  ~/.config/orca-pstack/models.md\n");
   });
 
   // The copies come from this package, so a run that named another
@@ -865,6 +907,40 @@ describe("codex app-server output that is not JSON-RPC", () => {
     writeFileSync(bin, "#!/bin/sh\necho 'token sk-live-123 expired'\nexec cat >/dev/null\n");
     chmodSync(bin, 0o755);
     await expect(AppServer.start({ dir: home, bin })).rejects.toThrow(new Error("codex app-server printed a line that is not JSON-RPC"));
+  });
+});
+
+// A home or plugin path can hold any character, and a pipe can split a
+// character's bytes across two reads.
+describe("a codex app-server reply split inside a character", () => {
+  test("reads back whole", async () => {
+    const bin = join(home, "codex");
+    writeFileSync(
+      bin,
+      `#!/usr/bin/env node
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) >= 0) {
+    const message = JSON.parse(buffer.slice(0, newline));
+    buffer = buffer.slice(newline + 1);
+    if (message.id === undefined) continue;
+    const reply = Buffer.from(JSON.stringify({ id: message.id, result: { path: "/home/jöhn" } }) + "\\n");
+    const cut = reply.indexOf(0xc3) + 1;
+    process.stdout.write(reply.subarray(0, cut));
+    setTimeout(() => process.stdout.write(reply.subarray(cut)), 100);
+  }
+});
+`,
+    );
+    chmodSync(bin, 0o755);
+    const server = await AppServer.start({ dir: home, bin });
+    try {
+      expect(await server.request("config/read", {})).toEqual({ path: "/home/jöhn" });
+    } finally {
+      server.close();
+    }
   });
 });
 

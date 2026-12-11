@@ -161,7 +161,8 @@ export async function run(argv, env, home) {
       if (target.harness === "codex") t3InCodex ||= await t3PstackInCodex(target);
     } catch (err) {
       row.steps = err.steps ?? row.steps;
-      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, hint));
+      // Rerunning alone repeats an error such as a config file that does not parse.
+      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, `${hint} once the cause above is fixed`));
     }
   }
   const sheet = sheetPath(env, home);
@@ -207,8 +208,12 @@ export function render({ command, version, source, homes, sheet, orca, failed, w
       (failed ? `${count(failed, "check")} failed` : "Every check passes") +
       (warnings ? `, ${count(warnings, "warning")}.` : "."),
   );
-  return lines.join("\n").replaceAll(home, "~");
+  return lines.join("\n").replace(homePath(home), "~");
 }
+
+// The home folder where it starts a path and ends at a separator, and not
+// inside single quotes, where a shell would not expand the ~.
+const homePath = (home) => new RegExp(`(?<=^|[\\s=\`"(:;])${home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[/\\\\]|$|[\\s\`"),:;])`, "gm");
 
 // npx runs the bin through a symlink, so compare real paths.
 const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : null;

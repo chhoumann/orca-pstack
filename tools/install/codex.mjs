@@ -45,6 +45,7 @@ import {
   runCli,
   sameNameChecks,
   sameNameSkill,
+  shellWord,
   treeDiff,
   trustedOnly,
   updated,
@@ -105,6 +106,8 @@ export class AppServer {
     this.proc.stdin.on("error", failAll);
     this.proc.on("exit", (code) => failAll(new Error(`codex app-server exited with ${code}`)));
     let buffer = "";
+    // Decoded as a stream, so a character whose bytes two reads split stays whole.
+    this.proc.stdout.setEncoding("utf8");
     this.proc.stdout.on("data", (chunk) => {
       buffer += chunk;
       let newline;
@@ -227,7 +230,8 @@ function isPinned(hook, pin) {
   const entries = Object.entries(JSON.parse(text).hooks).flatMap(([event, groups]) =>
     groups.flatMap((group) => group.hooks.map((entry) => ({ event, matcher: group.matcher ?? null, entry }))),
   );
-  const expand = (line) => unix(line.replaceAll("${CLAUDE_PLUGIN_ROOT}", root));
+  // A function, so a `$'` or `$&` in the path is not a replacement pattern.
+  const expand = (line) => unix(line.replaceAll("${CLAUDE_PLUGIN_ROOT}", () => root));
   return entries.some(
     ({ event, matcher, entry }) =>
       event[0].toLowerCase() + event.slice(1) === hook.eventName &&
@@ -324,7 +328,7 @@ async function converge(home, { source, trusted, version, skills, codexHook, plu
     const cache = join(cacheDir(home.dir), version);
     const diff = treeDiff(cache, releaseTree(before.marketplace, tag, pluginRoot));
     if (!diff) return;
-    const codex = `CODEX_HOME=${home.dir} codex plugin`;
+    const codex = `CODEX_HOME=${shellWord(home.dir)} codex plugin`;
     throw new Error(
       `${join(cache, diff)} is not the ${tag} release's, so the installer trusts no hook in this plugin; ` +
         `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
@@ -470,7 +474,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
     const good = (h) => h.trustStatus === "trusted" && isPinned(h, codexHook);
     const newer = pinnedNewer(state.marketplace, version);
     return [
-      marketplaceCheck(state.sources, { source, trusted }, `remove it with \`CODEX_HOME=${home.dir} codex plugin marketplace remove ${MARKETPLACE}\``),
+      marketplaceCheck(state.sources, { source, trusted }, `remove it with \`CODEX_HOME=${shellWord(home.dir)} codex plugin marketplace remove ${MARKETPLACE}\``),
       pinCheck(state.marketplace, `v${version}`, hint),
       newer
         ? check("installed", false, `${installed}, newer than this installer's ${version}`, newerFix(state.marketplace.ref.replace(/^v/, "")), true)

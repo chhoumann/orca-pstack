@@ -66,11 +66,16 @@ export function parseSource(text, home) {
   return { ...directory(path), arg: path, local: path };
 }
 
+// A word of a POSIX shell command: as it is when the shell reads it back as
+// itself, else in single quotes, so a path with a space, or a label from a
+// config file, is one argument and never more of the command.
+export const shellWord = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+
 // The command that reruns this install from `source`. A GitHub source is a
 // copy of this repository, so its own installer converges on its version.
 export function installHint(source) {
   if (source.key === github(HOME_REPO).key) return "rerun `npx -y github:chhoumann/orca-pstack install`";
-  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${source.arg}\``;
+  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${shellWord(source.arg)}\``;
 }
 
 // The source a Codex home records for a marketplace. A kind the installer
@@ -98,7 +103,7 @@ export function marketplaceCheck(sources, { source, trusted }, remove) {
       "marketplace",
       false,
       `${labels}, which is neither ${HOME_REPO} nor --source`,
-      `if you trust it, rerun with --source ${foreign[0].label}; otherwise ${remove}, then ${hint}`,
+      `if you trust it, rerun with --source ${shellWord(foreign[0].label)}; otherwise ${remove}, then ${hint}`,
     );
   }
   const elsewhere = !sources.some((s) => s.key === source.key);

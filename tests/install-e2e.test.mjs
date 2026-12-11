@@ -451,6 +451,20 @@ describe.skipIf(!enabled)("the installer, on a plugin a counterfeit marketplace 
   });
 });
 
+// The installer compares the hook's command with its hooks file, read with
+// the plugin's path in place of ${CLAUDE_PLUGIN_ROOT}, and a $' in that path
+// is a replacement pattern to String.prototype.replaceAll.
+describe.skipIf(!enabled)("the installer, on a Codex home whose path holds $'", () => {
+  isolate(["codex $' home"]);
+
+  test("trusts the hook, and it routes", async () => {
+    const { status, report } = installer("install");
+    expect(failing(codexChecks(report))).toEqual([]);
+    expect(status).toBe(0);
+    expect((await probe(join(home, "codex $' home"))).routedMessages).toBe(1);
+  });
+});
+
 // A bug report pastes doctor's output, and a marketplace URL in config.toml
 // can carry a token.
 describe.skipIf(!enabled)("the installer, on a marketplace URL that carries credentials", () => {
