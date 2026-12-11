@@ -25,7 +25,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseEntry, roleEntries, sheetPath, workerArgs } from "../../setup-pstack/scripts/orca-sheet.mjs";
+import { parseEntry, readSheet, roleEntries, sheetPath, workerArgs } from "../../setup-pstack/scripts/orca-sheet.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const models = JSON.parse(readFileSync(join(here, "../../../models.json"), "utf8"));
@@ -130,8 +130,10 @@ export function placementArgs(placement, seat, { base, name, setup }) {
 
 async function start(opts) {
   const placement = opts.placement ?? "current";
+  // The machine's sheet may be missing, and then every role runs on its default.
+  // A sheet named with --sheet must be there.
   const sheetFile = opts.sheet ?? sheetPath();
-  const sheet = existsSync(sheetFile) ? readFileSync(sheetFile, "utf8") : null;
+  const sheet = opts.sheet || existsSync(sheetFile) ? readSheet(sheetFile) : null;
   // Orca bases a new worktree on the repo's default branch, never on HEAD
   // (docs/SPIKES.md, S2), so a child gets this checkout's commit unless told otherwise.
   const base = opts.base ?? (placement === "new-child" ? git(process.cwd(), ["rev-parse", "HEAD"]) : undefined);

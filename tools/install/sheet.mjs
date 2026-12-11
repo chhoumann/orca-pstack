@@ -1,8 +1,8 @@
 // The model sheet: one per machine, written by /setup-pstack. The installer
 // only checks it, and orca-pstack never wrote a copy or a link anywhere else.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 
-import { checkSheetFull, parseSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { checkSheetFull, parseSheet, readSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { check } from "./common.mjs";
 
 export { sheetPath } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
@@ -13,7 +13,7 @@ export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
   if (!existsSync(path)) return [check("model sheet", true, "none, so every role runs on its default")];
   let text;
   try {
-    text = readFileSync(path, "utf8");
+    text = readSheet(path);
   } catch (err) {
     return [check("model sheet", false, `unreadable: ${err.message}`, SETUP_HINT)];
   }

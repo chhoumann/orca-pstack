@@ -5,8 +5,8 @@
 // entry maps one to one onto `orca orchestration worker-start --agent <agentId>
 // --model <modelId> [--effort <level>]`, so this file is the only place the
 // grammar lives: the generator checks the models.json tiers with it, fanout
-// resolves a role with it, and setup-pstack checks a sheet against the catalog
-// detect-models.mjs wrote.
+// resolves a role with it, and setup-pstack and the installer's doctor check a
+// sheet with it, the doctor without a catalog.
 //
 //   node orca-sheet.mjs <sheet.md> <catalog.json>
 //
@@ -29,27 +29,30 @@ const LEVELS = new Set(["minimal", ...LADDER]);
 // (docs/SPIKES.md, S3), so its entries carry the level in the model ID.
 export const LEVEL_IN_MODEL_ID = new Set(["antigravity"]);
 
-// Throws on a malformed entry; returns null for an inherit alias.
+// Throws on a malformed entry; returns null for an inherit alias. Spaces and
+// tabs separate an entry's parts, and each part of a model ID starts with a
+// letter or a digit, so no entry reaches worker-start as a flag.
 export function parseEntry(text) {
-  const [target, ...pairs] = text.trim().split(/\s+/);
+  const shown = text.replace(/^[ \t]+|[ \t]+$/g, "");
+  const [target, ...pairs] = shown.split(/[ \t]+/);
   if (INHERIT.includes(target)) {
-    if (pairs.length) throw new Error(`"${text.trim()}": ${target} takes no options`);
+    if (pairs.length) throw new Error(`"${shown}": ${target} takes no options`);
     return null;
   }
-  const match = target.match(/^([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9._@:-]+(?:\/[A-Za-z0-9._@:-]+)*)$/);
-  if (!match) throw new Error(`"${text.trim()}" does not start with <agentId>/<modelId>`);
+  const match = target.match(/^([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._@:-]*(?:\/[A-Za-z0-9][A-Za-z0-9._@:-]*)*)$/);
+  if (!match) throw new Error(`"${shown}" does not start with <agentId>/<modelId>`);
   let effort = null;
   for (const pair of pairs) {
     const option = pair.match(/^effort=([a-z]+)$/);
-    if (!option) throw new Error(`"${text.trim()}": "${pair}" is not effort=<level>`);
-    if (effort) throw new Error(`"${text.trim()}" sets effort twice`);
+    if (!option) throw new Error(`"${shown}": "${pair}" is not effort=<level>`);
+    if (effort) throw new Error(`"${shown}" sets effort twice`);
     effort = option[1];
   }
   if (effort && !LEVELS.has(effort)) {
-    throw new Error(`"${text.trim()}": effort=${effort} is not one of ${[...LEVELS].join(", ")} (no role runs above xhigh)`);
+    throw new Error(`"${shown}": effort=${effort} is not one of ${[...LEVELS].join(", ")} (no role runs above xhigh)`);
   }
   if (effort && LEVEL_IN_MODEL_ID.has(match[1])) {
-    throw new Error(`"${text.trim()}": ${match[1]} takes the level in the model ID, such as antigravity/gemini-4-neon-xhigh, not effort=`);
+    throw new Error(`"${shown}": ${match[1]} takes the level in the model ID, such as antigravity/gemini-4-neon-xhigh, not effort=`);
   }
   return { agent: match[1], model: match[2], effort };
 }
@@ -84,17 +87,25 @@ export function panelFamilies(entries) {
   return new Set(entries.filter(Boolean).map((e) => family(e.model)));
 }
 
+// The sheet's text, decoded as the session-start hooks decode it: UTF-16 LE
+// after that byte-order mark, which Windows PowerShell 5.1's `>` writes, else
+// UTF-8, without a leading byte-order mark.
+export function readSheet(path) {
+  const bytes = readFileSync(path);
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+  return bytes.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
+}
+
 // Every line but blank lines and `#` headings, as `{ line, key, value }`, with
-// no key or value when the line is not exactly `<key>: <value>`.
-export function parseSheet(markdown) {
-  return markdown
-    .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .flatMap((line, i) => {
-      if (line.trim() === "" || line.startsWith("#")) return [];
-      const match = line.match(/^([a-z][a-z ,-]*[a-z]): (\S(?:.*\S)?)$/);
-      return [{ line: i + 1, key: match?.[1], value: match?.[2] }];
-    });
+// no key or value when the line is not exactly `<key>: <value>`. A line ends
+// at LF, and one CR at its end is dropped.
+export function parseSheet(text) {
+  return text.split("\n").flatMap((raw, i) => {
+    const line = raw.replace(/\r$/, "");
+    if (/^[ \t]*$/.test(line) || line.startsWith("#")) return [];
+    const match = line.match(/^([a-z][a-z ,-]*[a-z]): (\S(?:.*\S)?)$/);
+    return [{ line: i + 1, key: match?.[1], value: match?.[2] }];
+  });
 }
 
 // The machine's sheet path. There is one sheet per machine and no fallback in
@@ -105,12 +116,21 @@ export function sheetPath(env = process.env, home = homedir()) {
 }
 
 // The entries a role resolves to: its sheet line when the sheet has one,
-// else its tier default.
+// else its tier default. A sheet the checker refuses resolves no role, since a
+// line it cannot read may be the one meant for this role, and the default
+// would then run a model the user did not choose.
 export function roleEntries(sheetText, models, roleName) {
   const role = models.roles.find((r) => r.role === roleName || r.alias === roleName);
   if (!role) throw new Error(`"${roleName}" is not a pstack role; the roles are ${models.roles.map((r) => `"${r.role}"`).join(", ")}`);
-  // A line that does not parse has no key, and a role with no alias has none either.
-  const line = sheetText === null ? undefined : parseSheet(sheetText).find((l) => l.key && (l.key === role.role || l.key === role.alias));
+  let line;
+  if (sheetText !== null) {
+    const sheet = parseSheet(sheetText);
+    const problems = checkSheet(sheet, { roles: models.roles, defaults: models.tiers, catalog: null, retired: models.retired });
+    if (problems.length) {
+      throw new Error(`the model sheet has problems, so no role resolves from it until they are fixed. Edit the sheet, or rerun setup-pstack:\n${problems.map((p) => `  ${p}`).join("\n")}`);
+    }
+    line = sheet.find((l) => l.key === role.role || l.key === role.alias);
+  }
   const texts = line ? line.value.split(",") : [models.tiers[role.tier]].flat();
   return texts.map((t) => ({ text: t.trim(), entry: parseEntry(t) }));
 }
@@ -168,7 +188,7 @@ export function checkSheetFull(sheet, { roles, defaults, catalog, retired = [] }
       warnings.push(...found.warnings.map((w) => `${key}: ${w}`));
       if (!found.problems.length) runnable.push({ ...entry, model: found.resolvedModel ?? entry.model });
     }
-    const targets = texts.map((t) => t.trim()).filter((t) => !INHERIT.includes(t));
+    const targets = entries.filter(Boolean).map((e) => `${e.agent}/${e.model} ${e.effort}`);
     if (new Set(targets).size < targets.length) problems.push(`${key}: lists the same target twice`);
     if (isList) {
       const families = panelFamilies(runnable);
@@ -241,7 +261,7 @@ if (invoked === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   const { roles, tiers, retired } = JSON.parse(readFileSync(new URL("../../../models.json", import.meta.url), "utf8"));
-  const { problems, warnings } = checkSheetFull(parseSheet(readFileSync(sheetArg, "utf8")), {
+  const { problems, warnings } = checkSheetFull(parseSheet(readSheet(sheetArg)), {
     roles,
     defaults: tiers,
     catalog: JSON.parse(readFileSync(catalogPath, "utf8")),
