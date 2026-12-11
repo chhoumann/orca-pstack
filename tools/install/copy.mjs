@@ -1,6 +1,6 @@
 // A plugin copy the installer owns: a whole tree swapped in by rename, so a
 // session never loads half a plugin and files a release dropped do not linger.
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { check, pluginIntact, readJson, tempBeside } from "./common.mjs";
@@ -59,9 +59,11 @@ export function writeCopy(path, { pluginRoot, version, skills, manifest, files =
   if (before === version && copyIntact(path, { pluginRoot, skills, manifest, files, extra })) return [];
   mkdirSync(dirname(path), { recursive: true });
   const fresh = tempBeside(path);
-  cpSync(pluginRoot, fresh, { recursive: true });
+  // cpSync copies a link as a link, so copy the folder a linked root names.
+  cpSync(realpathSync(pluginRoot), fresh, { recursive: true });
   for (const [file, text] of Object.entries(extra)) writeFileSync(join(fresh, file), text);
-  const old = existsSync(path) ? tempBeside(path) : undefined;
+  // lstat, because existsSync calls a link to a folder that is gone absent.
+  const old = lstatSync(path, { throwIfNoEntry: false }) ? tempBeside(path) : undefined;
   if (old) renameSync(path, old);
   renameSync(fresh, path);
   if (old) rmSync(old, { recursive: true, force: true });
