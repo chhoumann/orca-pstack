@@ -27,7 +27,7 @@ const COMMANDS = {
   antigravity: JSON.parse(antigravityHooksFile("darwin"))["orca-pstack"].SessionStart[0].command,
 };
 
-const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "26f15a8b-a27d-4bf4-8453-cae0560bbc29", ORCA_STRUCTURED_SESSION: "1", CLAUDE_CODE_ENTRYPOINT: "orca" };
+const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "00000000-0000-4000-8000-000000000001", ORCA_STRUCTURED_SESSION: "1", CLAUDE_CODE_ENTRYPOINT: "orca" };
 const ORCA_PANE = { ORCA_PANE_KEY: "tab-1:leaf-1", ORCA_WORKTREE_ID: "repo::/work" };
 
 const OPENCODE_SESSION = fileURLToPath(new URL("fixtures/opencode-session.mjs", import.meta.url));
