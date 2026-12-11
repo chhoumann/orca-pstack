@@ -679,6 +679,21 @@ describe("the CLI", () => {
     for (const harness of Object.keys(folders)) expect(installed(after, harness)).toEqual({ name: "installed", ok: true, detail: version });
   });
 
+  // A newcomer can run doctor before install, with Codex on PATH but never
+  // run, so no Codex home exists yet. Codex refuses to start on a CODEX_HOME
+  // that does not exist, and doctor must not start it there.
+  test("doctor on a Codex home that does not exist yet says it is not installed", () => {
+    const bin = fakeBin(join(home, "bin"), "codex");
+    const r = spawnSync(process.execPath, [cli, "doctor", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    const codex = JSON.parse(r.stdout).homes.find((h) => h.harness === "codex");
+    expect(codex.checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.detail}`)).toEqual([`installed: not installed, since ${join(home, ".codex")} does not exist`]);
+    expect(existsSync(join(home, ".codex"))).toBe(false);
+  });
+
   test("a bad command prints the usage and exits 2", () => {
     const r = spawnSync(process.execPath, [join(root, "tools/install.mjs"), "uninstall"], { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } });
     expect(r.status).toBe(2);

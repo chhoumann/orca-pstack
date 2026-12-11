@@ -69,7 +69,7 @@ async function turnOff(server) {
 }
 
 // Whether t3-pstack is on in this home, so Orca's Codex arguments must turn it off.
-export const t3PstackInCodex = (home) => withServer(home, async (server) => (await configured(server)).t3);
+export const t3PstackInCodex = (home) => existsSync(home.dir) && withServer(home, async (server) => (await configured(server)).t3);
 
 // A JSON-RPC client over `codex app-server` stdio.
 export class AppServer {
@@ -361,8 +361,11 @@ async function trustHooks(server, trusted, pin) {
   return pending.map((h) => `trusted hook ${h.key} (was ${h.trustStatus})`);
 }
 
+// Codex refuses to start on a CODEX_HOME that does not exist, as on a machine
+// where Codex never ran, so doctor reads such a home as not installed.
 export async function doctorCodex(home, { source, trusted, version, skills, codexHook }) {
   const hint = installHint(source);
+  if (!existsSync(home.dir)) return [check("installed", false, `not installed, since ${home.dir} does not exist`, hint)];
   return withServer(home, async (server) => {
     const state = await pluginState(server, home.dir, skills);
     const { enabled: inConfig } = await configured(server);
