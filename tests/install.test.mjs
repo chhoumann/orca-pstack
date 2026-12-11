@@ -647,6 +647,15 @@ describe("model sheet", () => {
     expect(unchecked).toMatchObject({ name: "model sheet entries not checked", ok: false, warn: true });
     expect(unchecked.detail).toContain(`bug-fix: claude/claude-fable-5-2: Claude Code's model list does not name "claude-fable-5-2"`);
   });
+
+  // Codex names a plugin's skill with `$`, and OpenCode names it bare.
+  test("a failing sheet's fix names setup-pstack as each agent invokes it", () => {
+    writeFileSync(join(home, "models.md"), "bug-fix: claudeAgent/claude-opus-5-5 effort=xhigh\n");
+    const [c] = doctorSheet(join(home, "models.md"), opts);
+    expect(c.fix).toContain("/orca-pstack:setup-pstack on Claude Code and Antigravity");
+    expect(c.fix).toContain("$orca-pstack:setup-pstack on Codex");
+    expect(c.fix).toContain("setup-pstack on OpenCode");
+  });
 });
 
 describe("a Codex home's marketplace source", () => {

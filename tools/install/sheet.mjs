@@ -7,7 +7,9 @@ import { check } from "./common.mjs";
 
 export { sheetPath } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 
-const SETUP_HINT = "run /orca-pstack:setup-pstack in an Orca chat";
+// Each agent names a plugin's skill its own way, as the README says.
+const SETUP_HINT =
+  "run setup-pstack in an Orca chat: /orca-pstack:setup-pstack on Claude Code and Antigravity, $orca-pstack:setup-pstack on Codex, setup-pstack on OpenCode";
 
 export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
   if (!existsSync(path)) return [check("model sheet", true, "none, so every role runs on its default")];
