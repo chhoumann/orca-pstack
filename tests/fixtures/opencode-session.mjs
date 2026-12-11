@@ -10,8 +10,10 @@
 //
 //   bun opencode-session.mjs <plugin module> <1|2> <config JSON> <steps JSON>
 //
-// A step is { session: <id> }, one request in that session, or
-// { sheet: <text> }, which writes the machine's sheet before the next request.
+// A step is { session: <id> }, one request in that session, with
+// `parent: <id>` for a subagent's session, or { sheet: <text> }, which writes
+// the machine's sheet before the next request. Each major's session lookup
+// answers with the parent as OpenCode 1.19.6 and 2.5.1 do (docs/OPENCODE.md).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -19,11 +21,14 @@ import { pathToFileURL } from "node:url";
 const [module, major, configJson, stepsJson] = process.argv.slice(2);
 const { default: plugin } = await import(pathToFileURL(module).href);
 const config = JSON.parse(configJson);
+const steps = JSON.parse(stepsJson);
+const parents = Object.fromEntries(steps.filter((step) => step.parent).map((step) => [step.session, step.parent]));
+const session = (id) => ({ id, ...(parents[id] && { parentID: parents[id] }) });
 const skills = [];
 let hooks;
 let transform;
 if (major === "1") {
-  hooks = await plugin.server({});
+  hooks = await plugin.server({ client: { session: { get: async ({ path }) => ({ data: session(path.id) }) } } });
   await plugin.setup({ skill: { transform: () => Promise.reject(new Error("setup used ctx.skill on OpenCode 1")) } });
   await hooks.config?.(config);
   transform = hooks["experimental.chat.system.transform"];
@@ -31,7 +36,7 @@ if (major === "1") {
   hooks = {};
   try {
     await plugin.setup({
-      session: { hook: async (name, callback) => (hooks[name] = callback) },
+      session: { hook: async (name, callback) => (hooks[name] = callback), get: async ({ sessionID }) => session(sessionID) },
       skill: { transform: async (edit) => edit({ add: (skill) => skills.push(skill) }) },
     });
   } catch (err) {
@@ -48,7 +53,7 @@ if (major === "1") {
     });
 }
 const systems = [];
-for (const step of JSON.parse(stepsJson)) {
+for (const step of steps) {
   if ("sheet" in step) {
     const sheet = join(process.env.HOME, ".config/orca-pstack/models.md");
     mkdirSync(dirname(sheet), { recursive: true });

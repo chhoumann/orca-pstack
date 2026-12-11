@@ -43,10 +43,13 @@ function sessionStartText() {
 }
 
 // One text per session, read when it starts, so the system prompt stays the
-// same for the whole session.
+// same for the whole session. A session with a parent, which OpenCode's task
+// (1.x) or subagent (2.x) tool starts, gets none: it is the chat's delegate,
+// as a Claude Code subagent gets no SessionStart text. With the text, such a
+// subagent entered poteto-mode and started Orca workers of its own.
 const texts = new Map();
-function textFor(sessionID) {
-  if (!texts.has(sessionID)) texts.set(sessionID, sessionStartText());
+function textFor(sessionID, parentOf) {
+  if (!texts.has(sessionID)) texts.set(sessionID, parentOf(sessionID).then((parent) => (parent ? "" : sessionStartText())));
   return texts.get(sessionID);
 }
 
@@ -64,7 +67,7 @@ function skills() {
   });
 }
 
-const server = async () => {
+const server = async ({ client }) => {
   if (!inOrca(process.env)) return {};
   return {
     config: async (config) => {
@@ -72,7 +75,7 @@ const server = async () => {
       config.skills.paths = [...(config.skills.paths ?? []), join(root, "skills")];
     },
     "experimental.chat.system.transform": async ({ sessionID }, output) => {
-      const text = textFor(sessionID);
+      const text = await textFor(sessionID, async (id) => (await client.session.get({ path: { id } })).data.parentID);
       if (text) output.system.push(text);
     },
   };
@@ -81,8 +84,8 @@ const server = async () => {
 const setup = async (ctx) => {
   if (!ctx.session || !inOrca(process.env)) return;
   await ctx.skill.transform((editor) => skills().forEach((skill) => editor.add(skill)));
-  await ctx.session.hook("context", (event) => {
-    const text = textFor(event.sessionID);
+  await ctx.session.hook("context", async (event) => {
+    const text = await textFor(event.sessionID, async (sessionID) => (await ctx.session.get({ sessionID })).parentID);
     if (text) event.system.push({ type: "text", text });
   });
 };
