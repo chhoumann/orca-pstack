@@ -628,21 +628,21 @@
     },
     {
       "pattern": "In `check` mode pass `--status-only`.",
-      "replacement": "In `check` mode pass `--status-only --timeout 120 --max-query-errors 2`, which returns inside the 600-second tool cap.",
-      "rationale": "check mode bounds the watcher's timeout and query errors, so one read returns inside the 600-second tool cap",
+      "replacement": "In `check` mode pass `--status-only --max-query-errors 2`. It reads once and retries a failed read once, after 60 seconds, so it returns well inside the 600 seconds a Claude Code shell call may run.",
+      "rationale": "check mode allows one retry, whose 60-second backoff keeps one status read inside Claude Code's 600-second shell maximum. A --timeout would add nothing: the watcher's deadline bounds only its sleeps, and a status read sleeps only to retry.",
       "files": "^skills/poteto-mode/playbooks/"
     },
     {
       "pattern": "status comes from the mode's watcher at `scripts/watch-pr/watch-pr`.",
       "files": "^skills/poteto-mode/playbooks/",
-      "replacement": "status comes from the mode's watcher at `<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr`. `drive` runs as a loop inside the turn: run the watcher with `--timeout 540` and the shell's own timeout above 540 seconds and under the 600-second tool cap, act on its verdict, and run it again. Report and stop when the verdict's head SHA, kind, and reason have not changed for two hours, or after three hours in all. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) needs a person, so report it and stop the loop instead of rerunning the watcher. A leaf worker neither watches nor loops: it reports the wait to the agent that started it.",
-      "rationale": "Orca form: drive loops the watcher inside the turn under the 600-second tool cap, and a skill-relative path does not resolve from the project directory."
+      "replacement": "status comes from the mode's watcher at `<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr`. `drive` runs as a loop inside the turn: run the watcher with `--timeout 540` and the shell's own timeout above 540 seconds and at most 600, the longest a Claude Code shell call may run, act on its verdict, and run it again. Report and stop when the verdict's head SHA, kind, and reason have not changed for two hours, or after three hours in all. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) needs a person, so report it and stop the loop instead of rerunning the watcher. A leaf worker neither watches nor loops: it reports the wait to the agent that started it.",
+      "rationale": "Orca form: drive loops the watcher inside the turn, and a skill-relative path does not resolve from the project directory. The 600 seconds are the longest a Claude Code shell call may run. The watcher sleeps no later than its --timeout and overruns it only by its last read, which took 2.8 seconds for one PR and 5.6 seconds for a two-PR stack when measured, so 540 leaves that read room. The two- and three-hour stops are policy, not a measured bound: they keep one turn from looping without end on a PR that does not move."
     },
     {
       "pattern": "`scripts/watch-pr/watch-pr --queued-stack` under `/loop` until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher.",
       "files": "^skills/poteto-mode/playbooks/",
-      "replacement": "`<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr --queued-stack` as a loop inside the turn until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher. Run it with `--timeout 540` and the shell's own timeout above 540 seconds and under the 600-second tool cap, check the ceiling after each return, and report and stop after three hours. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) means the next PR needs a person, so report it, stop the loop, and hand back instead of rerunning the watcher.",
-      "rationale": "Orca form: Cursor's /loop does not exist on Orca, so the watcher loops inside the turn; a skill-relative path does not resolve from the project directory."
+      "replacement": "`<plugin root>/skills/poteto-mode/scripts/watch-pr/watch-pr --queued-stack` as a loop inside the turn until it reports `COMPLETE` at the ceiling. Pass the run's PR numbers, bottom-to-top, in `--stack-prs`, and pass the same list each time you restart the watcher. Run it with `--timeout 540` and the shell's own timeout above 540 seconds and at most 600, the longest a Claude Code shell call may run, check the ceiling after each return, and report and stop after three hours. A `BLOCKER` with reason `review-required` or `merge-blocked` (exit 6) means the next PR needs a person, so report it, stop the loop, and hand back instead of rerunning the watcher.",
+      "rationale": "Orca form: Cursor's /loop does not exist on Orca, so the watcher loops inside the turn; a skill-relative path does not resolve from the project directory. The 540 and 600 seconds follow the drive loop's reasons. The three-hour stop is policy, not a measured bound."
     },
     {
       "pattern": "Merge it once its checks pass and its verdict survives.",

@@ -7,7 +7,11 @@ import type * as T from "./types.ts";
 // viewer has commented, reviewed, or reacted for the settle window since the
 // review was triggered: the push, the PR opening, or its last ready for review.
 // An eyes reaction, the common "reviewing now" signal, holds READY until this
-// many seconds after that start.
+// many seconds after that start. Both defaults, this cap and the 300-second
+// window cli.ts gives --settle, are carried from the port's first release
+// with no derivation yet. The one measurement: the Codex review bot posted 63
+// to 149 seconds after its eyes reaction on three PRs, and removed the
+// reaction minutes later.
 export const EYES_HOLD_CAP_SECONDS = 1_800;
 
 /** One comment, review, or reaction; `at` is its latest create or edit. */
