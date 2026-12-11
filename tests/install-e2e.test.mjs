@@ -79,10 +79,10 @@ function sh(bin, args, env = {}) {
 
 // `source` null runs with no --source, as a user does. Each run names the
 // suite's Codex homes, as a user with more than one home does.
-function installer(command, { source = repoRoot, homes = codexHomes } = {}) {
+function installer(command, { source = repoRoot, homes = codexHomes, timeout } = {}) {
   const args = [command, ...(source ? ["--source", source] : []), ...homes.flatMap((dir) => ["--codex-home", join(home, dir)]), "--json"];
-  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
-  return { status: r.status, report: JSON.parse(r.stdout) };
+  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8", timeout });
+  return { status: r.status, signal: r.signal, report: r.signal ? null : JSON.parse(r.stdout) };
 }
 
 const row = (report, dir) => report.homes.find((h) => h.dir === join(home, dir));
@@ -441,6 +441,30 @@ describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
   }, 600_000);
+});
+
+// Signed in to ChatGPT, Codex adds OpenAI's remote plugin catalog to its plugin
+// list, and that reply took 60.7 to 177.9 seconds on Codex 0.177.1.
+describe.skipIf(!enabled)("the installer, on a Codex home signed in to ChatGPT", () => {
+  isolate([".codex"]);
+
+  beforeAll(() => {
+    const codex = join(root, "bin", "codex");
+    rmSync(codex);
+    writeFileSync(codex, `#!/bin/sh\nREAL_CODEX='${TOOLS.codex}' exec node '${join(repoRoot, "tests/fixtures/codex-signed-in.mjs")}' "$@"\n`, { mode: 0o755 });
+  });
+
+  // A run of each command here took under 2 seconds, and the remote
+  // catalog's reply 60.7 to 177.9 seconds, so a run still going at 30 seconds
+  // is waiting on the catalog.
+  test("install and doctor never wait on the remote plugin catalog", () => {
+    for (const command of ["install", "doctor"]) {
+      const { status, signal, report } = installer(command, { timeout: 30_000 });
+      expect(signal, `${command} still waited on codex app-server after 30 s`).toBeNull();
+      expect(failing(codexChecks(report))).toEqual([]);
+      expect(status).toBe(0);
+    }
+  }, 300_000);
 });
 
 // Git marketplaces, served from repositories in the throwaway root: the global
