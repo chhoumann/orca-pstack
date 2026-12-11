@@ -4,9 +4,9 @@
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
@@ -573,5 +573,27 @@ describe("the CLI", () => {
     const r = spawnSync(process.execPath, [join(root, "tools/install.mjs"), "uninstall"], { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("usage: orca-pstack <install|update|doctor>");
+  });
+
+  // A link at a copy's path to a folder that is gone, such as a checkout the
+  // user linked there and later deleted.
+  test("install replaces a link at a copy's path whose target is gone, and leaves no temp copy beside it", () => {
+    const bin = fakeBin(join(home, "bin"), "claude", "agy", "opencode");
+    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".gemini/config/plugins/orca-pstack"), join(home, ".config/opencode/orca-pstack")];
+    for (const path of copies) {
+      mkdirSync(dirname(path), { recursive: true });
+      symlinkSync(join(home, "gone"), path);
+    }
+    const r = spawnSync(process.execPath, [cli, "install", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    const failed = JSON.parse(r.stdout).homes.flatMap((row) => row.checks.filter((c) => !c.ok && !c.warn).map((c) => `${row.harness} ${c.name}: ${c.detail}`));
+    expect(failed).toEqual([]);
+    for (const path of copies) {
+      expect(lstatSync(path).isDirectory()).toBe(true);
+      expect(readdirSync(dirname(path)).filter((name) => name.endsWith(".orca-pstack.tmp"))).toEqual([]);
+    }
   });
 });
