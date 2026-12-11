@@ -31,9 +31,9 @@ const entryPath = (target) => join(target.dir, "plugins", `${NAME}.js`);
 export const entryFile = (copy) => `export { default } from ${JSON.stringify(pathToFileURL(join(copy, "hooks", "opencode.mjs")).href)};\n`;
 const layout = (pluginRoot, skills) => ({ pluginRoot, skills, manifest: MANIFEST, files: PLUGIN_FILES });
 
-export function installOpenCode(target, { pluginRoot, version, skills }) {
+export function installOpenCode(target, { pluginRoot, version, skills, allowDowngrade }) {
   const copy = copyPath(target);
-  const steps = writeCopy(copy, { version, ...layout(pluginRoot, skills) });
+  const steps = writeCopy(copy, { version, allowDowngrade, ...layout(pluginRoot, skills) });
   const entry = entryPath(target);
   // A folder that is not a copy stays as it is, and the entry never points at it.
   if (!ownsCopy(copy, MANIFEST) || (existsSync(entry) && readFileSync(entry, "utf8") === entryFile(copy))) return steps;

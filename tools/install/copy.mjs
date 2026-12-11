@@ -3,7 +3,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { check, pluginIntact, readJson, tempBeside } from "./common.mjs";
+import { check, keptNewer, newerFix, newerThan, pluginIntact, readJson, tempBeside } from "./common.mjs";
 
 export const NAME = "orca-pstack";
 
@@ -34,6 +34,9 @@ export function installedCheck(path, { version, hint, ...layout }) {
   const installed = copiedVersion(path, layout.manifest);
   const whole = copyIntact(path, layout);
   const owned = ownsCopy(path, layout.manifest);
+  if (owned && installed && newerThan(installed, version)) {
+    return check("installed", false, `${installed}, newer than this installer's ${version}`, newerFix(installed), true);
+  }
   return check(
     "installed",
     owned && installed === version && whole,
@@ -53,9 +56,10 @@ export function installedCheck(path, { version, hint, ...layout }) {
 // Converge `path` on this run's plugin. `extra` maps a copy-relative file to
 // the text the installer writes there over the plugin's own. A folder that is
 // not a copy stays as it is, and doctor says to move it.
-export function writeCopy(path, { pluginRoot, version, skills, manifest, files = [], extra = {} }) {
+export function writeCopy(path, { pluginRoot, version, skills, manifest, files = [], extra = {}, allowDowngrade = false }) {
   if (!ownsCopy(path, manifest)) return [];
   const before = copiedVersion(path, manifest);
+  if (before && newerThan(before, version) && !allowDowngrade) return [keptNewer(before, version)];
   if (before === version && copyIntact(path, { pluginRoot, skills, manifest, files, extra })) return [];
   mkdirSync(dirname(path), { recursive: true });
   const fresh = tempBeside(path);

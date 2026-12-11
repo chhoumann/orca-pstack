@@ -33,7 +33,7 @@ On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the install
 
 Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `npx -y github:chhoumann/orca-pstack doctor`. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
 
-Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
+Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash. An installer older than what it finds, such as a pinned release's, keeps the newer install and says so; `--allow-downgrade` replaces it.
 
 Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. Without a sheet, every role runs on the defaults in its skill's Models section.
 

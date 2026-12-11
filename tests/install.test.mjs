@@ -52,6 +52,46 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
+// A copy at version N, then this installer, version N-1: an older release's
+// installer, such as one a sync job pins, must leave the newer install alone.
+describe("a copy newer than this installer", () => {
+  const newer = () => {
+    const source = join(home, "newer");
+    cpSync(pluginRoot, source, { recursive: true });
+    for (const manifest of [".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json"]) {
+      const path = join(source, manifest);
+      writeFileSync(path, readFileSync(path, "utf8").replace(`"version": "${version}"`, '"version": "9.9.9"'));
+    }
+    return { ...context, pluginRoot: source, version: "9.9.9" };
+  };
+  const KEPT = `kept 9.9.9, which is newer than this installer's ${version}; run v9.9.9's installer, or rerun with --allow-downgrade`;
+
+  test("is kept by install, reported by doctor as a warning, and replaced only with --allow-downgrade", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, newer());
+    expect(installClaude(target, context)).toEqual([KEPT]);
+    expect(JSON.parse(readFileSync(join(target.dir, ".claude-plugin/plugin.json"), "utf8")).version).toBe("9.9.9");
+    expect(doctorClaude(target, context)[0]).toEqual({
+      name: "installed",
+      ok: false,
+      warn: true,
+      detail: `9.9.9, newer than this installer's ${version}`,
+      fix: "run v9.9.9's installer, such as `npx -y github:chhoumann/orca-pstack#v9.9.9 doctor`",
+    });
+    expect(installClaude(target, { ...context, allowDowngrade: true })).toEqual([`updated 9.9.9 to ${version}`]);
+  });
+
+  test("is kept on Antigravity and OpenCode too", () => {
+    const linux = { platform: "linux" };
+    const agy = { dir: join(home, ".gemini") };
+    installAntigravity(agy, { ...newer(), ...linux });
+    expect(installAntigravity(agy, { ...context, ...linux })).toEqual([KEPT]);
+    const opencode = { dir: join(home, ".config/opencode") };
+    installOpenCode(opencode, newer());
+    expect(installOpenCode(opencode, context)).toEqual([KEPT]);
+  });
+});
+
 describe("Claude Code copy", () => {
   test("installs a whole copy, reports it current, and a second run changes nothing", () => {
     const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
