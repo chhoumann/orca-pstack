@@ -2,7 +2,7 @@
 // Nothing here touches the user's own ~/.claude, ~/.codex, ~/.gemini,
 // ~/.config/opencode, or Orca.
 // tests/install-e2e.test.mjs drives the real Codex CLI.
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -545,6 +545,49 @@ describe("codex app-server output that is not JSON-RPC", () => {
     writeFileSync(bin, "#!/bin/sh\necho 'token sk-live-123 expired'\nexec cat >/dev/null\n");
     chmodSync(bin, 0o755);
     await expect(AppServer.start({ dir: home, bin })).rejects.toThrow(new Error("codex app-server printed a line that is not JSON-RPC"));
+  });
+});
+
+// Codex answers plugin/list only once it has read every marketplace, which
+// took 56 and 83 seconds on a host with large ones (measured).
+describe("a codex app-server that answers slowly", () => {
+  test("is waited for, however long it takes", async () => {
+    const go = join(home, "go");
+    const bin = join(home, "codex");
+    writeFileSync(
+      bin,
+      `#!/usr/bin/env node
+const { existsSync } = require("node:fs");
+let buffer = "";
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let newline;
+  while ((newline = buffer.indexOf("\\n")) >= 0) {
+    const message = JSON.parse(buffer.slice(0, newline));
+    buffer = buffer.slice(newline + 1);
+    if (message.id === undefined) continue;
+    const reply = () => process.stdout.write(JSON.stringify({ id: message.id, result: { method: message.method } }) + "\\n");
+    if (message.method === "initialize") reply();
+    else {
+      const wait = setInterval(() => existsSync(${JSON.stringify(go)}) && (clearInterval(wait), reply()), 20);
+    }
+  }
+});
+`,
+    );
+    chmodSync(bin, 0o755);
+    const server = await AppServer.start({ dir: home, bin });
+    try {
+      jest.useFakeTimers();
+      const listed = server.request("plugin/list", {});
+      jest.advanceTimersByTime(10 * 60_000);
+      jest.useRealTimers();
+      writeFileSync(go, "");
+      expect(await listed.catch((err) => err.message)).toEqual({ method: "plugin/list" });
+    } finally {
+      jest.useRealTimers();
+      server.close();
+    }
   });
 });
 
