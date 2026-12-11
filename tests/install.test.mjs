@@ -540,7 +540,7 @@ describe("the CLI", () => {
     expect(r.stdout).toContain("warn  CLI: claude not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: codex not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: agy not found, so this was skipped");
-    expect(r.stdout).toContain("warn  CLI: opencode not found, so this was skipped");
+    expect(r.stdout).toContain("warn  CLI: opencode or opencode2 not found, so this was skipped");
     expect(r.stdout).toContain("Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin");
     expect(r.status).toBe(0);
     expect(existsSync(join(home, ".local"))).toBe(false);

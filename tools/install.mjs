@@ -107,7 +107,8 @@ export async function run(argv, env, home) {
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),
     { harness: "antigravity", dir: dir(values["gemini-home"], join(home, ".gemini")), bin: "agy" },
-    { harness: "opencode", dir: dir(values["opencode-config"], join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")), bin: "opencode" },
+    // Orca runs OpenCode 2 as `opencode2`, and this target only copies files, so either name will do.
+    { harness: "opencode", dir: dir(values["opencode-config"], join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")), bin: ["opencode", "opencode2"] },
   ];
   const catalog = values.catalog ? readJson(values.catalog) : null;
 
@@ -117,8 +118,9 @@ export async function run(argv, env, home) {
     const harness = HARNESSES[target.harness];
     const row = { harness: target.harness, dir: target.dir, steps: [], checks: [] };
     report.homes.push(row);
-    if (!hasCli(target.bin)) {
-      row.checks.push(check("CLI", false, `${target.bin} not found, so this was skipped`, `install ${harness.name} if Orca runs it`, true));
+    const bins = [target.bin].flat();
+    if (!bins.some(hasCli)) {
+      row.checks.push(check("CLI", false, `${bins.join(" or ")} not found, so this was skipped`, `install ${harness.name} if Orca runs it`, true));
       continue;
     }
     try {

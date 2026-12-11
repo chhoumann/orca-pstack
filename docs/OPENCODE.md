@@ -163,7 +163,7 @@ Both act only in an Orca session that no T3 Code marker claims, with the gate `s
 
 | Installer | What |
 | --- | --- |
-| Installs | A copy of the plugin at `<config>/opencode/orca-pstack`, swapped in whole like the other copies, and `<config>/opencode/plugins/orca-pstack.js`, one line that re-exports the copy's plugin. `<config>` is `--opencode-config`, else `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode` |
+| Installs | A copy of the plugin at `<config>/opencode/orca-pstack`, swapped in whole like the other copies, and `<config>/opencode/plugins/orca-pstack.js`, one line that re-exports the copy's plugin. `<config>` is `--opencode-config`, else `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`. It installs when `opencode` or `opencode2` is on `PATH`, since Orca runs OpenCode 2 by the second name |
 | Checks | `installed`: the copy is orca-pstack's, at this version, with every skill and plugin file intact. `plugin entry`: the entry loads this copy |
 | Removes | Nothing in other folders. Uninstalling is deleting those two paths |
 
@@ -177,6 +177,5 @@ Orca's agent settings could scope the plugin instead, as they do for Claude Code
 
 - **Other OpenCode 2 versions.** Only 2.4.5 ran. The issue's 2.3.0 did not.
 - **A live Orca chat with the plugin installed.** That needs the plugin in this host's real `~/.config/opencode`, and for OpenCode 2 an `opencode2` that Orca finds, neither of which this work wrote. The e2e runs replay the environment Orca gave the O2 worker, including its `OPENCODE_CONFIG_CONTENT`. On 1.19.6 that gave 69 skills from the copy, and on 2.4.5 the 10 in V5. On both, the system prompt carried the routing text and Orca's own `## Inline visuals` text.
-- **An OpenCode 2 installed only as `opencode2`.** The installer looks for `opencode` on `PATH`, as the release archive names the binary, and skips the target without it.
 - **OpenCode's subagent sessions** (1.x `task`, 2.x `subagent`). Whether the hooks reach them, and so whether a subagent gets the routing text, was not measured.
 - **Windows.** No PowerShell or OpenCode on Windows here. CI's Windows job runs `session-start.ps1 opencode`, and the plugin's 1.x and 2.x paths through the test driver.
