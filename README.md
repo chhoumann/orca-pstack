@@ -31,7 +31,7 @@ Then add the lines the installer prints to Orca's agent settings. Open **Setting
 
 On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the installer on the server. Orca's [settings reference](https://orca.dev/docs/settings#agents) says a remote workspace uses the agent settings of the machine that runs it, so set these lines in the server's agent settings, from a desktop app paired with it.
 
-Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `npx -y github:chhoumann/orca-pstack doctor`. Anywhere else, `doctor` warns that it did not check that line, and, when Orca's CLI is not on your PATH, that Orca did not answer. Those two warnings are expected.
+Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `npx -y github:chhoumann/orca-pstack doctor`. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
 
 Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
 
