@@ -10,7 +10,7 @@
 // OpenCode 1.x reads `server` and OpenCode 2.x reads `setup`. 1.x calls
 // `setup` too, with no `ctx.session`, so `setup` leaves 1.x to `server`.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -52,9 +52,11 @@ function textFor(sessionID) {
 
 // Each skill as OpenCode 2.x's own loader reads a SKILL.md: the body without
 // its frontmatter, and hidden from the model when the frontmatter sets
-// `disable-model-invocation`.
+// `disable-model-invocation`. A skill is a folder with a SKILL.md, so a file
+// such as Finder's .DS_Store is not one.
 function skills() {
-  return readdirSync(join(root, "skills")).map((id) => {
+  const ids = readdirSync(join(root, "skills")).filter((id) => existsSync(join(root, "skills", id, "SKILL.md")));
+  return ids.map((id) => {
     const path = join(root, "skills", id, "SKILL.md");
     const [, frontmatter, content] = readFileSync(path, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
     const data = Bun.YAML.parse(frontmatter);

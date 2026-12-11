@@ -44,11 +44,12 @@ function orca(args) {
   });
 }
 
-// The receipt `--json` prints, or null when the output is cut off.
+// The receipt `--json` prints, or null when the output is cut off. Orca prints
+// an orchestration verb's concise receipt on one line, and `--full` and other
+// verbs, such as `worktree rm`, indented over many, so parse stdout whole.
 function receipt({ stdout }) {
-  const line = stdout.trim().split("\n").reverse().find((l) => l.startsWith("{"));
   try {
-    return line ? JSON.parse(line) : null;
+    return JSON.parse(stdout);
   } catch {
     return null;
   }
@@ -199,7 +200,8 @@ async function cleanup(opts) {
     try {
       const shown = await show(id);
       const placed = shown.worker?.startOptions?.worktree;
-      const path = shown.worker?.startOptions?.resolvedWorktreeId?.split("::").pop();
+      // Orca names a new worktree in worker.worktreeId; startOptions.resolvedWorktreeId is null for it.
+      const path = shown.worker?.worktreeId?.split("::").pop();
       const created = NEW_WORKTREE.has(placed) && path && existsSync(path);
       // Read the branch and the shared .git before the worktree goes.
       const branch = created ? git(path, ["branch", "--show-current"]) : "";
