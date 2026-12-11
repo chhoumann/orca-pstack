@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 
 export const PLUGIN = "plugins/pstack";
 export const SKILLS = `${PLUGIN}/skills`;
+// The name the installer adds the Codex marketplace under.
+export const MARKETPLACE = "orca-pstack";
 export const INSTALL_RECORD = ".orca-pstack-install.json";
 
 // Each hooks file's digest and the release that last changed it. A hooks
@@ -13,4 +15,3 @@ export const FROZEN_HOOKS = "tools/frozen-hooks.json";
 export const hookDigest = (text) => createHash("sha256").update(JSON.stringify(JSON.parse(text))).digest("hex");
 
 export const code = (s) => `\`${s}\``;
-export const codeList = (models) => models.map(code).join(", ");
