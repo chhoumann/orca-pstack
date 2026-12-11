@@ -35,15 +35,15 @@ When the model sheet is missing and it matters, ask whether the user wants to pi
 
 ## Get set up
 
-1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, and Antigravity as Orca runs them, and prints the Orca agent settings that scope it to Orca.
+1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, Antigravity, and OpenCode as Orca runs them, and prints the Orca agent settings that scope it to Orca.
 2. Run [`/setup-pstack`](../setup-pstack/SKILL.md). It asks for a reasoning budget, maps an Orca agent and model to each role, and writes the model sheet. The sheet applies to new chats. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/poteto-mode`, a goal, and a check that can pass or fail.
 
-Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words. The [README](https://github.com/chhoumann/orca-pstack/blob/main/README.md) and [guide page 1](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/01-setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
+In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words. The [README](https://github.com/chhoumann/orca-pstack/blob/main/README.md) and [guide page 1](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/01-setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
 
 If cost is the worry, say where the tokens go and how to spend fewer. pstack spends extra tokens on subagents and review panels. Rerun `/setup-pstack` and pick a smaller budget or cheaper models. A role set to `auto` or `inherit-parent` runs on the chat's model, which saves tokens when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/poteto-mode` for work that needs rigor.
 
-orca-pstack is pstack rewritten for Orca, and `npx -y github:chhoumann/orca-pstack install` installs it for every agent Orca runs here.
+orca-pstack is pstack rewritten for Orca, and `npx -y github:chhoumann/orca-pstack install` installs it for each of Claude Code, Codex, Antigravity, and OpenCode it finds.
 
 Its workflow skills, including `/poteto-mode`, `/how`, and `/teach`, dispatch subagents as Orca workers (`orca orchestration worker-start`), some with per-role models, so those parts need an Orca chat or terminal.
 
@@ -55,7 +55,7 @@ Whether `/poteto-mode` stays on depends on how the user starts it:
 
 - Invoking `/poteto-mode` attaches the skill to one message. It fades as the chat moves on, so start each new task with it.
 - Where the agent runs orca-pstack's session-start hook inside Orca, each new chat is told when to enter `/poteto-mode` on its own.
-- Skill names differ by agent: `/orca-pstack:poteto-mode` on Claude Code and Antigravity, and `$orca-pstack:poteto-mode` on Codex. This file writes every skill as `/<name>`.
+- Skill names differ by agent: `/orca-pstack:poteto-mode` on Claude Code and Antigravity, `$orca-pstack:poteto-mode` on Codex, and `poteto-mode` on OpenCode. This file writes every skill as `/<name>`.
 
 Mid-chat, "new task" makes the mode match a fresh playbook. `/poteto-mode` already uses `poteto-agent` for the subagents its playbook steps spawn. To get the same style from a subagent of your own, open its Orca worker spec the way poteto-mode's Subagents section briefs a `poteto-agent`.
 
@@ -143,7 +143,7 @@ Principles are one-rule skills that `/poteto-mode` reads and cites in its replie
 | A question got treated as the next step of the last task | Say "new task", or say the turn doesn't need the mode. |
 | A new model choice had no effect | The sheet from `/setup-pstack` applies to new chats. Start one. |
 | Runs cost more than expected | See the cost paragraph under Get set up. |
-| A skill didn't load on its own | Only `/setup-pstack` loads from the user's words. The others load when the user types them or when `/poteto-mode` runs them, and it doesn't run every skill. |
+| A skill didn't load on its own | Get set up names the few that load from the user's words. The others load when the user types them or when `/poteto-mode` runs them, and it doesn't run every skill. |
 | Parallel agents overwrote each other | Give each agent its own worktree. |
 | An overnight run moved but finished nothing | A scheduled loop needs a check that can pass or fail, not a duration. See [guide page 7](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/07-overnight.md). |
 | The reply claims success from a green build | Ask for the real command, flow, stored value, or profile. That's the prove-it-works principle. |
