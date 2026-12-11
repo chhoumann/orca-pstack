@@ -5,9 +5,33 @@
 // checks them only where it can measure the result: from inside an Orca Claude
 // chat, whose own environment carries Orca's Claude agent environment.
 import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 import { check } from "./common.mjs";
 import { ENABLE_ARGS } from "./codex.mjs";
+
+// Orca's data folder, found the way Orca 1.4.304's server and its CLI find it:
+// ORCA_USER_DATA_PATH, which Orca sets in its own terminals and chats, else
+// the platform's folder for app data.
+export function orcaDataDir(env, home, platform = process.platform) {
+  if (env.ORCA_USER_DATA_PATH) return env.ORCA_USER_DATA_PATH;
+  if (platform === "darwin") return join(home, "Library", "Application Support", "orca");
+  if (platform === "win32") return join(env.APPDATA || join(home, "AppData", "Roaming"), "orca");
+  return join(env.XDG_CONFIG_HOME || join(home, ".config"), "orca");
+}
+
+// The Codex homes Orca's Codex chats run on: one for the system account, and
+// one per account added in Orca. Each links ~/.codex/plugins and copies
+// ~/.codex/config.toml at each launch, except a hook's trust that it already
+// holds, so a plugin update leaves the hook untrusted there until the
+// installer trusts it again.
+export function orcaCodexHomes(env, home, platform) {
+  const data = orcaDataDir(env, home, platform);
+  const accounts = join(data, "codex-accounts");
+  const perAccount = existsSync(accounts) ? readdirSync(accounts).map((id) => join(accounts, id, "home")) : [];
+  return [join(data, "codex-runtime-home", "home"), ...perAccount].filter((dir) => existsSync(join(dir, "config.toml")));
+}
 
 export const T3_OFF_SETTINGS = `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'`;
 export const T3_OFF_CODEX = "-c plugins.t3-pstack@t3-pstack.enabled=false";
