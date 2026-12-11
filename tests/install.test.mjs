@@ -14,7 +14,7 @@ import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/
 import { doctorOpenCode, installOpenCode } from "../tools/install/opencode.mjs";
 import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
-import { sessionChecks, settingsLines } from "../tools/install/orca.mjs";
+import { orcaCodexHomes, orcaDataDir, sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -617,6 +617,31 @@ describe("npxOrigin", () => {
       encoding: "utf8",
     });
     expect(JSON.parse(r.stdout).source).toBe("someone/orca-pstack");
+  });
+});
+
+// Orca's Codex chats run on Codex homes in Orca's data folder, which Orca's
+// server and CLI find the same way (Orca 1.4.304).
+describe("Orca's own Codex homes", () => {
+  test("live in ORCA_USER_DATA_PATH, else the platform's app data folder", () => {
+    expect(orcaDataDir({ ORCA_USER_DATA_PATH: "/data/orca" }, "/h", "linux")).toBe("/data/orca");
+    expect(orcaDataDir({}, "/h", "linux")).toBe("/h/.config/orca");
+    expect(orcaDataDir({ XDG_CONFIG_HOME: "/x" }, "/h", "linux")).toBe("/x/orca");
+    expect(orcaDataDir({}, "/h", "darwin")).toBe("/h/Library/Application Support/orca");
+    expect(orcaDataDir({ APPDATA: "C:/Users/u/AppData/Roaming" }, "/h", "win32")).toBe("C:/Users/u/AppData/Roaming/orca");
+  });
+
+  test("are the system account's and each added account's, where Orca has made them", () => {
+    const data = join(home, "orca");
+    expect(orcaCodexHomes({ ORCA_USER_DATA_PATH: data }, home)).toEqual([]);
+    for (const dir of ["codex-runtime-home/home", "codex-accounts/a1/home", "codex-accounts/a2/home"]) {
+      mkdirSync(join(data, dir), { recursive: true });
+      writeFileSync(join(data, dir, "config.toml"), "");
+    }
+    mkdirSync(join(data, "codex-accounts/half-made/home"), { recursive: true });
+    expect(orcaCodexHomes({ ORCA_USER_DATA_PATH: data }, home).sort()).toEqual(
+      ["codex-accounts/a1/home", "codex-accounts/a2/home", "codex-runtime-home/home"].map((dir) => join(data, dir)),
+    );
   });
 });
 

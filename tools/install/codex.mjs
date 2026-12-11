@@ -1,7 +1,8 @@
 // Codex: the marketplace plugin in one CODEX_HOME, off in config.toml, and
-// trust for its hook. Orca's managed Codex homes link ~/.codex/plugins and
-// mirror config.toml with its hook trust (docs/SPIKES.md S4), and T3 Code runs
-// the same home, so the plugin stays off in config.toml and Orca's Codex
+// trust for its hook. Orca's own Codex homes link ~/.codex/plugins and copy
+// config.toml at each Codex launch, but keep a hook trust they already hold,
+// so the installer trusts the hook in each of them as well (install/orca.mjs).
+// T3 Code runs ~/.codex too, so the plugin stays off in config.toml and Orca's Codex
 // arguments turn it on per launch with -c (docs/SPIKES.md C2). Codex lists a
 // plugin's hooks only while it is on, so the installer and doctor talk to an
 // app-server started with that same override.
