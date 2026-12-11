@@ -307,8 +307,8 @@
     {
       "pattern": "If the Task tool rejects a slug, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then the closest valid slug of the same family, then omit `model`.",
       "files": "^skills/poteto-mode/SKILL\\.md$",
-      "replacement": "If `worker-start` refuses an entry, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then another model of the same family that the agent lists, then omit `--model` and `--effort`.",
-      "rationale": "Orca form: a refused entry falls back to another model of its family that the agent lists."
+      "replacement": "If `worker-start` refuses an entry, never pass it again. Fall back to the role's line or default, then the calling skill's fallback, then another model of the same family that the agent lists, then omit `--model` and `--effort`. A worker that stops on its first turn with an escalation that names its model, such as Codex's `failureKind: modelUnavailable` or Claude Code's `unknown provider for model`, counts as a refused entry: stop it with `orca orchestration worker-stop`, and fall back the same way, here and in the calling skill.",
+      "rationale": "Orca form: a refused entry falls back to another model of its family that the agent lists. worker-start does not check every model: on Orca 1.4.304 it started Codex on gpt-9-nope and Claude Code on claude-nope-9-9, and each worker stopped on its first turn with an escalation, so that escalation counts as a refusal."
     },
     {
       "pattern": "If the rule has no `# defaults: 3` line, an older setup wrote it.",
