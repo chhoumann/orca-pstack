@@ -5,7 +5,8 @@
 //
 //   OpenCode 1  calls `server` and hands its config hook the merged config. It
 //               also calls `setup`, with `skill` but no `session` on the ctx.
-//   OpenCode 2  calls only `setup`, whose ctx has `session` and `skill`.
+//   OpenCode 2  calls only `setup`, whose ctx has `session` and `skill`, and
+//               runs the session without a plugin whose `setup` throws.
 //
 //   bun opencode-session.mjs <plugin module> <1|2> <config JSON> <steps JSON>
 //
@@ -28,10 +29,16 @@ if (major === "1") {
   transform = hooks["experimental.chat.system.transform"];
 } else {
   hooks = {};
-  await plugin.setup({
-    session: { hook: async (name, callback) => (hooks[name] = callback) },
-    skill: { transform: async (edit) => edit({ add: (skill) => skills.push(skill) }) },
-  });
+  try {
+    await plugin.setup({
+      session: { hook: async (name, callback) => (hooks[name] = callback) },
+      skill: { transform: async (edit) => edit({ add: (skill) => skills.push(skill) }) },
+    });
+  } catch (err) {
+    hooks = {};
+    skills.length = 0;
+    console.error(`disabled plugin: ${err.message}`);
+  }
   transform =
     hooks.context &&
     (async ({ sessionID }, output) => {

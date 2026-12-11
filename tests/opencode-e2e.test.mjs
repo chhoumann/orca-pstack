@@ -86,7 +86,7 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     state.requests = [];
     const turn = await run(["run", ...(cli.major >= 2 ? ["--standalone"] : []), "--print-logs", "Reply with exactly: OK"], extra);
     expect(turn.code, turn.out).toBe(0);
-    expect(turn.out.match(/.*failed to load plugin.*/)?.[0] ?? "no plugin failed to load").toBe("no plugin failed to load");
+    expect(turn.out.match(/.*(?:failed to load plugin|disabled plugin).*/)?.[0] ?? "no plugin failed to load").toBe("no plugin failed to load");
     const system = (body) => body.messages.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n");
     return { systems: state.requests.filter((body) => body.tools?.length).map(system), requests: state.requests };
   }
@@ -158,6 +158,22 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
       expect(listed(system, "poteto-mode")).toBe(true);
     }
     rmSync(sheet());
+  });
+
+  // Finder writes a .DS_Store into each folder it shows (docs/OPENCODE.md, V7).
+  test("a .DS_Store in the copy's skills folder leaves the routing text and poteto-mode", async () => {
+    const junk = join(copy(), "skills/.DS_Store");
+    writeFileSync(junk, "");
+    try {
+      const { systems } = await session(ORCA_CHAT);
+      expect(systems.length).toBeGreaterThan(0);
+      for (const system of systems) {
+        expect(system).toContain(ROUTING);
+        expect(listed(system, "poteto-mode")).toBe(true);
+      }
+    } finally {
+      rmSync(junk);
+    }
   });
 
   // poteto-mode derives <plugin root> and scripts/fanout from the skill's base directory.

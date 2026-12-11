@@ -242,6 +242,15 @@ describe("OpenCode's plugin", () => {
     ]);
   });
 
+  // Finder writes a .DS_Store into each folder it shows, the installed copy's
+  // skills/ included (docs/OPENCODE.md, V7).
+  test.each([1, 2])("on OpenCode %i, a file in skills/ that is not a skill leaves the skills and the text", (major) => {
+    writeFileSync(join(skillsPath(), ".DS_Store"), "");
+    const result = run(major, ORCA_CHAT);
+    expect(loaded(major, result).sort()).toEqual(expected(major));
+    expect(result.systems).toEqual([[spoken("opencode")]]);
+  });
+
   // OpenCode fails the request when a system transform or a context hook throws (docs/OPENCODE.md).
   test.each([1, 2])("on OpenCode %i, a hook script that fails adds no text, says so, and leaves the session running", (major) => {
     writeFileSync(join(files.plugin, "hooks/session-start.sh"), "exit 3\n");
