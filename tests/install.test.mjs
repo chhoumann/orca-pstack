@@ -588,6 +588,21 @@ describe("Orca settings", () => {
     const env = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca", CLAUDE_CODE_PLUGIN_DIRS: "/other:~/.local/share/orca-pstack/plugin" };
     expect(sessionChecks({ env, claudeDir: "/home/u/.local/share/orca-pstack/plugin", home: "/home/u" })[0].ok).toBe(true);
   });
+
+  // A Windows path holds a colon after its drive letter.
+  test("on Windows, joins and splits CLAUDE_CODE_PLUGIN_DIRS on a semicolon", () => {
+    const claudeDir = "C:\\Users\\u\\.local\\share\\orca-pstack\\plugin";
+    const chat = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca" };
+    expect(sessionChecks({ env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: claudeDir }, claudeDir, platform: "win32" })[0]).toEqual({
+      name: "Claude Code environment",
+      ok: true,
+      detail: `CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}`,
+    });
+    expect(sessionChecks({ env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: `D:\\other;${claudeDir}` }, claudeDir, platform: "win32" })[0].ok).toBe(true);
+    expect(settingsLines({ claudeDir, t3InClaude: false, t3InCodex: false, platform: "win32" })[0]).toBe(
+      `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with ";" if it already holds a folder)`,
+    );
+  });
 });
 
 describe("model sheet", () => {
