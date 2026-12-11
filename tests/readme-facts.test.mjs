@@ -34,6 +34,13 @@ describe("README facts match the tree", () => {
     expect([...readme.matchAll(/Node (\d+(?:\.\d+)*) or later/g)].map((m) => `>=${m[1]}`)).toEqual([engines?.node]);
   });
 
+  test("CI runs the installer on the Node floor package.json's engines names", () => {
+    const { engines } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+    const ci = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+    const job = ci.slice(ci.indexOf("\n  installer-node:\n"), ci.indexOf("\n  forks:\n"));
+    expect([...job.matchAll(/node-version: "([^"]+)"/g)].map((m) => `>=${m[1]}`)).toEqual([engines?.node]);
+  });
+
   test("the documented upstream pin matches every component's pin", () => {
     const named = [...readme.matchAll(/synced against upstream `([0-9a-f]+)`/g)].map((m) => m[1]);
     expect(named).toHaveLength(1);

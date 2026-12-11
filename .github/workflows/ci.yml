@@ -55,6 +55,35 @@ jobs:
       - name: Test the installer's CLI launch
         run: bun test tests/install-cli.test.mjs
 
+  # Users run the installer on Node, through npx, from the floor that
+  # package.json's engines names. Every other job runs it on bun. Stand-ins
+  # for claude, agy, and opencode, which the installer only looks up on PATH,
+  # make it install and check those three copies. With no codex on PATH it
+  # skips Codex, whose path needs the real CLI (tests/install-e2e.test.mjs).
+  installer-node:
+    name: Installer on Node
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "18.11"
+      - name: Install, then doctor, in a throwaway home
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home/bin"
+          for cli in claude agy opencode; do
+            printf '#!/bin/sh\nexit 1\n' > "$home/bin/$cli"
+            chmod +x "$home/bin/$cli"
+          done
+          node --version
+          for command in install doctor; do
+            env -i HOME="$home" PATH="$home/bin:$(dirname "$(command -v node)"):/usr/bin:/bin" \
+              node tools/install.mjs "$command" --source "$GITHUB_WORKSPACE"
+          done
+
   forks:
     name: Fork registry
     runs-on: ubuntu-latest
