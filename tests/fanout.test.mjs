@@ -103,9 +103,11 @@ describe("start", () => {
     expect(starts()[0][starts()[0].indexOf("--run") + 1]).toBe("run_given");
   });
 
+  // A fanout that starts fewer than four together never fills a wave, so this
+  // fails at the test's time limit.
   test("six specs start in waves, never more than four at once", () => {
     const specs = ["1", "2", "3", "4", "5", "6"].flatMap((n) => ["--spec", spec(`${n}.md`)]);
-    const r = run(["start", "--role", "swarm workers", ...specs]);
+    const r = run(["start", "--role", "swarm workers", ...specs], { env: { FAKE_ORCA_WAVE: "4", FAKE_ORCA_STARTS: "6" } });
     expect(r.lines).toHaveLength(6);
     const overlap = readFileSync(join(dir, "overlap.txt"), "utf8").split("\n").filter(Boolean).map(Number);
     expect(Math.max(...overlap)).toBe(4);

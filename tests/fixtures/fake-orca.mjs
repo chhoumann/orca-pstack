@@ -27,8 +27,20 @@ if (group === "orchestration" && verb === "worker-start") {
   mkdirSync(active, { recursive: true });
   const me = join(active, String(process.pid));
   writeFileSync(me, "");
-  const overlap = readdirSync(active).length;
-  appendFileSync(join(dir, "overlap.txt"), `${overlap}\n`);
+  // With FAKE_ORCA_WAVE=w and FAKE_ORCA_STARTS=n, a start holds until every
+  // start of its wave has begun: w at a time, the last wave being what is
+  // left of n. Each counts the starts in flight only once its wave is in, so
+  // a fanout that starts w together counts w however slowly the runner starts
+  // each process. Each then stays in flight a while, so a start fanout issues
+  // too early counts it too; that wait changes only how surely an over-full
+  // wave shows, never what a correct one counts.
+  const started = join(dir, "started");
+  appendFileSync(started, `${process.pid}\n`);
+  const begun = () => readFileSync(started, "utf8").split("\n").filter(Boolean);
+  const wave = Number(process.env.FAKE_ORCA_WAVE ?? 1);
+  const waveEnd = Math.min(Math.ceil((begun().indexOf(String(process.pid)) + 1) / wave) * wave, Number(process.env.FAKE_ORCA_STARTS ?? 0));
+  while (begun().length < waveEnd) sleep(10);
+  appendFileSync(join(dir, "overlap.txt"), `${readdirSync(active).length}\n`);
   sleep(250);
   rmSync(me);
   const spec = readFileSync(flag("--spec-file"), "utf8");

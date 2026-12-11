@@ -27,7 +27,7 @@ const psMarkers = (gate) => [...gate.matchAll(/\$env:([A-Z0-9_]+)(?:\s+-ceq\s+'(
 const between = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
 
 test("session-start.ps1 gates on exactly the markers session-start.sh gates on", () => {
-  const shGate = new Set([...shMarkers(between(sh, "in_t3() {", "speak=true")), "GEMINI_HOME"]);
+  const shGate = new Set(shMarkers(between(sh, "in_t3() {", "speak=true")));
   const psGate = new Set(psMarkers(between(ps1, "function Test-InT3", "$speak =")));
   expect([...psGate].sort()).toEqual([...shGate].sort());
   expect([...psGate]).toContain("CODEX_INTERNAL_ORIGINATOR_OVERRIDE=T3 Code");
