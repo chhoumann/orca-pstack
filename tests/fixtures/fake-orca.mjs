@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // A stand-in for the orca CLI that fanout's tests point ORCA_CLI_COMMAND at.
 // It appends each call's argv to $FAKE_ORCA_DIR/calls.jsonl, counts how many
-// worker-starts overlap, and answers with receipts shaped like Orca 1.4.281's.
+// worker-starts overlap, and answers with receipts shaped like Orca 1.4.304's:
+// one line for an orchestration verb's concise receipt, and indented over many
+// lines with `--full` and for every other verb, such as `worktree rm`.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -11,7 +13,8 @@ const args = process.argv.slice(2);
 appendFileSync(join(dir, "calls.jsonl"), JSON.stringify(args) + "\n");
 const flag = (name) => args[args.indexOf(name) + 1];
 const reply = (body, code = 0) => {
-  console.log(JSON.stringify(body));
+  const concise = args[0] === "orchestration" && !args.includes("--full");
+  console.log(concise ? JSON.stringify(body) : JSON.stringify(body, null, 2));
   process.exit(code);
 };
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
