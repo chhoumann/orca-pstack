@@ -119,7 +119,7 @@ Each plugin keeps one mechanism per host, which matches pstack's own "one name p
 | Claude Code | No change. t3-pstack stays in `~/.claude` (marketplace, auto-update) | Don't install orca-pstack in `~/.claude`. Settings > Agents > Claude, Environment: `CLAUDE_CODE_PLUGIN_DIRS=$HOME/.local/share/orca-pstack/plugin`. Arguments: `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'` | t3-pstack is loaded. With the hook gate it stays silent |
 | Codex | No change. t3-pstack stays enabled in `~/.codex` and `~/.codex-pool` | Install orca-pstack in `~/.codex` with `enabled = false` in `config.toml`, with its hook trusted by the installer. Settings > Agents > Codex, Arguments: `-c plugins.orca-pstack@orca-pstack.enabled=true -c plugins.t3-pstack@t3-pstack.enabled=false` | t3-pstack only, silent with the gate |
 | Antigravity | No change. The private profile keeps its own t3-pstack copy | Replace the stray `~/.gemini/config/plugins/t3-pstack` with orca-pstack. Never link pstack skills into `~/.gemini/config/skills`, because T3's profile symlinks that folder (measured) | orca-pstack, silent outside Orca with the gate |
-| Kiro | Give the `kiro` instance `KIRO_HOME=/Users/christian/.kiro-t3` and rerun the t3-pstack installer, which reads instance `KIRO_HOME` | orca-pstack in `~/.kiro`, or skip Kiro until it is needed | whichever lives in `~/.kiro` |
+| Kiro | Give the `kiro` instance `KIRO_HOME=$HOME/.kiro-t3` and rerun the t3-pstack installer, which reads instance `KIRO_HOME` | orca-pstack in `~/.kiro`, or skip Kiro until it is needed | whichever lives in `~/.kiro` |
 | OpenCode | t3-pstack has no OpenCode install today (t3-pstack issue 77) | orca-pstack's plugin in `~/.config/opencode/plugins`, which loads the skills and the routing text only into Orca's sessions ([OPENCODE.md](OPENCODE.md)) | the plugin loads and adds nothing |
 
 Hook gates, both small:
@@ -138,7 +138,7 @@ Spikes to run before relying on this. Each ends in a check.
 | C1. An Orca Claude chat with the two settings above | The session's skill list shows `orca-pstack:` skills and no `t3-pstack:` skills, and orca-pstack's SessionStart hook output is present |
 | C2. An Orca Codex chat with the two `-c` arguments | The developer message lists 67 `orca-pstack:` skills and no `t3-pstack:` skills (read the rollout as in 1.2) |
 | C3. A T3 Claude thread and a T3 Codex thread after the gate lands | Each gets T3 routing text. A plain `claude` and a plain `codex` get none. An Orca chat gets only Orca text |
-| C4. `KIRO_HOME=/Users/christian/.kiro-t3 kiro-cli` | Unverified: whether it needs its own `kiro-cli login`. Run it once and see |
+| C4. `KIRO_HOME=$HOME/.kiro-t3 kiro-cli` | Unverified: whether it needs its own `kiro-cli login`. Run it once and see |
 
 ## 5. Corrections to FEASIBILITY.md
 

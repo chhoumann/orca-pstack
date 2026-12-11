@@ -4,8 +4,8 @@ Goal: decide whether `t3-pstack` (pstack rewritten for T3 Code) can be ported to
 
 Written 2026-11-28 against:
 
-- `t3-pstack` 2.8.0 at `280a1ef` (`/Users/christian/Developer/t3-pstack`).
-- Orca app and CLI 1.4.281 (`/Applications/Orca.app/Contents/Resources/bin/orca`), and `stablyai/orca` at `6dfc048549b` (`/Users/christian/Developer/orca`).
+- `t3-pstack` 2.8.0 at `280a1ef`.
+- Orca app and CLI 1.4.281 (`/Applications/Orca.app/Contents/Resources/bin/orca`), and `stablyai/orca` at `6dfc048549b`.
 
 Evidence labels:
 
@@ -78,7 +78,7 @@ Use counts of each T3 tool across the plugin: `delegate_task` 39, `orchestrator_
 | Writer in an existing worktree it does not own | `--worktree path:<abs>` or another worktree selector | source: `worker-start --help` |
 | Top-level owner threads for autopilot (`t3_thread_launch`) | `worker-start --worktree new-top-level --repo id:<repoId>` (supervised) or `orca worktree create --no-parent --agent <id> --prompt <brief>` (nothing comes back) | source |
 | Answering a stuck owner's question (T3 pending requests) | `ask` / `reply`, plus decision gates: `gate-create --task`, `gate-resolve`, `gate-list` | source |
-| Own thread ID (`t3_thread_configure` with no `threadId`) | `$ORCA_AGENT_SESSION_ID` in the environment, and the Orca session ID in the worker preamble | measured: `ORCA_AGENT_SESSION_ID=26f15a8b-...` |
+| Own thread ID (`t3_thread_configure` with no `threadId`) | `$ORCA_AGENT_SESSION_ID` in the environment, and the Orca session ID in the worker preamble | measured: `ORCA_AGENT_SESSION_ID` is set in this worker |
 | `t3_worktree_status`, `t3_worktree_list` | `orca worktree current --json`, `orca worktree list`, `orca worktree ps --json` | source |
 | `link_pull_request`, `list_thread_pull_requests` | `orca reference add <PR URL> --worktree current`, `orca reference list`, `orca worktree set --pr <n>` | source: `orca skills get orca-cli` |
 | Thread history for `recall`, `automate-me`, `session-pickup` (`t3_thread_list`, `t3_thread_search`) | `orca search "<query>" [--agent <id>] [--path <p>] [--since <iso>] [--sort newest] [--cursor <c>] --json`. It searches every agent's sessions on the host and returns each transcript's `source.filePath` and a `resumeCommand` | measured: a search for `t3-pstack` returned Codex and Grok sessions with `.jsonl.zst` paths under `~/.codex/sessions` and `~/.grok/sessions` |
