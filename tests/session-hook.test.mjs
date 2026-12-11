@@ -243,6 +243,12 @@ describe("OpenCode's plugin", () => {
     ]);
   });
 
+  // OpenCode's task (1.x) and subagent (2.x) tools start a session with a parent.
+  test.each([1, 2])("on OpenCode %i, a subagent's session gets no text, and its chat keeps it", (major) => {
+    const steps = [{ session: "ses_1" }, { session: "ses_2", parent: "ses_1" }, { session: "ses_1" }];
+    expect(run(major, ORCA_CHAT, { steps }).systems).toEqual([[spoken("opencode")], [], [spoken("opencode")]]);
+  });
+
   // Finder writes a .DS_Store into each folder it shows, the installed copy's
   // skills/ included (docs/OPENCODE.md, V7).
   test.each([1, 2])("on OpenCode %i, a file in skills/ that is not a skill leaves the skills and the text", (major) => {
