@@ -24,14 +24,7 @@ const hookCommand = (platform) =>
 export const hooksFile = (platform) =>
   JSON.stringify({ [NAME]: { SessionStart: [{ type: "command", command: hookCommand(platform) }] } }, null, 2) + "\n";
 
-const HOOK_FILES = ["hooks/session-start.sh", "hooks/session-start.ps1", "hooks/session-start-context.md", "skills/setup-pstack/scripts/read-sheet.sh"];
-const layout = (pluginRoot, skills, platform) => ({
-  pluginRoot,
-  skills,
-  manifest: ANTIGRAVITY_MANIFEST,
-  files: HOOK_FILES,
-  extra: { "hooks.json": hooksFile(platform) },
-});
+const layout = (pluginRoot, platform) => ({ pluginRoot, manifest: ANTIGRAVITY_MANIFEST, extra: { "hooks.json": hooksFile(platform) } });
 
 // config.json wins over the manifest wherever it has an entry, and the
 // manifest ships the plugin on.
@@ -40,8 +33,8 @@ const enabled = (target) => {
   return !existsSync(config) || readJson(config).plugins?.[NAME]?.enabled !== false;
 };
 
-export function installAntigravity(target, { pluginRoot, version, skills, allowDowngrade, platform = process.platform }) {
-  return writeCopy(installPath(target), { version, allowDowngrade, ...layout(pluginRoot, skills, platform) });
+export function installAntigravity(target, { pluginRoot, version, allowDowngrade, platform = process.platform }) {
+  return writeCopy(installPath(target), { version, allowDowngrade, ...layout(pluginRoot, platform) });
 }
 
 // agy reads plain skills from <home>/config/skills and ~/.agents/skills, the
@@ -51,7 +44,7 @@ export function doctorAntigravity(target, { pluginRoot, version, skills, hint, h
   const stray = join(target.dir, "config", "plugins", "t3-pstack");
   const folders = [join(target.dir, "config", "skills"), join(home, ".agents", "skills")];
   return [
-    installedCheck(installPath(target), { version, hint, ...layout(pluginRoot, skills, platform) }),
+    installedCheck(installPath(target), { version, hint, ...layout(pluginRoot, platform) }),
     check("enabled", on, on ? "yes" : `no, ${join(target.dir, "config", "config.json")} turns it off`, `turn ${NAME} on in that file's "plugins" map`),
     check(
       "no t3-pstack copy here",

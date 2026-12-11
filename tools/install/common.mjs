@@ -2,9 +2,9 @@
 // sources it trusts, the CLI runner, and the shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 
 export const PLUGIN_ID = "orca-pstack@orca-pstack";
 export { MARKETPLACE } from "../plugin.mjs";
@@ -29,8 +29,10 @@ export function readJson(path) {
 
 // A marketplace source as `{ key, label }`. The key is the same however the
 // source is written: a GitHub repository by its lowercased `owner/repo`, a
-// directory by its real path.
-const GITHUB_URL = /^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
+// directory by its real path. Only HTTPS and SSH URLs name a GitHub
+// repository, since anyone on the network path can answer a cleartext
+// http:// fetch.
+const GITHUB_URL = /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
 const github = (repo) => ({ key: `github:${repo.toLowerCase()}`, label: repo, repo });
 const gitUrl = (url) => (GITHUB_URL.test(url) ? { ...github(url.match(GITHUB_URL)[1]), label: url } : { key: `git:${url}`, label: url });
 const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(path) : resolve(path)}`, label: path });
@@ -38,7 +40,8 @@ const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(pat
 // The GitHub repository npx fetched this installer from, so a fork's own
 // `npx -y github:<owner>/orca-pstack` installs from that fork with no --source.
 // npx writes the spec it was given to the package.json two levels above the
-// package, at <npm cache>/_npx/<hash>/node_modules/orca-pstack.
+// package, at <npm cache>/_npx/<hash>/node_modules/orca-pstack: a GitHub
+// shorthand, or a Git URL such as git+https://github.com/<owner>/<repo>.git.
 const GITHUB_SPEC = /^(?:github:)?([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+?)(?:\.git)?(?:#.*)?$/;
 export function npxOrigin(packageRoot) {
   const root = resolve(packageRoot);
@@ -49,7 +52,8 @@ export function npxOrigin(packageRoot) {
   } catch {
     return undefined;
   }
-  return typeof spec === "string" ? spec.match(GITHUB_SPEC)?.[1] : undefined;
+  if (typeof spec !== "string") return undefined;
+  return spec.match(GITHUB_SPEC)?.[1] ?? spec.replace(/^git\+/, "").replace(/#.*$/, "").match(GITHUB_URL)?.[1];
 }
 
 // `--source`, read as both CLIs read it: `owner/repo` is GitHub, a URL or
@@ -62,11 +66,16 @@ export function parseSource(text, home) {
   return { ...directory(path), arg: path, local: path };
 }
 
+// A word of a POSIX shell command: as it is when the shell reads it back as
+// itself, else in single quotes, so a path with a space, or a label from a
+// config file, is one argument and never more of the command.
+export const shellWord = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+
 // The command that reruns this install from `source`. A GitHub source is a
 // copy of this repository, so its own installer converges on its version.
 export function installHint(source) {
   if (source.key === github(HOME_REPO).key) return "rerun `npx -y github:chhoumann/orca-pstack install`";
-  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${source.arg}\``;
+  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${shellWord(source.arg)}\``;
 }
 
 // The source a Codex home records for a marketplace. A kind the installer
@@ -94,7 +103,7 @@ export function marketplaceCheck(sources, { source, trusted }, remove) {
       "marketplace",
       false,
       `${labels}, which is neither ${HOME_REPO} nor --source`,
-      `if you trust it, rerun with --source ${foreign[0].label}; otherwise ${remove}, then ${hint}`,
+      `if you trust it, rerun with --source ${shellWord(foreign[0].label)}; otherwise ${remove}, then ${hint}`,
     );
   }
   const elsewhere = !sources.some((s) => s.key === source.key);
@@ -149,6 +158,41 @@ export function sameNameChecks(found, effect) {
   ];
 }
 
+// Each entry under `root` as `{ path, stat }`, with its path relative to
+// `root`, in sorted order, a folder before what it holds. A link is listed,
+// never followed.
+export function* walk(root, dir = "") {
+  for (const name of readdirSync(join(root, dir)).sort()) {
+    const path = join(dir, name);
+    const stat = lstatSync(join(root, path));
+    yield { path, stat };
+    if (stat.isDirectory()) yield* walk(root, path);
+  }
+}
+
+// The first path, in sorted order, at which folder `a` differs from folder
+// `b`: an entry only one holds, or one whose kind, owner execute bit, or bytes
+// differ. Null when they match. A link or a special file differs from
+// everything. `extra` maps a path in `a` to the text it holds in place of
+// what `b` has there, if anything.
+export function treeDiff(a, b, extra = {}) {
+  const entries = (root) => new Map([...walk(root)].map(({ path, stat }) => [path, stat]));
+  const [left, right] = [entries(a), entries(b)];
+  const texts = new Map(Object.entries(extra).map(([path, text]) => [join(path), text]));
+  for (const path of [...new Set([...left.keys(), ...right.keys(), ...texts.keys()])].sort()) {
+    const [x, y] = [left.get(path), right.get(path)];
+    const same = texts.has(path)
+      ? x?.isFile() && readFileSync(join(a, path), "utf8") === texts.get(path)
+      : x &&
+        y &&
+        (x.isDirectory()
+          ? y.isDirectory()
+          : x.isFile() && y.isFile() && (x.mode & 0o100) === (y.mode & 0o100) && readFileSync(join(a, path)).equals(readFileSync(join(b, path))));
+    if (!same) return path;
+  }
+  return null;
+}
+
 // An install whose recorded version still has its files: the manifest and
 // each skill's SKILL.md.
 export const pluginIntact = (root, manifest, skills) =>
@@ -167,6 +211,32 @@ export function neutralCwd() {
   return neutral;
 }
 
+// PATH without the folders a project can put on it. npx run inside a project
+// adds the node_modules/.bin of that folder and of each folder above it, and
+// a relative entry resolves against the folder npx ran in, so the agent CLIs
+// the installer starts, and the programs they start, come only from the
+// user's own folders.
+const userPath = () => (process.env.PATH ?? "").split(delimiter).filter((dir) => isAbsolute(dir) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir));
+
+// The environment of every program the installer starts, on that PATH.
+// Windows spells the key Path, and a second key would not replace it.
+export function childEnv(extra = {}) {
+  const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  return { ...process.env, [key]: userPath().join(delimiter), ...extra };
+}
+
+// A file that can run: a folder or a file without an execute bit on PATH is
+// not the CLI. Windows runs a file by its extension.
+function runnable(path) {
+  try {
+    if (!statSync(path).isFile()) return false;
+    if (process.platform !== "win32") accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The file `bin` runs: `bin` itself when it is a path, else its first match
 // on PATH. Windows, like cmd.exe, tries PATHEXT's extensions on a name that
 // has none, and so skips the extensionless sh script npm installs beside a
@@ -174,9 +244,9 @@ export function neutralCwd() {
 export function resolveCli(bin) {
   if (basename(bin) !== bin) return existsSync(bin) ? bin : undefined;
   const extensions = process.platform === "win32" && !extname(bin) ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";") : [""];
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+  for (const dir of userPath()) {
     for (const ext of extensions) {
-      if (dir && existsSync(join(dir, bin + ext))) return join(dir, bin + ext);
+      if (runnable(join(dir, bin + ext))) return join(dir, bin + ext);
     }
   }
 }
@@ -216,7 +286,7 @@ export function runCli(bin, args, env) {
     return execFileSync(run.file, run.args, {
       ...run.options,
       cwd: neutralCwd(),
-      env: { ...process.env, ...env },
+      env: childEnv(env),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });

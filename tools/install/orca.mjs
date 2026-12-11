@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, expandHome, hasCli } from "./common.mjs";
+import { check, childEnv, expandHome, hasCli, launch, neutralCwd } from "./common.mjs";
 import { ENABLE_ARGS } from "./codex.mjs";
 
 // Orca's data folder, found the way Orca 1.4.304's server and its CLI find it:
@@ -36,10 +36,15 @@ export function orcaCodexHomes(env, home, platform) {
 export const T3_OFF_SETTINGS = `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'`;
 export const T3_OFF_CODEX = "-c plugins.t3-pstack@t3-pstack.enabled=false";
 
+// Claude Code splits CLAUDE_CODE_PLUGIN_DIRS on ";" on Windows, whose paths
+// hold a colon after the drive letter, and on ":" elsewhere (Claude Code's
+// environment variable reference).
+const pathDelimiter = (platform) => (platform === "win32" ? ";" : ":");
+
 // The lines to add, as Settings > Agents names them.
-export function settingsLines({ claudeDir, t3InClaude, t3InCodex }) {
+export function settingsLines({ claudeDir, t3InClaude, t3InCodex, platform = process.platform }) {
   return [
-    `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with ":" if it already holds a folder)`,
+    `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with "${pathDelimiter(platform)}" if it already holds a folder)`,
     ...(t3InClaude ? [`Claude Code, Arguments: ${T3_OFF_SETTINGS}  (t3-pstack is installed in ~/.claude)`] : []),
     `Codex, Arguments: ${ENABLE_ARGS.join(" ")}${t3InCodex ? ` ${T3_OFF_CODEX}  (t3-pstack is on in a Codex home)` : ""}`,
   ];
@@ -48,8 +53,8 @@ export function settingsLines({ claudeDir, t3InClaude, t3InCodex }) {
 // From an Orca Claude chat, its environment shows Orca's Claude agent
 // environment. Anywhere else the check can only say where to run it. Claude
 // Code expands a leading ~ in each folder of CLAUDE_CODE_PLUGIN_DIRS, and Orca
-// may leave one after a ":" as pasted, so the check expands it too.
-export function sessionChecks({ env, claudeDir, home }) {
+// may leave one after a separator as pasted, so the check expands it too.
+export function sessionChecks({ env, claudeDir, home, platform = process.platform }) {
   const inOrcaClaude = Boolean(env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY) && env.CLAUDE_CODE_ENTRYPOINT === "orca";
   if (!inOrcaClaude) {
     return [
@@ -62,12 +67,12 @@ export function sessionChecks({ env, claudeDir, home }) {
       ),
     ];
   }
-  const dirs = (env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(":").filter(Boolean);
+  const dirs = (env.CLAUDE_CODE_PLUGIN_DIRS ?? "").split(pathDelimiter(platform)).filter(Boolean);
   return [
     check(
       "Claude Code environment",
       dirs.some((dir) => expandHome(dir, home) === claudeDir),
-      dirs.length ? `CLAUDE_CODE_PLUGIN_DIRS=${dirs.join(":")}` : "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat",
+      dirs.length ? `CLAUDE_CODE_PLUGIN_DIRS=${env.CLAUDE_CODE_PLUGIN_DIRS}` : "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat",
       `add CLAUDE_CODE_PLUGIN_DIRS=${claudeDir} to Orca's Claude Code agent environment, then start a new chat`,
     ),
   ];
@@ -78,9 +83,11 @@ export function sessionChecks({ env, claudeDir, home }) {
 // runtime: Orca 1.4.304 answered `runtime_timeout` in 1.2 s from a runtime that
 // accepted the connection and never replied, so this sets no limit of its own.
 export function orcaCheck(env) {
-  const orca = env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca";
+  const orca = launch(env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca", ["status", "--json"]);
   try {
-    const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    const status = JSON.parse(
+      execFileSync(orca.file, orca.args, { ...orca.options, cwd: neutralCwd(), env: childEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
+    );
     const state = status.result?.runtime?.state ?? status.runtime?.state;
     return check("Orca", state === "ready", state ? `runtime ${state}` : "no runtime state", "open Orca, or run `orca open`", true);
   } catch {

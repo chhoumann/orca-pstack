@@ -20,13 +20,15 @@
 //
 // A Codex home's orca-pstack marketplace must come from chhoumann/orca-pstack
 // or from this run's --source, which defaults to the repository npx fetched
-// this installer from. A home whose marketplace has another source gets
-// nothing installed and no hook trusted, and doctor fails it with that source.
+// this installer from. A remote --source must be that repository, since the
+// other agents get this package's own plugin. A home whose marketplace has
+// another source gets nothing installed and no hook trusted, and doctor fails
+// it with that source.
 //
 //   npx -y github:chhoumann/orca-pstack <install|update|doctor>
-//     --source <owner/repo|git URL|dir>   plugin source, default the repo npx ran, else chhoumann/orca-pstack
+//     --source <owner/repo|git URL|dir>   plugin source: the repo npx ran (the default, else chhoumann/orca-pstack), or a checkout
 //     --claude-dir <dir>                  the Claude Code copy, default ~/.local/share/orca-pstack/plugin
-//     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex
+//     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex, and Orca's own
 //     --gemini-home <dir>                 the Antigravity home, default ~/.gemini
 //     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
@@ -42,7 +44,7 @@ import { parseArgs } from "node:util";
 import { doctorAntigravity, installAntigravity } from "./install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "./install/claude.mjs";
 import { doctorCodex, installCodex, t3PstackInCodex } from "./install/codex.mjs";
-import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
+import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, walk } from "./install/common.mjs";
 import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
@@ -63,6 +65,12 @@ const USAGE =
 // source, or else this package, which is the marketplace's own repo.
 function pluginFacts(root) {
   const plugin = join(root, "plugins/pstack");
+  // The installer copies the plugin and then writes into the copy, so a link
+  // inside it would carry that write, or a session's read, out of the plugin.
+  // The plugin folder itself may be a link, since the copy starts from its
+  // real path.
+  const odd = [...walk(plugin)].find(({ stat }) => !stat.isFile() && !stat.isDirectory());
+  if (odd) throw new Error(`${join(plugin, odd.path)} is a symlink or a special file, and a plugin the installer copies holds only files and folders`);
   const { roles, tiers, retired } = readJson(join(plugin, "models.json"));
   const hooks = readJson(join(plugin, ".codex-plugin/plugin.json")).hooks.replace(/^\.\//, "");
   // A skill is a folder with a SKILL.md. A checkout leaves a dropped skill's
@@ -100,6 +108,13 @@ export async function run(argv, env, home) {
   const packageRoot = fileURLToPath(new URL("..", import.meta.url));
   const origin = npxOrigin(packageRoot) ?? HOME_REPO;
   const source = parseSource(values.source ?? origin, home);
+  // Claude Code, Antigravity, and OpenCode get this package's plugin unless
+  // --source is a folder, so a remote --source must name this package's own
+  // repository, or the copies and Codex would hold different plugins.
+  if (!source.local && source.key !== parseSource(origin, home).key) {
+    const instead = source.repo ? `run its own installer, \`npx -y github:${source.repo} install\`` : "clone it, then pass that folder as --source";
+    throw new Error(`--source ${source.arg} is not ${origin}, where this installer comes from, and the installer copies its own plugin into Claude Code, Antigravity, and OpenCode; ${instead}`);
+  }
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
   const hint = installHint(source);
@@ -116,11 +131,10 @@ export async function run(argv, env, home) {
   };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
   const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
-  // Orca's Codex chats run on Orca's own Codex homes, after the ones named here.
-  const codexHomes = [
-    ...(values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex")]),
-    ...orcaCodexHomes(env, home),
-  ];
+  // Orca's Codex chats run on Orca's own Codex homes, after the default one.
+  // A --codex-home names every home to use, so a run aimed at a throwaway
+  // home leaves Orca's alone.
+  const codexHomes = values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex"), ...orcaCodexHomes(env, home)];
   const targets = [
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),
@@ -146,7 +160,9 @@ export async function run(argv, env, home) {
       row.checks.push(...(await harness.doctor(target, context)));
       if (target.harness === "codex") t3InCodex ||= await t3PstackInCodex(target);
     } catch (err) {
-      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, hint));
+      row.steps = err.steps ?? row.steps;
+      // Rerunning alone repeats an error such as a config file that does not parse.
+      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, `${hint} once the cause above is fixed`));
     }
   }
   const sheet = sheetPath(env, home);
@@ -160,6 +176,14 @@ export async function run(argv, env, home) {
   report.warnings = all.filter((c) => !c.ok && c.warn).length;
   return { report, json: values.json };
 }
+
+// A URL as the report shows it: without a user name and password, which can
+// be a token, and without the query and fragment, which can carry one too.
+// An ssh:// URL keeps a user name, since SSH signs in with a key. Doctor's
+// output is what a bug report pastes.
+const URL_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)(?:([^\s/?#@"'`]*)@)?([^\s?#"'`]*)(?:[?#][^\s"'`]*?)?(?=[,;.:)\]]*(?:[\s"'`]|$))/gi;
+export const redact = (text) =>
+  text.replace(URL_TEXT, (_, scheme, user, rest) => scheme + (user && /^ssh:/i.test(scheme) && !user.includes(":") ? `${user}@` : "") + rest);
 
 export function render({ command, version, source, homes, sheet, orca, failed, warnings }, home) {
   const lines = [`orca-pstack ${version} from ${source}`];
@@ -184,8 +208,12 @@ export function render({ command, version, source, homes, sheet, orca, failed, w
       (failed ? `${count(failed, "check")} failed` : "Every check passes") +
       (warnings ? `, ${count(warnings, "warning")}.` : "."),
   );
-  return lines.join("\n").replaceAll(home, "~");
+  return lines.join("\n").replace(homePath(home), "~");
 }
+
+// The home folder where it starts a path and ends at a separator, and not
+// inside single quotes, where a shell would not expand the ~.
+const homePath = (home) => new RegExp(`(?<=^|[\\s=\`"(:;])${home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[/\\\\]|$|[\\s\`"),:;])`, "gm");
 
 // npx runs the bin through a symlink, so compare real paths.
 const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : null;
@@ -197,11 +225,12 @@ if (invoked === fileURLToPath(import.meta.url)) {
       console.error(USAGE);
       process.exitCode = 2;
     } else {
-      console.log(json ? JSON.stringify(report, null, 2) : render(report, home));
+      const shown = JSON.parse(JSON.stringify(report), (_, value) => (typeof value === "string" ? redact(value) : value));
+      console.log(json ? JSON.stringify(shown, null, 2) : render(shown, home));
       process.exitCode = report.failed ? 1 : 0;
     }
   } catch (err) {
-    console.error(`orca-pstack: ${err.message}`);
+    console.error(`orca-pstack: ${redact(err.message)}`);
     process.exitCode = 2;
   }
 }

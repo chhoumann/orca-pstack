@@ -12,22 +12,25 @@
 // `codex app-server`, which Orca's chats run, never does. So the installer trusts the
 // hook the way the TUI does, through the app-server, with the hash Codex
 // reports, on every install and update, once its hooks file is the one
-// tools/frozen-hooks.json pins. Only the hooks file is pinned, not the script
-// its command runs. Codex's own trust covers the entry alone, and the script
-// changes with each release, so the marketplace source check is what vouches
-// for the script.
+// tools/frozen-hooks.json pins.
 //
-// Codex 0.164 and later also tie that trust to every file in the plugin, so a
+// Codex 0.164 and later tie that trust to every file in the plugin, so a
 // release that Codex's own marketplace auto-upgrade installs turns the hook
 // off. So the installer pins a Git marketplace to this release's tag, and only
-// the installer, which trusts the hook again, moves it.
+// the installer, which trusts the hook again, moves it. The hash Codex
+// reports covers whatever files the home holds, so the installer writes it
+// only once those files match the release: the --source folder for a local
+// marketplace, and for a Git one the release's tag, which the installer
+// fetches itself, outside every Codex home.
 import { spawn } from "node:child_process";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { hookDigest } from "../plugin.mjs";
+import { hookDigest, PLUGIN } from "../plugin.mjs";
 import {
   check,
+  childEnv,
   codexSource,
   installHint,
   keptNewer,
@@ -42,6 +45,8 @@ import {
   runCli,
   sameNameChecks,
   sameNameSkill,
+  shellWord,
+  treeDiff,
   trustedOnly,
   updated,
 } from "./common.mjs";
@@ -87,7 +92,7 @@ export class AppServer {
     this.proc = spawn(run.file, run.args, {
       ...run.options,
       cwd: neutralCwd(),
-      env: { ...process.env, CODEX_HOME: home.dir },
+      env: childEnv({ CODEX_HOME: home.dir }),
       stdio: ["pipe", "pipe", "ignore"],
     });
     this.nextId = 0;
@@ -101,6 +106,8 @@ export class AppServer {
     this.proc.stdin.on("error", failAll);
     this.proc.on("exit", (code) => failAll(new Error(`codex app-server exited with ${code}`)));
     let buffer = "";
+    // Decoded as a stream, so a character whose bytes two reads split stays whole.
+    this.proc.stdout.setEncoding("utf8");
     this.proc.stdout.on("data", (chunk) => {
       buffer += chunk;
       let newline;
@@ -223,7 +230,8 @@ function isPinned(hook, pin) {
   const entries = Object.entries(JSON.parse(text).hooks).flatMap(([event, groups]) =>
     groups.flatMap((group) => group.hooks.map((entry) => ({ event, matcher: group.matcher ?? null, entry }))),
   );
-  const expand = (line) => unix(line.replaceAll("${CLAUDE_PLUGIN_ROOT}", root));
+  // A function, so a `$'` or `$&` in the path is not a replacement pattern.
+  const expand = (line) => unix(line.replaceAll("${CLAUDE_PLUGIN_ROOT}", () => root));
   return entries.some(
     ({ event, matcher, entry }) =>
       event[0].toLowerCase() + event.slice(1) === hook.eventName &&
@@ -244,8 +252,38 @@ function codexStep(state, version) {
   return null;
 }
 
-export async function installCodex(home, { source, trusted, version, skills, codexHook, allowDowngrade = false }) {
+// The release a home's hook trust is bound to, read outside every Codex home:
+// the --source plugin for a local marketplace, which Codex reads in place, or
+// the plugin at the release's tag of a Git marketplace's source, fetched once
+// per run.
+let fetched;
+function releaseTree(marketplace, tag, pluginRoot) {
+  if (marketplace.source_type === "local") return pluginRoot;
+  if (!fetched) {
+    fetched = { dir: mkdtempSync(join(tmpdir(), "orca-pstack-release-")), trees: new Map() };
+    process.on("exit", () => rmSync(fetched.dir, { recursive: true, force: true }));
+  }
+  const key = `${tag} ${marketplace.source}`;
+  if (!fetched.trees.has(key)) {
+    const clone = join(fetched.dir, String(fetched.trees.size));
+    runCli("git", ["clone", "--quiet", "--depth", "1", "--branch", tag, "--", marketplace.source, clone]);
+    fetched.trees.set(key, join(clone, PLUGIN));
+  }
+  return fetched.trees.get(key);
+}
+
+export async function installCodex(home, context) {
   const steps = [];
+  try {
+    await converge(home, context, steps);
+  } catch (err) {
+    // What ran before the failure stays done, so the report keeps it.
+    throw Object.assign(err, { steps });
+  }
+  return steps;
+}
+
+async function converge(home, { source, trusted, version, skills, codexHook, pluginRoot, allowDowngrade = false }, steps) {
   const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: home.dir });
   const state = () => withServer(home, (server) => pluginState(server, home.dir, skills));
   mkdirSync(home.dir, { recursive: true });
@@ -256,19 +294,26 @@ export async function installCodex(home, { source, trusted, version, skills, cod
     before = await state();
   }
   // Nothing installs from a marketplace of another source; doctor names it.
-  if (!trustedOnly(before.sources, trusted)) return steps;
+  if (!trustedOnly(before.sources, trusted)) return;
   const tag = `v${version}`;
   // A home pinned to a newer release's tag stays there, as a newer copy does.
   // An unpinned home that Codex moved to a newer commit of main is no release,
   // so it still gets this release's pin.
-  if (pinnedNewer(before.marketplace, version) && !allowDowngrade) return [...steps, keptNewer(before.marketplace.ref.replace(/^v/, ""), version)];
-  if (before.marketplace.source_type === "git" && before.marketplace.ref !== tag) {
-    steps.push(...(await pinMarketplace(home, trusted, tag, () => plugin("marketplace", "upgrade", MARKETPLACE))));
+  if (pinnedNewer(before.marketplace, version) && !allowDowngrade) {
+    steps.push(keptNewer(before.marketplace.ref.replace(/^v/, ""), version));
+    return;
+  }
+  const git = before.marketplace.source_type === "git";
+  if (git && before.marketplace.ref !== tag) {
+    const pin = await pinMarketplace(home, trusted, tag, () => plugin("marketplace", "upgrade", MARKETPLACE));
+    steps.push(...pin.steps);
+    // Without its tag there is no release to install, nor to bind a trust to.
+    if (!pin.held) return;
   }
   const step = codexStep(before, version);
   if (step) {
     // A local marketplace is read in place; a Git one is a snapshot to refresh.
-    if (!source.local) plugin("marketplace", "upgrade", MARKETPLACE);
+    if (git) plugin("marketplace", "upgrade", MARKETPLACE);
     plugin("add", PLUGIN_ID);
     const after = installedVersions(home.dir).join(", ");
     steps.push(
@@ -279,17 +324,32 @@ export async function installCodex(home, { source, trusted, version, skills, cod
       }[step],
     );
   }
-  steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook))));
-  steps.push(...(await withServer(home, turnOff)));
-  return steps;
+  const verify = () => {
+    const cache = join(cacheDir(home.dir), version);
+    const diff = treeDiff(cache, releaseTree(before.marketplace, tag, pluginRoot));
+    if (!diff) return;
+    const codex = `CODEX_HOME=${shellWord(home.dir)} codex plugin`;
+    throw new Error(
+      `${join(cache, diff)} is not the ${tag} release's, so the installer trusts no hook in this plugin; ` +
+        `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
+    );
+  };
+  try {
+    steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook, verify))));
+  } finally {
+    // `codex plugin add` turns the plugin on in config.toml, where plain Codex
+    // and T3 Code would load it, so it goes off even when the trust fails.
+    steps.push(...(await withServer(home, turnOff)));
+  }
 }
 
 // Codex's auto-upgrade moves a Git marketplace only when the hash `git
 // ls-remote` reports for its ref differs from the commit it installed, so a
 // lightweight tag, as each release's is, holds it. The ref is written before
 // `upgrade` makes Codex fetch it, so an app-server that starts in between,
-// such as the installer's own, fetches the tag too. A source without the tag, such as a
-// fork that never pushed it, gets its old ref back and updates as before.
+// such as the installer's own, fetches the tag too. A source without the tag,
+// such as a fork that never pushed it, gets its old ref back, and the home
+// stays as it was.
 async function pinMarketplace(home, trusted, tag, upgrade) {
   const keyPath = `marketplaces.${MARKETPLACE}.ref`;
   const pinned = await withServer(home, async (server) => {
@@ -299,7 +359,7 @@ async function pinMarketplace(home, trusted, tag, upgrade) {
     const written = await server.request("config/value/write", { keyPath, value: tag, mergeStrategy: "replace", expectedVersion: user.version });
     return { was: config.marketplaces[MARKETPLACE].ref ?? null, version: written.version };
   });
-  if (!pinned) return [];
+  if (!pinned) return { steps: [], held: false };
   try {
     upgrade();
   } catch (err) {
@@ -307,9 +367,12 @@ async function pinMarketplace(home, trusted, tag, upgrade) {
       server.request("config/value/write", { keyPath, value: pinned.was, mergeStrategy: "replace", expectedVersion: pinned.version }),
     );
     const stays = pinned.was ? `on ${pinned.was}` : "unpinned";
-    return [`Codex could not fetch ${tag}, so the marketplace stays ${stays} (${err.message.split("\n")[0]})`];
+    return {
+      steps: [`Codex could not fetch ${tag}, so the marketplace stays ${stays}, and nothing from it was installed or trusted (${err.message.split("\n")[0]})`],
+      held: false,
+    };
   }
-  return [`pinned the marketplace to ${tag} (was ${pinned.was ?? "unpinned"})`];
+  return { steps: [`pinned the marketplace to ${tag} (was ${pinned.was ?? "unpinned"})`], held: true };
 }
 
 // Whether a Git marketplace is pinned to a release tag newer than `version`.
@@ -344,30 +407,55 @@ export const loadsCheck = ({ installed, enabled }, hint) =>
 // a hooks file that changed since the check, and then the trust is taken
 // back. `upsert`: `replace` would drop the user's other trusted hooks. An
 // entry from any other hooks file stays untrusted, and doctor names it.
-async function trustHooks(server, trusted, pin) {
+// `verify` throws unless the plugin's files are the release's. It runs once
+// Codex has listed a hook to trust, or none, before the write, and the
+// listing after the write must show the same hash, so the files Codex hashed
+// are the files `verify` read.
+async function trustHooks(server, trusted, pin, verify) {
   const { config, layers } = await server.request("config/read", { includeLayers: true });
   if (!trustedOnly(marketplaceSources(config), trusted)) return [];
   const user = layers.find((layer) => layer.name.type === "user");
-  const pending = (await pluginHooks(server)).filter(
-    (h) => (h.trustStatus === "untrusted" || h.trustStatus === "modified") && isPinned(h, pin),
-  );
+  const hooks = await pluginHooks(server);
+  if (!hooks.length || hooks.some((h) => h.trustStatus !== "trusted")) verify();
+  const pending = hooks.filter((h) => (h.trustStatus === "untrusted" || h.trustStatus === "modified") && isPinned(h, pin));
   if (!pending.length) return [];
-  await server.request("config/value/write", {
-    keyPath: "hooks.state",
-    mergeStrategy: "upsert",
-    value: Object.fromEntries(pending.map((h) => [h.key, { trusted_hash: h.currentHash }])),
-    expectedVersion: user.version,
-  });
-  const listed = new Map((await pluginHooks(server)).map((h) => [h.key, h]));
-  const now = (h) => listed.get(h.key) ?? {};
-  const same = (h) => now(h).command === h.command && now(h).currentHash === h.currentHash;
-  const failed = pending.filter((h) => now(h).trustStatus !== "trusted" || !same(h));
-  if (failed.length) {
-    await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "replace", value: user.config.hooks?.state ?? null });
-    const status = (h) => `${h.key} ${now(h).trustStatus ?? "unlisted"}${same(h) ? "" : " with another entry"}`;
-    throw new Error(`Codex lists ${failed.map(status).join(", ")} after the trust write, so the installer took that trust back`);
+  const written = Object.fromEntries(pending.map((h) => [h.key, { trusted_hash: h.currentHash }]));
+  await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "upsert", value: written, expectedVersion: user.version });
+  // Each trust as Codex stored it, which splits the hash it lists in two.
+  const stored = (await userLayer(server)).config.hooks?.state ?? {};
+  let kept = false;
+  try {
+    const listed = new Map((await pluginHooks(server)).map((h) => [h.key, h]));
+    const now = (h) => listed.get(h.key) ?? {};
+    const same = (h) => now(h).command === h.command && now(h).currentHash === h.currentHash;
+    const failed = pending.filter((h) => now(h).trustStatus !== "trusted" || !same(h));
+    if (failed.length) {
+      const status = (h) => `${h.key} ${now(h).trustStatus ?? "unlisted"}${same(h) ? "" : " with another entry"}`;
+      throw new Error(`Codex lists ${failed.map(status).join(", ")} after the trust write, so the installer took that trust back`);
+    }
+    kept = true;
+  } finally {
+    if (!kept) await takeBack(server, Object.keys(written), stored, user.config.hooks?.state ?? {});
   }
   return pending.map((h) => `trusted hook ${h.key} (was ${h.trustStatus})`);
+}
+
+const userLayer = async (server) => (await server.request("config/read", { includeLayers: true })).layers.find((layer) => layer.name.type === "user");
+
+// Each of `keys` goes back to what `before` held for it, while config.toml
+// still holds the trust this run stored there. Any other entry, such as one
+// the user approved in the meantime, stays, and a config.toml that changes
+// after this read refuses the write.
+async function takeBack(server, keys, stored, before) {
+  const user = await userLayer(server);
+  const state = { ...user.config.hooks?.state };
+  for (const key of keys) {
+    if (JSON.stringify(state[key]) !== JSON.stringify(stored[key])) continue;
+    if (before[key]) state[key] = before[key];
+    else delete state[key];
+  }
+  const value = Object.keys(state).length ? state : null;
+  await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "replace", value, expectedVersion: user.version });
 }
 
 // Codex refuses to start on a CODEX_HOME that does not exist, as on a machine
@@ -386,7 +474,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
     const good = (h) => h.trustStatus === "trusted" && isPinned(h, codexHook);
     const newer = pinnedNewer(state.marketplace, version);
     return [
-      marketplaceCheck(state.sources, { source, trusted }, `remove it with \`CODEX_HOME=${home.dir} codex plugin marketplace remove ${MARKETPLACE}\``),
+      marketplaceCheck(state.sources, { source, trusted }, `remove it with \`CODEX_HOME=${shellWord(home.dir)} codex plugin marketplace remove ${MARKETPLACE}\``),
       pinCheck(state.marketplace, `v${version}`, hint),
       newer
         ? check("installed", false, `${installed}, newer than this installer's ${version}`, newerFix(state.marketplace.ref.replace(/^v/, "")), true)

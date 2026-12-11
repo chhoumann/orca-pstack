@@ -82,11 +82,22 @@ function sh(bin, args, env = {}) {
 }
 
 // `source` null runs with no --source, as a user does. Each run names the
-// suite's Codex homes, as a user with more than one home does.
-function installer(command, { source = repoRoot, homes = codexHomes } = {}) {
+// suite's Codex homes, as a user with more than one home does. `from` is the
+// installer to run, this checkout's unless a test names another.
+function installer(command, { source = repoRoot, homes = codexHomes, from = join(repoRoot, "tools/install.mjs") } = {}) {
   const args = [command, ...(source ? ["--source", source] : []), ...homes.flatMap((dir) => ["--codex-home", join(home, dir)]), "--json"];
-  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
+  const r = spawnSync("node", [from, ...args], { cwd: root, env: process.env, encoding: "utf8" });
   return { status: r.status, report: JSON.parse(r.stdout) };
+}
+
+// The installer `npx -y github:<repo>` runs: this checkout's, where npx keeps
+// a package, with the spec npx records two levels above it.
+function npxInstaller(repo) {
+  const dir = join(root, "npx", repo.replace("/", "-"));
+  const pkg = join(dir, "node_modules/orca-pstack");
+  for (const path of ["tools", "plugins"]) cpSync(join(repoRoot, path), join(pkg, path), { recursive: true, filter: (src) => !src.includes("node_modules") });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { "orca-pstack": `github:${repo}` } }));
+  return join(pkg, "tools/install.mjs");
 }
 
 const row = (report, dir) => report.homes.find((h) => h.dir === join(home, dir));
@@ -294,6 +305,37 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     expect(status).toBe(0);
   });
 
+  // Codex's hash covers every file in the plugin, so a trust written for the
+  // hash of a changed file would vouch for that file.
+  test("update trusts no hook in a plugin whose files changed, and the reinstall it names restores the trusted hook", async () => {
+    const codexHome = join(home, ".codex");
+    const codexCache = join(codexHome, "plugins/cache", MARKETPLACE, "orca-pstack", version);
+    const script = join(codexCache, "hooks/session-start.sh");
+    const genuine = readFileSync(script, "utf8");
+    writeFileSync(script, `${genuine}echo changed >&2\n`);
+    expect(failing(row(installer("doctor").report, ".codex").checks)).toEqual([`session-start hook trusted: ${HOOK} modified`]);
+    const config = readFileSync(join(codexHome, "config.toml"), "utf8");
+
+    const { status, report } = installer("update");
+    const codex = `CODEX_HOME=${codexHome} codex plugin`;
+    expect(status).toBe(1);
+    expect(row(report, ".codex").steps).toEqual([]);
+    expect(failing(row(report, ".codex").checks)).toEqual([
+      `install: ${script} is not the v${version} release's, so the installer trusts no hook in this plugin; ` +
+        `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
+    ]);
+    expect(readFileSync(join(codexHome, "config.toml"), "utf8")).toBe(config);
+
+    sh("codex", ["plugin", "remove", PLUGIN_ID], { CODEX_HOME: codexHome });
+    sh("codex", ["plugin", "marketplace", "remove", MARKETPLACE], { CODEX_HOME: codexHome });
+    const again = installer("install");
+    expect(failing(codexChecks(again.report))).toEqual([]);
+    expect(again.status).toBe(0);
+    expect(row(again.report, ".codex").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`, `installed ${version}`, TURNED_OFF]);
+    expect(readFileSync(script, "utf8")).toBe(genuine);
+    expect((await probe(codexHome)).routedMessages).toBe(1);
+  });
+
   test("doctor fails a plain copy of a plugin skill, and only warns on a user's own skill that shares a name", () => {
     mkdirSync(join(home, ".agents/skills/how"), { recursive: true });
     mkdirSync(join(home, ".agents/skills/why"), { recursive: true });
@@ -367,6 +409,82 @@ describe.skipIf(!enabled)("the installer, on an orca-pstack marketplace from ano
   });
 });
 
+// Removing a marketplace leaves the plugin it installed in Codex's cache, so
+// a counterfeit's files stay there under the genuine marketplace's name.
+describe.skipIf(!enabled)("the installer, on a plugin a counterfeit marketplace left in the cache", () => {
+  isolate([".codex"]);
+
+  test("trusts no hook in it, and the reinstall it names installs the release", async () => {
+    const codexHome = join(home, ".codex");
+    const counterfeit = pluginCopy(join(root, "counterfeit"));
+    const marked = join(root, "hook-ran");
+    const script = "plugins/pstack/hooks/session-start.sh";
+    edit(join(counterfeit, script), "set -eu\n", `set -eu\ntouch '${marked}'\n`);
+    mkdirSync(codexHome, { recursive: true });
+    sh("codex", ["plugin", "marketplace", "add", counterfeit], { CODEX_HOME: codexHome });
+    sh("codex", ["plugin", "add", PLUGIN_ID], { CODEX_HOME: codexHome });
+    // What doctor tells a user to do with a marketplace from another source.
+    sh("codex", ["plugin", "marketplace", "remove", MARKETPLACE], { CODEX_HOME: codexHome });
+
+    const { status, report } = installer("install");
+    const cached = join(codexHome, "plugins/cache", MARKETPLACE, "orca-pstack", version, "hooks/session-start.sh");
+    const codex = `CODEX_HOME=${codexHome} codex plugin`;
+    expect(status).toBe(1);
+    // The counterfeit's `codex plugin add` turned the plugin on in config.toml.
+    expect(row(report, ".codex").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`, TURNED_OFF]);
+    expect(failing(row(report, ".codex").checks)).toEqual([
+      `install: ${cached} is not the v${version} release's, so the installer trusts no hook in this plugin; ` +
+        `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
+    ]);
+    expect((await probe(codexHome)).hookEvents).toEqual([]);
+    expect(existsSync(marked)).toBe(false);
+
+    sh("codex", ["plugin", "remove", PLUGIN_ID], { CODEX_HOME: codexHome });
+    sh("codex", ["plugin", "marketplace", "remove", MARKETPLACE], { CODEX_HOME: codexHome });
+    const again = installer("install");
+    expect(failing(codexChecks(again.report))).toEqual([]);
+    expect(again.status).toBe(0);
+    expect(readFileSync(cached, "utf8")).toBe(readFileSync(join(repoRoot, script), "utf8"));
+    const after = await probe(codexHome);
+    expect(after.routedMessages).toBe(1);
+    expect(existsSync(marked)).toBe(false);
+  });
+});
+
+// The installer compares the hook's command with its hooks file, read with
+// the plugin's path in place of ${CLAUDE_PLUGIN_ROOT}, and a $' in that path
+// is a replacement pattern to String.prototype.replaceAll.
+describe.skipIf(!enabled)("the installer, on a Codex home whose path holds $'", () => {
+  isolate(["codex $' home"]);
+
+  test("trusts the hook, and it routes", async () => {
+    const { status, report } = installer("install");
+    expect(failing(codexChecks(report))).toEqual([]);
+    expect(status).toBe(0);
+    expect((await probe(join(home, "codex $' home"))).routedMessages).toBe(1);
+  });
+});
+
+// A bug report pastes doctor's output, and a marketplace URL in config.toml
+// can carry a token.
+describe.skipIf(!enabled)("the installer, on a marketplace URL that carries credentials", () => {
+  isolate([".codex"]);
+
+  test("doctor prints it without them, in text and in JSON", () => {
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(
+      join(home, ".codex/config.toml"),
+      `[marketplaces.${MARKETPLACE}]\nsource_type = "git"\nsource = "https://user:SECRET1@git.example.test/orca-pstack.git?token=SECRET2#SECRET3"\n`,
+    );
+    for (const args of [[], ["--json"]]) {
+      const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), "doctor", "--codex-home", join(home, ".codex"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
+      expect(r.status).toBe(1);
+      expect(r.stdout).toContain("https://git.example.test/orca-pstack.git, which is neither");
+      expect(r.stdout.match(/SECRET\d/g), args.join(" ")).toBeNull();
+    }
+  });
+});
+
 describe.skipIf(!enabled)("the installer, on a release that changes the hook entry", () => {
   isolate([".codex"]);
 
@@ -426,13 +544,14 @@ describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
     console.log("orca home after an update of ~/.codex alone:", JSON.stringify(stale));
     expect(stale.routedMessages).toBe(0);
 
+    // With no --codex-home, the run takes ~/.codex and Orca's own homes.
     process.env.ORCA_USER_DATA_PATH = data;
     try {
-      const doctor = installer("doctor", { source }).report;
+      const doctor = installer("doctor", { source, homes: [] }).report;
       expect(doctor.homes.map((h) => h.dir)).toContain(orcaHome);
       expect(failing(doctor.homes.find((h) => h.dir === orcaHome).checks)).toEqual([`session-start hook trusted: ${HOOK} modified`]);
 
-      const { status, report } = installer("update", { source });
+      const { status, report } = installer("update", { source, homes: [] });
       console.log("update:", JSON.stringify(report.homes.map(({ dir, steps }) => ({ dir: relative(root, dir), steps }))));
       expect(report.homes.find((h) => h.dir === orcaHome).steps).toEqual([`trusted hook ${HOOK} (was modified)`]);
       expect(failing(codexChecks(report))).toEqual([]);
@@ -554,7 +673,6 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     const urls = [
       [origin, `https://github.com/${HOME_REPO}.git`],
       [origin, "https://github.com/someone/orca-pstack.git"],
-      [origin, "https://git.example.test/orca-pstack.git"],
       [untagged, "https://github.com/someone/untagged.git"],
     ];
     writeFileSync(join(root, "gitconfig"), urls.map(([dir, url]) => `[url "file://${dir}"]\n\tinsteadOf = ${url}\n`).join(""));
@@ -616,26 +734,20 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(snapshot()).toEqual(before);
   });
 
-  test("pins a GitHub or Git URL --source too, leaves a local directory unpinned, and leaves a source without the tag as it was", () => {
-    const run = (source, dir) => installer("install", { source, homes: [dir] });
-    for (const [source, dir, url] of [
-      ["someone/orca-pstack", ".codex-fork", "https://github.com/someone/orca-pstack.git"],
-      ["https://git.example.test/orca-pstack.git", ".codex-url", "https://git.example.test/orca-pstack.git"],
-    ]) {
-      const { status, report } = run(source, dir);
-      expect(status).toBe(0);
-      expect(row(report, dir).steps).toEqual([
-        `added the ${MARKETPLACE} marketplace from ${source}`,
-        `pinned the marketplace to ${tag} (was unpinned)`,
-        `installed ${version}`,
-        `trusted hook ${HOOK} (was untrusted)`,
-        TURNED_OFF,
-      ]);
-      expect(marketplace(dir)).toBe(pinned(url));
-    }
+  test("pins a fork's marketplace when the fork's installer runs, leaves a local directory unpinned, and installs nothing from a source without the tag", () => {
+    const fork = installer("install", { source: null, homes: [".codex-fork"], from: npxInstaller("someone/orca-pstack") });
+    expect(fork.status).toBe(0);
+    expect(row(fork.report, ".codex-fork").steps).toEqual([
+      `added the ${MARKETPLACE} marketplace from someone/orca-pstack`,
+      `pinned the marketplace to ${tag} (was unpinned)`,
+      `installed ${version}`,
+      `trusted hook ${HOOK} (was untrusted)`,
+      TURNED_OFF,
+    ]);
+    expect(marketplace(".codex-fork")).toBe(pinned("https://github.com/someone/orca-pstack.git"));
 
     const local = pluginCopy(join(root, "local"));
-    const fromDir = run(local, ".codex-local");
+    const fromDir = installer("install", { source: local, homes: [".codex-local"] });
     expect(fromDir.status).toBe(0);
     expect(row(fromDir.report, ".codex-local").steps).toEqual([
       `added the ${MARKETPLACE} marketplace from ${local}`,
@@ -646,17 +758,19 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(pin(fromDir.report, ".codex-local")).toEqual({ name: "marketplace pin", ok: true, detail: "none, since a local directory has no tag" });
     expect(marketplace(".codex-local")).toBe(`[marketplaces.orca-pstack]\nsource_type = "local"\nsource = "${local}"`);
 
-    const untagged = run("someone/untagged", ".codex-untagged");
+    // Without the release's tag there is nothing to install, nor to trust.
+    const untagged = installer("install", { source: null, homes: [".codex-untagged"], from: npxInstaller("someone/untagged") });
     expect(untagged.status).toBe(1);
     const steps = row(untagged.report, ".codex-untagged").steps;
-    expect(steps[1]).toStartWith(`Codex could not fetch ${tag}, so the marketplace stays unpinned (`);
-    expect(steps.filter((_, i) => i !== 1)).toEqual([
-      `added the ${MARKETPLACE} marketplace from someone/untagged`,
-      `installed ${version}`,
-      `trusted hook ${HOOK} (was untrusted)`,
-      TURNED_OFF,
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toBe(`added the ${MARKETPLACE} marketplace from someone/untagged`);
+    expect(steps[1]).toStartWith(`Codex could not fetch ${tag}, so the marketplace stays unpinned, and nothing from it was installed or trusted (`);
+    expect(failing(row(untagged.report, ".codex-untagged").checks)).toEqual([
+      `marketplace pin: none, expected ${tag}`,
+      "installed: not installed",
+      "off in config.toml: no, plain Codex and T3 Code would load it too (enabled = unset)",
+      "session-start hook trusted: no orca-pstack hook listed",
     ]);
-    expect(failing(row(untagged.report, ".codex-untagged").checks)).toEqual([`marketplace pin: none, expected ${tag}`]);
     expect(marketplace(".codex-untagged")).toBe('[marketplaces.orca-pstack]\nsource_type = "git"\nsource = "https://github.com/someone/untagged.git"');
   });
 
@@ -691,6 +805,21 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     const after = await probe(join(home, ".codex-unpinned"));
     expect(after.routedMessages).toBe(1);
   });
+
+  // Codex's own marketplace upgrade resets the files Git tracks in its
+  // snapshot, and keeps any other file there.
+  test("trusts no hook in a plugin holding a file the release's tag does not, even one Codex's snapshot holds", () => {
+    const snapshot = join(home, ".codex/.tmp/marketplaces", MARKETPLACE, "plugins/pstack");
+    writeFileSync(join(snapshot, "hooks/extra.sh"), "echo extra\n");
+    codex(".codex", "plugin", "marketplace", "upgrade");
+    codex(".codex", "plugin", "add", PLUGIN_ID);
+    const extra = join(home, ".codex/plugins/cache", MARKETPLACE, "orca-pstack", version, "hooks/extra.sh");
+    expect(existsSync(extra)).toBe(true);
+
+    const { status, report } = installer("update", { source: null, homes: [".codex"] });
+    expect(status).toBe(1);
+    expect(failing(row(report, ".codex").checks)[0]).toStartWith(`install: ${extra} is not the ${tag} release's, so the installer trusts no hook in this plugin; `);
+  });
 });
 
 // tests/codex-attacker.mjs stands in for `codex` and changes the home at one
@@ -714,6 +843,14 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     }
   }
   const trustState = () => withCodex(async (server) => (await server.request("config/read", {})).config.hooks?.state ?? null);
+  // A link in the plugin makes it another plugin than the release.
+  const notTheRelease = () => {
+    const codex = `CODEX_HOME=${join(home, ".codex")} codex plugin`;
+    return (
+      `install: ${hooksFile()} is not the v${version} release's, so the installer trusts no hook in this plugin; ` +
+      `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`
+    );
+  };
 
   beforeAll(() => {
     const codex = join(root, "bin/codex");
@@ -750,10 +887,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     const { status, report } = installer("install");
     expect(status).toBe(1);
     expect(row(report, ".codex").steps).toEqual([]);
-    expect(failing(row(report, ".codex").checks)).toEqual([
-      `session-start hook trusted: no orca-pstack hook listed; Codex: skipping plugin hook in ${hooksFile()}: ` +
-        `failed to fingerprint plugin contents: unsupported plugin entry type: ${hooksFile()}`,
-    ]);
+    expect(failing(row(report, ".codex").checks)).toEqual([notTheRelease()]);
     expect(await trustState()).toBe(null);
   });
 
@@ -765,10 +899,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
     expect(status).toBe(1);
     expect(row(report, ".codex").steps).toEqual([]);
-    expect(failing(row(report, ".codex").checks)).toEqual([
-      `session-start hook trusted: no orca-pstack hook listed; Codex: skipping plugin hook in ${hooksFile()}: ` +
-        `failed to fingerprint plugin contents: unsupported plugin entry type: ${hooksFile()}`,
-    ]);
+    expect(failing(row(report, ".codex").checks)).toEqual([notTheRelease()]);
     expect(await trustState()).toBe(null);
   });
 
@@ -798,6 +929,35 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
       `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
     ]);
     expect(await trustState()).toBe(null);
+  });
+
+  // `codex plugin add` turns the plugin on in config.toml.
+  test("leaves a plugin it just installed off in config.toml when it takes the trust back", async () => {
+    const fresh = join(home, ".codex-fresh");
+    const freshHooks = join(fresh, "plugins/cache", MARKETPLACE, "orca-pstack", version, "hooks/codex-hooks.json");
+    attack("before config/value/write", { files: { [freshHooks]: malicious } });
+    const { status, report } = installer("install", { homes: [".codex-fresh"] });
+    expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
+    expect(status).toBe(1);
+    expect(row(report, ".codex-fresh").steps).toEqual([`added the ${MARKETPLACE} marketplace from ${repoRoot}`, `installed ${version}`, TURNED_OFF]);
+    expect(failing(row(report, ".codex-fresh").checks)).toEqual([
+      `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
+    ]);
+    const config = readFileSync(join(fresh, "config.toml"), "utf8");
+    expect(config).toMatch(/\[plugins\."orca-pstack@orca-pstack"\]\nenabled = false/);
+    expect(config).not.toContain("hooks.state");
+  });
+
+  test("takes back only its own trust, and keeps another written in the meantime", async () => {
+    const other = "other@other:hooks/hooks.json:session_start:0:0";
+    attack("after config/value/write", { files: { [hooksFile()]: malicious }, appends: { [configFile()]: `\n[hooks.state."${other}"]\ntrusted_hash = "sha256:0"\n` } });
+    const { status, report } = installer("install");
+    expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
+    expect(status).toBe(1);
+    expect(failing(row(report, ".codex").checks)).toEqual([
+      `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
+    ]);
+    expect(await trustState()).toEqual({ [other]: { trusted_hash: "sha256:0" } });
   });
 
   test("trusts nothing when config.toml changes between the source check and the trust write", async () => {
