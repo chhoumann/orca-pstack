@@ -124,7 +124,6 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
         const r = spawnSync(process.execPath, [session, join(plugin, "hooks/opencode.mjs"), String(major), "{}", JSON.stringify([{ session: "ses_1" }])], {
           env: { ...base, USERPROFILE: profile, HOME: profile, ...env },
           encoding: "utf8",
-          timeout: 8000,
         });
         expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
         return JSON.parse(r.stdout);

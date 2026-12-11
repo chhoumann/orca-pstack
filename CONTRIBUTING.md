@@ -39,7 +39,7 @@ After a sync, write the `CHANGES.md` entry from the printed report, then run the
 
 ## Before you open a PR
 
-Install the root dependencies, then run the generator and the tests:
+Install the root dependencies with [Bun](https://bun.sh) (CI runs 1.4.4), then run the generator and the tests:
 
 ```shell
 bun install --frozen-lockfile
@@ -47,13 +47,13 @@ bun tools/generate.mjs
 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/ --timeout 120000
 ```
 
-`GIT_CONFIG_NOSYSTEM=1` keeps a system credential helper, such as Homebrew's osxkeychain, from stalling the generator's fetch of `origin/main`. With no helper the fetch fails at once, and the frozen-hooks check compares with the `origin/main` fetched before and says so.
+`GIT_CONFIG_NOSYSTEM=1` keeps a system credential helper, such as Homebrew's osxkeychain, from stalling the generator's fetch of `origin/main`. With no helper the fetch fails at once, and the frozen-hooks check compares with the `origin/main` fetched before and says so. In a clone of a fork, `origin/main` is your fork's `main`, so sync it with this repository's first.
 
 The generator stamps `VERSION` into the Claude Code manifest, the Codex and Antigravity manifests, the marketplace entry, and `package.json`. It renders each model-consuming skill's Models section and setup-pstack's sheet block from `plugins/pstack/models.json`, lists the plugin's agents in the Claude Code manifest, and copies the license and notice files into the installed plugin. It checks each skill's frontmatter, every local Markdown link, the plugin layout, agent frontmatter, the Codex marketplace, the Claude Code and Codex hooks files against their pins in `tools/frozen-hooks.json`, and Devin's hooks file, the plugin root's `hooks.json`. The Antigravity hooks file is not in the plugin, because the installer writes it into its copy for the platform it runs on, and `tests/session-hook.test.mjs` runs it. Antigravity and Devin trust no hook by hash, so neither hooks file has a pin. OpenCode has no hooks file: its plugin, `hooks/opencode.mjs`, runs `session-start.sh`, and `tests/session-hook.test.mjs` runs the plugin. CI runs `bun tools/generate.mjs --check`, which writes nothing and fails naming each generated file that is stale or orphaned, so commit the generator's output. `.pre-commit-config.yaml` runs the same check before each commit once you run `prek install` (or `pre-commit install`).
 
 Change model defaults in `models.json`, never in a skill body. A role names a tier (`default`, `fast`, `panel`, or `judges`), and each tier holds Orca entries in the grammar `orca-sheet.mjs` checks. `panel` and `judges` are lists, and each must span two model families. A role may carry an `alias`, the label a sheet written before upstream renamed the role still uses. When upstream drops a role, move its label to `retired`, so the checker and `doctor` pass the line a released sheet still carries.
 
-If you touched `skills/poteto-mode/scripts/`:
+If you touched `plugins/pstack/skills/poteto-mode/scripts/`:
 
 ```shell
 cd plugins/pstack/skills/poteto-mode/scripts
@@ -83,6 +83,10 @@ If you touched a workflow, audit it before pushing:
 uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .
 ```
 
+## Pull requests from a fork
+
+CI runs every check on a pull request from a fork. No job needs a secret, and each job's token can only read. GitHub holds a first-time contributor's run until a maintainer approves it. CI does not run the installer's or OpenCode's end-to-end tests above, so a PR that touches either names the run and what it printed.
+
 ## Things that will fail CI
 
 - **A hand edit to a derived file.** The fork check runs `tools/sync.mjs --dry-run` at each pin. Change the rule that produced the text instead, or declare a fork.
@@ -101,16 +105,17 @@ Dependabot keeps the pinned action SHAs current. The vendored scripts' one runti
 
 ## Releasing
 
-Plugin auto-update installs **by version number**, not by tracking `main`. A skill fix merged without a version bump is inert on every installed copy. The bump is three steps: edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and run `bun tools/generate.mjs` to stamp the manifests. Forgetting any of the three fails CI.
+A copy whose version matches the installer's keeps its skill text, and each Codex home installs the release's tag, so a skill fix merged without a version bump never reaches an installed copy. The bump is three steps: edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and run `bun tools/generate.mjs` to stamp the manifests. Forgetting any of the three fails CI.
 
-Versions follow semantic versioning, and each sync of Lauren's pstack is its own release. A patch release (2.0.1) carries fixes and reworded text, whether Lauren's or the port's. A minor release (2.1.0) adds a skill, a capability, or a harness. A major release (3.0.0) is for a change the user must act on, such as rerunning the installer or editing the model sheet. When a release spans more than one kind, the largest wins. The `CHANGES.md` entry of a sync names the pstack version it moves to. Each release gets a `v<version>` tag and a GitHub release whose notes are its `CHANGES.md` entry. Make the tag a lightweight one, as `git tag v<version>` makes without `-a`, `-s`, or `tag.gpgSign`, and push it as soon as the release merges. The installer pins each Codex home's marketplace to it, and until it exists, `update` leaves each Codex home on the ref it had. Codex compares the hash that `git ls-remote` reports for the tag with the commit it installed, and for an annotated tag they never match, so every Codex start would clone the marketplace and reinstall the plugin again.
+Versions follow semantic versioning, and each sync of Lauren's pstack is its own release. A patch release carries fixes and reworded text, whether Lauren's or the port's. A minor release adds a skill, a capability, or a harness. A major release is for a change the user must act on, such as rerunning the installer or editing the model sheet. When a release spans more than one kind, the largest wins. The `CHANGES.md` entry of a sync names the pstack version it moves to. Each release gets a `v<version>` tag and a GitHub release whose notes are its `CHANGES.md` entry. Make the tag a lightweight one, as `git tag v<version>` makes without `-a`, `-s`, or `tag.gpgSign`, and push it as soon as the release merges. The installer pins each Codex home's marketplace to it, and until it exists, `update` leaves each Codex home on the ref it had. Codex compares the hash that `git ls-remote` reports for the tag with the commit it installed, and for an annotated tag they never match, so every Codex start would clone the marketplace and reinstall the plugin again.
 
 ## Commit and PR style
 
+- Title a commit and a PR `type(scope): subject`, as in `fix(install): ...` or `docs(readme): ...`.
 - Explain what changed and why. The diff already shows how.
 - One concern per PR.
 - Claim only what you verified, and name the check.
 
 ## Reporting bugs
 
-Include the orca-pstack version, the Orca version (`orca --version`), the agent (Claude Code, Codex, Antigravity, or OpenCode) and its version, and the reproduction steps.
+Open an issue with what `npx -y github:chhoumann/orca-pstack doctor` prints, which names the installed orca-pstack version for each agent; the Orca version (`orca --version` in an Orca terminal, or `orca-ide --version` from a plain terminal on Linux); the agent (Claude Code, Codex, Antigravity, or OpenCode) and its `--version`; your operating system; and the steps that reproduce it.

@@ -31,7 +31,7 @@
 //     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
 //     --json
-// Node 20 or later, no dependencies.
+// Node 18.11 or later, the floor package.json's engines states, no dependencies.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -141,7 +141,7 @@ export async function run(argv, env, home) {
   report.sheet = { path: sheet, checks: doctorSheet(sheet, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired }) };
   report.orca = {
     settings: settingsLines({ claudeDir, t3InClaude: t3PstackInClaude(home), t3InCodex }),
-    checks: [orcaCheck(env.ORCA_CLI_COMMAND || "orca"), ...sessionChecks({ env, claudeDir })],
+    checks: [orcaCheck(env), ...sessionChecks({ env, claudeDir })],
   };
   const all = [...report.homes.flatMap((row) => row.checks), ...report.sheet.checks, ...report.orca.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;
