@@ -36,7 +36,7 @@ Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexisten
 - The PowerShell hook on Windows: no PowerShell here. CI's Windows job runs it, and the marker-parity test runs everywhere.
 - Kiro: out of Phase 1.
 - The Phase 2 skills (`recall`, `reflect`, `session-pickup`, `eval`, `show-me-your-work`, `autopilot-*`): their Orca text is derived and lint-clean, and none has run live.
-- On this Mac, git's osxkeychain helper stalls a fetch of this private repo. The generator bounds that fetch to 60 seconds and falls back to the `origin/main` fetched before. CI fails the fetch at once, since its checkout keeps no credentials, and uses the full-history `origin/main`.
+- On the Mac that built Phase 1, git's osxkeychain helper stalled the generator's fetch of this repository, which needed credentials. The generator bounds that fetch to 60 seconds and falls back to the `origin/main` fetched before. In CI, whose checkout keeps no credentials, the fetch failed at once, and the check used the full-history `origin/main`.
 
 ## Commands once you approve
 
