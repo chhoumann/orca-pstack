@@ -12,4 +12,8 @@ The installer installs nothing and trusts no hook in a Codex home whose `orca-ps
 
 ## Which code runs
 
-`npx -y github:chhoumann/orca-pstack` runs the latest commit on `main`. `npx -y github:chhoumann/orca-pstack#v<version>` runs one release's installer from its tag, and each Codex home's marketplace stays on the tag the installer pinned.
+`npx -y github:chhoumann/orca-pstack` runs the latest commit on `main`, and `npx -y github:<owner>/<repo>` runs that repository's code with your permissions before the installer checks anything, so run only a repository you trust. `npx -y github:chhoumann/orca-pstack#v<version>` runs one release's installer from its tag.
+
+Each Codex home's marketplace stays on the release tag the installer pinned. A release tag is a lightweight Git tag, which the repository's owner can move. Codex fetches a moved tag at its next start, turns the hook off because the plugin's files changed, and still loads the moved tag's skills, until the installer runs again.
+
+A `--source` folder is trusted as it is: the installer copies its plugin into each agent, Codex reads it in place, and the folder's own `tools/frozen-hooks.json` decides which hook the installer trusts.
