@@ -426,6 +426,11 @@ describe("Orca settings", () => {
     expect(sessionChecks({ env: {}, claudeDir: "/p" })[0]).toMatchObject({ ok: false, warn: true });
     expect(sessionChecks({ env: { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "t3-code" }, claudeDir: "/p" })[0].warn).toBe(true);
   });
+
+  test("counts the printed ~ folder joined after another, which Claude Code expands", () => {
+    const env = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca", CLAUDE_CODE_PLUGIN_DIRS: "/other:~/.local/share/orca-pstack/plugin" };
+    expect(sessionChecks({ env, claudeDir: "/home/u/.local/share/orca-pstack/plugin", home: "/home/u" })[0].ok).toBe(true);
+  });
 });
 
 describe("model sheet", () => {
