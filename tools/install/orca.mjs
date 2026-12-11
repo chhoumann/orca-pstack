@@ -74,11 +74,13 @@ export function sessionChecks({ env, claudeDir, home }) {
 }
 
 // Orca's Linux packages install its CLI as orca-ide. Only Orca's own sessions
-// get an `orca` and ORCA_CLI_COMMAND.
+// get an `orca` and ORCA_CLI_COMMAND. The CLI bounds its own wait for the
+// runtime: Orca 1.4.304 answered `runtime_timeout` in 1.2 s from a runtime that
+// accepted the connection and never replied, so this sets no limit of its own.
 export function orcaCheck(env) {
   const orca = env.ORCA_CLI_COMMAND || ["orca", "orca-ide"].find(hasCli) || "orca";
   try {
-    const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] }));
+    const status = JSON.parse(execFileSync(orca, ["status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
     const state = status.result?.runtime?.state ?? status.runtime?.state;
     return check("Orca", state === "ready", state ? `runtime ${state}` : "no runtime state", "open Orca, or run `orca open`", true);
   } catch {

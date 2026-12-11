@@ -482,8 +482,10 @@ function shippedOnMain(root, paths) {
   const git = (...args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const main = "refs/remotes/origin/main";
   try {
-    // One ref fetches in seconds on a working connection; the bound turns a
-    // stalled credential helper or connection into a failure instead of a hang.
+    // The bound turns a stalled credential helper or connection into the
+    // warning below instead of a hang that holds CI until GitHub stops it. The
+    // fetch of main took 0.5 to 0.6 s in six runs on 2026-12-11, so one still
+    // going after a minute, a hundred times that, has stalled.
     execFileSync("git", ["-C", root, "fetch", "--quiet", "--no-tags", "origin", `+refs/heads/main:${main}`], {
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 60_000,

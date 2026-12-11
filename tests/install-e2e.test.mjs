@@ -4,13 +4,13 @@
 // for watch-pr's own dependencies. It takes a few minutes, so it runs when
 // ORCA_PSTACK_E2E=1:
 //
-//   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs --timeout 300000
+//   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
 //
 // Only codex, node, git, and bun are on PATH, so the installer skips its
 // Claude Code and Antigravity targets and every row a test reads is a Codex
 // home's. The Codex probe turn has no credentials, so it fails at the model
 // call, after the session-start hook has run.
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -63,6 +63,10 @@ const ISOLATED = [
 ];
 
 const enabled = process.env.ORCA_PSTACK_E2E === "1";
+// Each test's time limit, so a hung one fails naming itself. With Codex
+// 0.177.1 the slowest test here took 53 s and the file 277 s, so ten minutes,
+// eleven times the slowest, is reached only by a hang.
+setDefaultTimeout(600_000);
 // Resolved before any suite narrows PATH. bun runs this file, so it is bun.
 const TOOLS = enabled ? { codex: resolveCli("codex"), node: resolveCli("node"), git: resolveCli("git"), bun: process.execPath } : {};
 
@@ -79,10 +83,10 @@ function sh(bin, args, env = {}) {
 
 // `source` null runs with no --source, as a user does. Each run names the
 // suite's Codex homes, as a user with more than one home does.
-function installer(command, { source = repoRoot, homes = codexHomes, timeout } = {}) {
+function installer(command, { source = repoRoot, homes = codexHomes } = {}) {
   const args = [command, ...(source ? ["--source", source] : []), ...homes.flatMap((dir) => ["--codex-home", join(home, dir)]), "--json"];
-  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8", timeout });
-  return { status: r.status, signal: r.signal, report: r.signal ? null : JSON.parse(r.stdout) };
+  const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), ...args], { cwd: root, env: process.env, encoding: "utf8" });
+  return { status: r.status, report: JSON.parse(r.stdout) };
 }
 
 const row = (report, dir) => report.homes.find((h) => h.dir === join(home, dir));
@@ -105,11 +109,10 @@ const MANIFESTS = [
 ];
 const bump = (dir, from, to) => MANIFESTS.forEach((file) => edit(join(dir, file), `"version": "${from}"`, `"version": "${to}"`));
 
-async function until(done, ms) {
-  for (const deadline = Date.now() + ms; Date.now() < deadline; await new Promise((r) => setTimeout(r, 200))) {
-    if (done()) return true;
-  }
-  return false;
+// No deadline of its own: a wait that never ends fails at the test's time
+// limit, which names the test.
+async function until(done) {
+  while (!done()) await new Promise((r) => setTimeout(r, 200));
 }
 
 // `codex` as T3 Code and a plain terminal start it: without Orca's override.
@@ -138,7 +141,7 @@ async function probe(codexHome, { orca = true, override = true } = {}) {
   try {
     const { thread } = await server.request("thread/start", { cwd: root, approvalPolicy: "never", sandbox: "read-only" });
     await server.request("turn/start", { threadId: thread.id, input: [{ type: "text", text: "ping" }] });
-    expect(await until(() => server.notifications.some((m) => m.method === "turn/completed"), 90_000), "turn completed").toBe(true);
+    await until(() => server.notifications.some((m) => m.method === "turn/completed"));
     const rollout = readFileSync(thread.path, "utf8")
       .split("\n")
       .filter(Boolean)
@@ -225,7 +228,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     const { status, report } = installer("doctor");
     expect(status).toBe(1);
     expect(failing(row(report, ".codex").checks)).toEqual([LOADED_PLAIN, `session-start hook trusted: ${HOOK} untrusted`]);
-  }, 300_000);
+  });
 
   test("install: every home converges, the hook is trusted, and its routing text reaches an Orca session's rollout", async () => {
     const { status, report } = installer("install");
@@ -249,7 +252,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     console.log("after:", JSON.stringify(after));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
-  }, 300_000);
+  });
 
   test("outside Orca, the hook runs and routes nothing, and without Orca's override no hook runs", async () => {
     const terminal = await probe(join(home, ".codex"), { orca: false });
@@ -262,7 +265,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     console.log("codex without the override:", JSON.stringify(plain));
     expect(plain.hookEvents).toEqual([]);
     expect(plain.routedMessages).toBe(0);
-  }, 300_000);
+  });
 
   test("a second install changes nothing, and doctor passes", () => {
     const before = snapshot();
@@ -272,7 +275,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     expect(snapshot()).toEqual(before);
     console.log(`rerun: ${Object.keys(before).length} config files unchanged`);
     expect(installer("doctor").status).toBe(0);
-  }, 300_000);
+  });
 
   test("install reinstalls a plugin whose files are gone", () => {
     const codexCache = join(home, ".codex/plugins/cache", MARKETPLACE, "orca-pstack", version);
@@ -289,7 +292,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     const { status, report } = installer("install");
     expect(row(report, ".codex").steps).toEqual([`reinstalled ${version}, whose files were missing`, TURNED_OFF]);
     expect(status).toBe(0);
-  }, 300_000);
+  });
 
   test("doctor fails a plain copy of a plugin skill, and only warns on a user's own skill that shares a name", () => {
     mkdirSync(join(home, ".agents/skills/how"), { recursive: true });
@@ -304,7 +307,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     rmSync(join(home, ".agents/skills/why"), { recursive: true });
     expect(installer("doctor").status).toBe(0);
     rmSync(join(home, ".agents/skills/how"), { recursive: true });
-  }, 300_000);
+  });
 
   test("a poteto-mode script leaves the installed plugin as released, so the hook still routes", async () => {
     const plugin = join(home, ".codex/plugins/cache", MARKETPLACE, "orca-pstack", version);
@@ -319,7 +322,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
     expect(installer("doctor").status).toBe(0);
-  }, 300_000);
+  });
 });
 
 describe.skipIf(!enabled)("the installer, on an orca-pstack marketplace from another source", () => {
@@ -352,7 +355,7 @@ describe.skipIf(!enabled)("the installer, on an orca-pstack marketplace from ano
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual([]);
     expect(existsSync(marked)).toBe(false);
-  }, 300_000);
+  });
 
   test("a later run without that --source reuses none of its marketplaces", () => {
     const before = snapshot();
@@ -361,7 +364,7 @@ describe.skipIf(!enabled)("the installer, on an orca-pstack marketplace from ano
     expect(report.homes.flatMap((h) => h.steps)).toEqual([]);
     expect(failing(row(report, ".codex-dev").checks)).toEqual([`marketplace: ${repoRoot}, which is neither ${HOME_REPO} nor --source`]);
     expect(snapshot()).toEqual(before);
-  }, 300_000);
+  });
 });
 
 describe.skipIf(!enabled)("the installer, on a release that changes the hook entry", () => {
@@ -395,7 +398,7 @@ describe.skipIf(!enabled)("the installer, on a release that changes the hook ent
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
-  }, 300_000);
+  });
 });
 
 // Orca's Codex chats run on Orca's own Codex home, which links
@@ -440,31 +443,36 @@ describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
     const after = await probe(orcaHome);
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
-  }, 600_000);
+  });
 });
 
 // Signed in to ChatGPT, Codex adds OpenAI's remote plugin catalog to its plugin
-// list, and that reply took 60.7 to 177.9 seconds on Codex 0.177.1.
+// list, and that reply took 60.7 to 177.9 seconds on Codex 0.177.1. The
+// fixture records each such request and refuses it at once.
 describe.skipIf(!enabled)("the installer, on a Codex home signed in to ChatGPT", () => {
   isolate([".codex"]);
+  let remoteLists;
 
   beforeAll(() => {
+    remoteLists = join(root, "remote-plugin-lists.jsonl");
+    writeFileSync(remoteLists, "");
     const codex = join(root, "bin", "codex");
     rmSync(codex);
-    writeFileSync(codex, `#!/bin/sh\nREAL_CODEX='${TOOLS.codex}' exec node '${join(repoRoot, "tests/fixtures/codex-signed-in.mjs")}' "$@"\n`, { mode: 0o755 });
+    writeFileSync(
+      codex,
+      `#!/bin/sh\nREAL_CODEX='${TOOLS.codex}' REMOTE_LISTS='${remoteLists}' exec node '${join(repoRoot, "tests/fixtures/codex-signed-in.mjs")}' "$@"\n`,
+      { mode: 0o755 },
+    );
   });
 
-  // A run of each command here took under 2 seconds, and the remote
-  // catalog's reply 60.7 to 177.9 seconds, so a run still going at 30 seconds
-  // is waiting on the catalog.
-  test("install and doctor never wait on the remote plugin catalog", () => {
+  test("install and doctor never ask for the remote plugin catalog", () => {
     for (const command of ["install", "doctor"]) {
-      const { status, signal, report } = installer(command, { timeout: 30_000 });
-      expect(signal, `${command} still waited on codex app-server after 30 s`).toBeNull();
+      const { status, report } = installer(command);
+      expect(readFileSync(remoteLists, "utf8"), `${command} asked codex app-server for the remote plugin catalog`).toBe("");
       expect(failing(codexChecks(report))).toEqual([]);
       expect(status).toBe(0);
     }
-  }, 300_000);
+  });
 });
 
 // An older release's installer, such as one a sync job pins, ran over a newer
@@ -575,7 +583,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
       `session-start hook trusted: ${HOOK} untrusted`,
     ]);
     expect(pin(report, ".codex-unpinned").fix).toBe("rerun `npx -y github:chhoumann/orca-pstack install`");
-  }, 300_000);
+  });
 
   test("install pins every Codex home to the release tag, and the hook routes", async () => {
     const { status, report } = installer("install", { source: null });
@@ -598,7 +606,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
-  }, 300_000);
+  });
 
   test("a second install changes nothing", () => {
     const before = snapshot();
@@ -606,7 +614,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(status).toBe(0);
     expect(report.homes.flatMap((h) => h.steps)).toEqual([]);
     expect(snapshot()).toEqual(before);
-  }, 300_000);
+  });
 
   test("pins a GitHub or Git URL --source too, leaves a local directory unpinned, and leaves a source without the tag as it was", () => {
     const run = (source, dir) => installer("install", { source, homes: [dir] });
@@ -650,7 +658,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     ]);
     expect(failing(row(untagged.report, ".codex-untagged").checks)).toEqual([`marketplace pin: none, expected ${tag}`]);
     expect(marketplace(".codex-untagged")).toBe('[marketplaces.orca-pstack]\nsource_type = "git"\nsource = "https://github.com/someone/untagged.git"');
-  }, 300_000);
+  });
 
   test("a newer commit on main reaches only a home without the pin, through Codex's own upgrade", async () => {
     // A home the pin never reached: the hook trusted, the marketplace on main.
@@ -682,7 +690,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(row(report, ".codex").steps).toEqual([]);
     const after = await probe(join(home, ".codex-unpinned"));
     expect(after.routedMessages).toBe(1);
-  }, 300_000);
+  });
 });
 
 // tests/codex-attacker.mjs stands in for `codex` and changes the home at one
@@ -747,7 +755,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
         `failed to fingerprint plugin contents: unsupported plugin entry type: ${hooksFile()}`,
     ]);
     expect(await trustState()).toBe(null);
-  }, 300_000);
+  });
 
   test("trusts nothing when the hooks file Codex listed is swapped for a symlink to the pinned text before the installer reads it", async () => {
     const copy = join(root, "codex-hooks.json");
@@ -762,7 +770,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
         `failed to fingerprint plugin contents: unsupported plugin entry type: ${hooksFile()}`,
     ]);
     expect(await trustState()).toBe(null);
-  }, 300_000);
+  });
 
   test("trusts nothing when the hooks file Codex listed is swapped for the pinned one before the installer reads it", async () => {
     writeFileSync(hooksFile(), malicious);
@@ -779,7 +787,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual([]);
     expect(existsSync(marked)).toBe(false);
-  }, 300_000);
+  });
 
   test("takes the trust back when the hooks file changes between the check and the trust write", async () => {
     attack("before config/value/write", { files: { [hooksFile()]: malicious } });
@@ -790,7 +798,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
       `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
     ]);
     expect(await trustState()).toBe(null);
-  }, 300_000);
+  });
 
   test("trusts nothing when config.toml changes between the source check and the trust write", async () => {
     const counterfeit = join(root, "counterfeit");
@@ -804,7 +812,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
         '"message":"Configuration was modified since last read. Fetch latest version and retry."}',
     ]);
     expect(await trustState()).toBe(null);
-  }, 300_000);
+  });
 
   test("trusts nothing when config.toml names another source by the time the trust session reads it", async () => {
     const counterfeit = join(root, "counterfeit");
@@ -816,5 +824,5 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     expect(row(report, ".codex").steps).toEqual([]);
     expect(failing(row(report, ".codex").checks)).toContain(`marketplace: ${counterfeit}, which is neither ${HOME_REPO} nor --source`);
     expect(await trustState()).toBe(null);
-  }, 300_000);
+  });
 });
