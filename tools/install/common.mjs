@@ -240,5 +240,21 @@ export const tempBeside = (path) => join(dirname(path), `.${basename(path)}.${ra
 // release merges, leaves the version where it was.
 export const updated = (from, to, version) => (from === to ? `the marketplace has no ${version}, so it stays at ${to}` : `updated ${from} to ${to}`);
 
+// Whether release `a` is newer than release `b`, as dotted numbers.
+export function newerThan(a, b) {
+  const [x, y] = [a, b].map((v) => String(v).replace(/^v/, "").split(".").map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  }
+  return false;
+}
+
+// What install says when it keeps an install newer than itself, and doctor's
+// fix for one. An older release's installer, such as one a sync job pins,
+// replaced a newer install with no word (measured with 0.1.0's over 0.3.3).
+export const keptNewer = (found, version) =>
+  `kept ${found}, which is newer than this installer's ${version}; run v${found}'s installer, or rerun with --allow-downgrade`;
+export const newerFix = (found) => `run v${found}'s installer, such as \`npx -y github:chhoumann/orca-pstack#v${found} doctor\``;
+
 // A doctor check. `warn` marks one that never fails the run.
 export const check = (name, ok, detail, fix, warn = false) => ({ name, ok, detail, ...(ok ? {} : { fix }), ...(warn && { warn }) });

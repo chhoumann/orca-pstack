@@ -30,10 +30,13 @@ import {
   check,
   codexSource,
   installHint,
+  keptNewer,
   launch,
   MARKETPLACE,
   marketplaceCheck,
   neutralCwd,
+  newerFix,
+  newerThan,
   PLUGIN_ID,
   pluginIntact,
   runCli,
@@ -241,7 +244,7 @@ function codexStep(state, version) {
   return null;
 }
 
-export async function installCodex(home, { source, trusted, version, skills, codexHook }) {
+export async function installCodex(home, { source, trusted, version, skills, codexHook, allowDowngrade = false }) {
   const steps = [];
   const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: home.dir });
   const state = () => withServer(home, (server) => pluginState(server, home.dir, skills));
@@ -255,6 +258,10 @@ export async function installCodex(home, { source, trusted, version, skills, cod
   // Nothing installs from a marketplace of another source; doctor names it.
   if (!trustedOnly(before.sources, trusted)) return steps;
   const tag = `v${version}`;
+  // A home pinned to a newer release's tag stays there, as a newer copy does.
+  // An unpinned home that Codex moved to a newer commit of main is no release,
+  // so it still gets this release's pin.
+  if (pinnedNewer(before.marketplace, version) && !allowDowngrade) return [...steps, keptNewer(before.marketplace.ref.replace(/^v/, ""), version)];
   if (before.marketplace.source_type === "git" && before.marketplace.ref !== tag) {
     steps.push(...(await pinMarketplace(home, trusted, tag, () => plugin("marketplace", "upgrade", MARKETPLACE))));
   }
@@ -305,10 +312,14 @@ async function pinMarketplace(home, trusted, tag, upgrade) {
   return [`pinned the marketplace to ${tag} (was ${pinned.was ?? "unpinned"})`];
 }
 
+// Whether a Git marketplace is pinned to a release tag newer than `version`.
+const pinnedNewer = (marketplace, version) => /^v\d/.test(marketplace?.ref ?? "") && newerThan(marketplace.ref, version);
+
 // A local directory is read in place and has no tag to pin.
 export function pinCheck(marketplace, tag, hint) {
   if (marketplace?.source_type === "local") return check("marketplace pin", true, "none, since a local directory has no tag");
   const ref = marketplace?.ref;
+  if (ref && newerThan(ref, tag)) return check("marketplace pin", false, `${ref}, newer than this installer's ${tag}`, newerFix(ref.replace(/^v/, "")), true);
   return check("marketplace pin", ref === tag, !marketplace ? "no marketplace" : ref === tag ? tag : `${ref ?? "none"}, expected ${tag}`, hint);
 }
 
@@ -373,21 +384,24 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
     const named = listed.map((skill) => ({ path: skill.path, kind: sameNameSkill(skill.name, skill.path, skills) })).filter((s) => s.kind);
     const installed = state.versions.join(", ");
     const good = (h) => h.trustStatus === "trusted" && isPinned(h, codexHook);
+    const newer = pinnedNewer(state.marketplace, version);
     return [
       marketplaceCheck(state.sources, { source, trusted }, `remove it with \`CODEX_HOME=${home.dir} codex plugin marketplace remove ${MARKETPLACE}\``),
       pinCheck(state.marketplace, `v${version}`, hint),
-      check(
-        "installed",
-        state.installed && installed === version && state.intact,
-        !state.installed
-          ? "not installed"
-          : state.versions.length && installed !== version
-            ? `${installed}, expected ${version}`
-            : state.intact
-              ? installed
-              : `its files in ${join(cacheDir(home.dir), installed)} are missing`,
-        hint,
-      ),
+      newer
+        ? check("installed", false, `${installed}, newer than this installer's ${version}`, newerFix(state.marketplace.ref.replace(/^v/, "")), true)
+        : check(
+            "installed",
+            state.installed && installed === version && state.intact,
+            !state.installed
+              ? "not installed"
+              : state.versions.length && installed !== version
+                ? `${installed}, expected ${version}`
+                : state.intact
+                  ? installed
+                  : `its files in ${join(cacheDir(home.dir), installed)} are missing`,
+            hint,
+          ),
       check(
         "off in config.toml",
         inConfig === false,

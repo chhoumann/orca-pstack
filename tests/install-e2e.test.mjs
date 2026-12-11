@@ -467,6 +467,53 @@ describe.skipIf(!enabled)("the installer, on a Codex home signed in to ChatGPT",
   }, 300_000);
 });
 
+// An older release's installer, such as one a sync job pins, ran over a newer
+// install and moved every home back to its own version without a word. Here
+// Codex's own CLI pins a home to a newer tag, as that release's installer
+// leaves it, and this checkout's installer plays the older release.
+describe.skipIf(!enabled)("the installer, older than the install it finds", () => {
+  isolate([".codex"]);
+  const newer = "9.9.9";
+  let origin;
+  const git = (...args) => sh("git", ["-C", origin, "-c", "user.name=orca-pstack", "-c", "user.email=orca-pstack@example.test", ...args]);
+  const cached = () => readdirSync(join(home, ".codex/plugins/cache", MARKETPLACE, "orca-pstack")).filter((name) => !name.startsWith("."));
+
+  beforeAll(() => {
+    origin = pluginCopy(join(root, "origin"));
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-qm", version);
+    git("tag", `v${version}`);
+    bump(origin, version, newer);
+    git("commit", "-qam", newer);
+    git("tag", `v${newer}`);
+    writeFileSync(join(root, "gitconfig"), `[url "file://${origin}"]\n\tinsteadOf = https://github.com/${HOME_REPO}.git\n`);
+    process.env.GIT_CONFIG_GLOBAL = join(root, "gitconfig");
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    sh("codex", ["plugin", "marketplace", "add", HOME_REPO, "--ref", `v${newer}`], { CODEX_HOME: join(home, ".codex") });
+    sh("codex", ["plugin", "add", PLUGIN_ID], { CODEX_HOME: join(home, ".codex") });
+    // Off in config.toml, as that release's installer leaves it.
+    edit(join(home, ".codex/config.toml"), `[plugins."${PLUGIN_ID}"]\nenabled = true`, `[plugins."${PLUGIN_ID}"]\nenabled = false`);
+  });
+
+  test("keeps the newer pin and plugin, changes nothing, and doctor only warns", () => {
+    expect(cached()).toEqual([newer]);
+    const before = snapshot();
+    const { report } = installer("update", { source: null });
+    console.log("older installer:", JSON.stringify(row(report, ".codex").steps));
+    expect(row(report, ".codex").steps).toEqual([`kept ${newer}, which is newer than this installer's ${version}; run v${newer}'s installer, or rerun with --allow-downgrade`]);
+    expect(snapshot()).toEqual(before);
+    expect(cached()).toEqual([newer]);
+
+    const doctor = installer("doctor", { source: null }).report;
+    // Codex's CLI installed it without trusting the hook; trust is that release's installer's job.
+    expect(failing(row(doctor, ".codex").checks)).toEqual([`session-start hook trusted: ${HOOK} untrusted`]);
+    const checks = row(doctor, ".codex").checks;
+    expect(checks.find((c) => c.name === "marketplace pin")).toMatchObject({ ok: false, warn: true, detail: `v${newer}, newer than this installer's v${version}` });
+    expect(checks.find((c) => c.name === "installed")).toMatchObject({ ok: false, warn: true, detail: `${newer}, newer than this installer's ${version}` });
+  }, 300_000);
+});
+
 // Git marketplaces, served from repositories in the throwaway root: the global
 // Git config sends each source's URL there.
 describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {

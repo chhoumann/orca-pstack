@@ -30,6 +30,7 @@
 //     --gemini-home <dir>                 the Antigravity home, default ~/.gemini
 //     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
+//     --allow-downgrade                   replace an install newer than this installer, which install otherwise keeps
 //     --json
 // Node 18.11 or later, the floor package.json's engines states, no dependencies.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -56,7 +57,7 @@ const HARNESSES = {
 
 const USAGE =
   "usage: orca-pstack <install|update|doctor> [--source <owner/repo|git URL|dir>] [--claude-dir <dir>] " +
-  "[--codex-home <dir>]... [--gemini-home <dir>] [--opencode-config <dir>] [--catalog <file>] [--json]";
+  "[--codex-home <dir>]... [--gemini-home <dir>] [--opencode-config <dir>] [--catalog <file>] [--allow-downgrade] [--json]";
 
 // What to converge on comes from the plugin this run installs: the local
 // source, or else this package, which is the marketplace's own repo.
@@ -89,6 +90,7 @@ export async function run(argv, env, home) {
       "gemini-home": { type: "string" },
       "opencode-config": { type: "string" },
       catalog: { type: "string" },
+      "allow-downgrade": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
     },
   });
@@ -101,7 +103,17 @@ export async function run(argv, env, home) {
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
   const hint = installHint(source);
-  const context = { source, trusted, hint, home, pluginRoot: facts.pluginRoot, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
+  const context = {
+    source,
+    trusted,
+    hint,
+    home,
+    pluginRoot: facts.pluginRoot,
+    version: facts.version,
+    skills: facts.skills,
+    codexHook: facts.codexHook,
+    allowDowngrade: values["allow-downgrade"],
+  };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
   const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
   // Orca's Codex chats run on Orca's own Codex homes, after the ones named here.

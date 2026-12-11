@@ -13,8 +13,8 @@ const MANIFEST = ".claude-plugin/plugin.json";
 // The session-start hook's scripts and what they read.
 export const HOOK_FILES = ["hooks/hooks.json", "hooks/session-start.sh", "hooks/session-start-context.md", "skills/setup-pstack/scripts/read-sheet.sh"];
 
-export const installClaude = (target, { pluginRoot, version, skills }) =>
-  writeCopy(target.dir, { pluginRoot, version, skills, manifest: MANIFEST, files: HOOK_FILES });
+export const installClaude = (target, { pluginRoot, version, skills, allowDowngrade }) =>
+  writeCopy(target.dir, { pluginRoot, version, skills, manifest: MANIFEST, files: HOOK_FILES, allowDowngrade });
 
 // Whether t3-pstack is installed in a Claude Code home, so Orca's Claude
 // arguments must turn it off for Orca's sessions.

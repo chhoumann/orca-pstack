@@ -40,8 +40,8 @@ const enabled = (target) => {
   return !existsSync(config) || readJson(config).plugins?.[NAME]?.enabled !== false;
 };
 
-export function installAntigravity(target, { pluginRoot, version, skills, platform = process.platform }) {
-  return writeCopy(installPath(target), { version, ...layout(pluginRoot, skills, platform) });
+export function installAntigravity(target, { pluginRoot, version, skills, allowDowngrade, platform = process.platform }) {
+  return writeCopy(installPath(target), { version, allowDowngrade, ...layout(pluginRoot, skills, platform) });
 }
 
 // agy reads plain skills from <home>/config/skills and ~/.agents/skills, the
