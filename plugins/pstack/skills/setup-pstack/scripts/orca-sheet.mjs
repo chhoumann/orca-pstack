@@ -166,7 +166,7 @@ export function checkSheetFull(sheet, { roles, defaults, catalog, retired = [] }
       const found = checkTarget(entry, catalog);
       problems.push(...found.problems.map((p) => `${key}: ${p}`));
       warnings.push(...found.warnings.map((w) => `${key}: ${w}`));
-      if (!found.problems.length) runnable.push(entry);
+      if (!found.problems.length) runnable.push({ ...entry, model: found.resolvedModel ?? entry.model });
     }
     const targets = texts.map((t) => t.trim()).filter((t) => !INHERIT.includes(t));
     if (new Set(targets).size < targets.length) problems.push(`${key}: lists the same target twice`);
@@ -198,15 +198,30 @@ export function checkSheetFull(sheet, { roles, defaults, catalog, retired = [] }
 // list leaves out is unchecked, not missing.
 export const PARTIAL_LISTINGS = new Map([["claude", "Claude Code"]]);
 
+// The listed model an entry names. Antigravity's entries name the level in
+// the model ID, such as antigravity/gemini-4-neon-xhigh, where Orca lists gemini-4-neon
+// with its levels.
+function listedModel(listed, agent, model) {
+  const exact = listed.models.find((m) => m.id === model);
+  if (exact || !LEVEL_IN_MODEL_ID.has(agent)) return exact;
+  const leveled = model.match(/^(.+)-([a-z]+)$/);
+  const base = leveled && listed.models.find((m) => m.id === leveled[1] && (m.efforts ?? []).includes(leveled[2]));
+  return base ? { id: model, efforts: [] } : undefined;
+}
+
 function checkTarget({ agent, model, effort }, catalog) {
   const none = { problems: [], warnings: [] };
   if (!catalog) return none;
   const at = `${agent}/${model}`;
   const listed = catalog.agents.find((a) => a.id === agent);
   if (!listed) return { ...none, problems: [`${at}: Orca has no installed agent "${agent}" (orca agent installed lists ${catalog.agents.map((a) => a.id).join(", ") || "none"})`] };
-  // An agent whose CLI has no model listing is checked by worker-start alone.
-  if (!Array.isArray(listed.models)) return none;
-  const found = listed.models.find((m) => m.id === model);
+  if (listed.takesModel === false) {
+    return { ...none, problems: [`${at}: Orca starts "${agent}" only on the model in its own config (${listed.reason}), so no sheet entry can name one`] };
+  }
+  if (!Array.isArray(listed.models)) {
+    return { ...none, warnings: [`${at}: Orca has no model list for "${agent}"${listed.reason ? ` (${listed.reason})` : ""}, so this entry is not checked here`] };
+  }
+  const found = listedModel(listed, agent, model);
   if (!found && PARTIAL_LISTINGS.has(agent)) {
     const name = PARTIAL_LISTINGS.get(agent);
     return { ...none, warnings: [`${at}: ${name}'s model list does not name "${model}", and that list leaves out models ${name} runs, so this entry is not checked here`] };
@@ -215,7 +230,7 @@ function checkTarget({ agent, model, effort }, catalog) {
   if (effort && !(found.efforts ?? []).includes(effort)) {
     return { ...none, problems: [`${at}: effort=${effort} is not one of ${(found.efforts ?? []).join(", ") || "none"} for this model`] };
   }
-  return none;
+  return { ...none, ...(found.resolvedModel && { resolvedModel: found.resolvedModel }) };
 }
 
 const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : null;

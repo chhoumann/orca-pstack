@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { detect, parseAgyModels, parseClaudeListing, parseCodexCache, parseInstalled } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
+import { detect, parseInstalled, parseOrcaModels } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
 import * as orcaSheet from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { checkSheet, family, parseEntry, parseSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 
@@ -170,44 +170,82 @@ describe("orca-sheet.mjs CLI", () => {
   });
 });
 
-describe("detect-models.mjs parsers", () => {
+describe("detect-models.mjs, on Orca's own catalog", () => {
   test("orca agent installed lists each agent ID", () => {
     expect(parseInstalled(JSON.stringify({ ok: true, result: { agents: [{ id: "claude" }, { id: "antigravity", default: true }] } }))).toEqual(["claude", "antigravity"]);
     expect(() => parseInstalled("{}")).toThrow("no agents list");
   });
 
-  test("Claude's list_models counts each model under its alias and its resolved ID", () => {
-    const stdout = [
-      '{"type":"system","subtype":"init"}',
-      JSON.stringify({ type: "control_response", response: { response: { models: [
-        { value: "default", resolvedModel: "claude-opus-5-5", supportedEffortLevels: ["low", "high"] },
-        { value: "opus", resolvedModel: "claude-opus-5-5", supportedEffortLevels: ["low", "high", "xhigh"] },
-        { value: "claude-fable-5-2", resolvedModel: "claude-fable-5-2", supportedEffortLevels: ["high"] },
-      ] } } }),
-    ].join("\n");
-    expect(parseClaudeListing(stdout)).toEqual([
-      { id: "claude-opus-5-5", efforts: ["low", "high", "xhigh"] },
-      { id: "opus", efforts: ["low", "high", "xhigh"] },
-      { id: "claude-fable-5-2", efforts: ["high"] },
+  // Shapes `orca agent models --agent <id> --json` printed on Orca 1.4.304.
+  test("orca agent models gives each model its levels, and an alias the model it resolves to", () => {
+    const reply = { ok: true, result: { models: [
+      { id: "claude-opus-5-5", resolvedModel: "claude-opus-5-5", efforts: [{ value: "high", label: "High" }, { value: "xhigh", label: "Extra high" }] },
+      { id: "haiku", resolvedModel: "claude-sonnet-4-6", efforts: [{ value: "low", label: "Low" }] },
+      { id: "opencode/big-pickle", efforts: [] },
+    ] } };
+    expect(parseOrcaModels(JSON.stringify(reply))).toEqual({ models: [
+      { id: "claude-opus-5-5", efforts: ["high", "xhigh"] },
+      { id: "haiku", efforts: ["low"], resolvedModel: "claude-sonnet-4-6" },
+      { id: "opencode/big-pickle", efforts: [] },
+    ] });
+  });
+
+  test("no list, an empty list, or an agent that takes no model leaves the agent unchecked, with the reason", () => {
+    expect(parseOrcaModels(JSON.stringify({ ok: true, result: { models: [] } }))).toEqual({ models: null, reason: "Orca lists no models for it" });
+    expect(parseOrcaModels(JSON.stringify({ ok: false, error: { code: "model_catalog_unavailable", message: "cursor: The provider account is signed out." } }))).toEqual({ models: null, reason: "cursor: The provider account is signed out." });
+    expect(parseOrcaModels(JSON.stringify({ ok: false, error: { code: "capability_unsupported", message: "Agent opencode2 does not support --model at launch." } }))).toEqual({
+      models: null,
+      reason: "Agent opencode2 does not support --model at launch.",
+      takesModel: false,
+    });
+  });
+
+  test("detect asks Orca once per installed agent", () => {
+    const calls = [];
+    const run = (args) => {
+      calls.push(args.join(" "));
+      if (args[1] === "installed") return JSON.stringify({ ok: true, result: { agents: [{ id: "codex" }, { id: "amp" }] } });
+      if (args[3] === "codex") return JSON.stringify({ ok: true, result: { models: [{ id: "gpt-6.2-sol", efforts: [{ value: "high" }] }] } });
+      return JSON.stringify({ ok: false, error: { code: "capability_unsupported", message: "Agent amp does not support --model at launch." } });
+    };
+    expect(detect({ run })).toEqual({ agents: [
+      { id: "codex", models: [{ id: "gpt-6.2-sol", efforts: ["high"] }] },
+      { id: "amp", models: null, reason: "Agent amp does not support --model at launch.", takesModel: false },
+    ] });
+    expect(calls).toEqual(["agent installed --json", "agent models --agent codex --json", "agent models --agent amp --json"]);
+  });
+});
+
+describe("checkSheet on Orca's catalog", () => {
+  const ORCA = {
+    agents: [
+      { id: "claude", models: [
+        { id: "claude-opus-5-5", efforts: ["high", "xhigh"] },
+        { id: "opus", efforts: ["high", "xhigh"], resolvedModel: "claude-opus-5-5" },
+        { id: "sonnet", efforts: ["high"], resolvedModel: "claude-sonnet-4-6" },
+      ] },
+      { id: "antigravity", models: [{ id: "gemini-4-neon", efforts: ["low", "medium", "high", "xhigh"] }, { id: "gemini-4-carbon", efforts: ["low", "medium", "high"] }] },
+      { id: "grok", models: null, reason: "Orca lists no models for it" },
+      { id: "opencode2", models: null, reason: "Agent opencode2 does not support --model at launch.", takesModel: false },
+    ],
+  };
+
+  test("two Claude aliases are one family", () => {
+    expect(checkSheet(parseSheet("arena runners: claude/opus effort=high, claude/sonnet effort=high\n"), opts(ORCA))).toContain(
+      "arena runners: a panel needs at least two model families among its targets (inherit-parent does not count), got claude",
+    );
+  });
+
+  test("an Antigravity level in the model ID is checked against the base model's levels", () => {
+    const sheet = "arena runners: claude/claude-opus-5-5 effort=high, antigravity/gemini-4-neon-xhigh\nswarm workers: antigravity/gemini-4-carbon-xhigh\n";
+    expect(checkSheet(parseSheet(sheet), opts(ORCA)).filter((p) => !p.includes("tier default"))).toEqual(['swarm workers: antigravity/gemini-4-carbon-xhigh: "antigravity" does not list model "gemini-4-carbon-xhigh"']);
+  });
+
+  test("an agent with no list is a warning, and one that takes no model is a problem", () => {
+    const { problems, warnings } = orcaSheet.checkSheetFull(parseSheet("bug-fix: grok/grok-4.7 effort=high\nhillclimb: opencode2/opencode/big-pickle\n"), opts(ORCA));
+    expect(problems.filter((p) => !p.includes("tier default"))).toEqual([
+      'hillclimb: opencode2/opencode/big-pickle: Orca starts "opencode2" only on the model in its own config (Agent opencode2 does not support --model at launch.), so no sheet entry can name one',
     ]);
-  });
-
-  test("Codex's model cache gives each slug its reasoning levels", () => {
-    const cache = JSON.stringify([{ slug: "gpt-6.2-sol", supported_reasoning_levels: [{ effort: "low" }, { effort: "xhigh" }] }]);
-    expect(parseCodexCache(cache)).toEqual([{ id: "gpt-6.2-sol", efforts: ["low", "xhigh"] }]);
-    expect(parseCodexCache(JSON.stringify({ models: [{ slug: "gpt-6-luna", supported_reasoning_levels: ["low"] }] }))).toEqual([{ id: "gpt-6-luna", efforts: ["low"] }]);
-  });
-
-  test("agy models gives one ID per level and skips its header", () => {
-    expect(parseAgyModels("Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\n")).toEqual([
-      { id: "gemini-4-neon-high", efforts: [] },
-      { id: "gemini-4-neon-xhigh", efforts: [] },
-    ]);
-  });
-
-  test("an agent whose listing fails stays unchecked, with a note", () => {
-    const { agents, notes } = detect({ installed: () => ["claude", "kiro"], listers: { claude: () => { throw new Error("claude: not signed in"); } } });
-    expect(agents).toEqual([{ id: "claude", models: null }, { id: "kiro", models: null }]);
-    expect(notes).toEqual(["claude: listing failed (claude: not signed in), so its models stay unchecked"]);
+    expect(warnings).toContain('bug-fix: grok/grok-4.7: Orca has no model list for "grok" (Orca lists no models for it), so this entry is not checked here');
   });
 });
