@@ -152,6 +152,9 @@ describe("applySubstitutions", () => {
     ["skills/poteto-mode/playbooks/worktree-cleanup.md", "3. Verify usage before deleting. For every `verify-recent-chat` row, or anything you doubt, fan subagents out", ["For any worktree you doubt, fan subagents out"]],
     ["skills/no-comments/SKILL.md", '1. Spawn `Task` with `subagent_type: "comment-sicko"`. Pass the scope.', ["<plugin root>/agents/comment-sicko.md", "`--placement current`", "a new worktree lacks the scope's uncommitted changes", "write nothing in your worktree until it reports"]],
     ["skills/poteto-mode/playbooks/opening-a-pr.md", "Run `/deslop` from `cursor-team-kit` over the diff before commit.", ["`orca orchestration worker-stop --dispatch <id>`", "`orca orchestration worker-show --dispatch <id>`", "read the tree you are about to ship"]],
+    ["skills/interrogate/SKILL.md", "Copy the scope's uncommitted changes into each worktree.", ["git commit-tree", "Pass it to `fanout` as `--base`"]],
+    ["skills/recall/SKILL.md", "cite chat findings by UUID and shared-record findings", ["cite chat findings by Orca session ID"]],
+    ["skills/reflect/SKILL.md", "Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.cursor/skills/<skill>/` or `~/.cursor/skills/<skill>/`.", ["~/.local/share/orca-pstack/plugin/", "give the copy a name of its own"]],
     ["skills/poteto-mode/playbooks/shipping.md", "with `origin pr merge <pr>` or `gh pr merge <pr> --squash`. On Origin the plain command", ["`gh pr merge <pr> --squash --match-head-commit <head>`"]],
   ])("%s keeps its Orca insert", (rel, upstream, needles) => {
     const { text } = applySubstitutions(upstream, RULES.substitutions, rel);
