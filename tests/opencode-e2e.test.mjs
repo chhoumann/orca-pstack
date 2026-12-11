@@ -7,8 +7,8 @@
 // session sends. OpenCode fetches the provider's npm package on its first run,
 // so this needs the network. It runs when ORCA_PSTACK_E2E=1:
 //
-//   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs --timeout 300000
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+//   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +21,11 @@ const repoRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, ""
 const ROUTING = "You have orca-pstack, pstack for Orca.";
 const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "orca-pstack-e2e", ORCA_STRUCTURED_SESSION: "1", T3CODE_TELEMETRY_ENABLED: "false" };
 const enabled = process.env.ORCA_PSTACK_E2E === "1";
+// Each test's time limit, so a hung one fails naming itself. With OpenCode
+// 1.19.6 and 2.5.1 the slowest test here took 70 s, the first session, which
+// fetches the provider's npm package, and the file 104 s. Ten minutes, over
+// eight times the slowest, is reached only by a hang.
+setDefaultTimeout(600_000);
 
 const CLIS = enabled
   ? ["opencode", "opencode2"].flatMap((name) => {

@@ -43,8 +43,8 @@ Install the root dependencies with [Bun](https://bun.sh) (CI runs 1.4.4), then r
 
 ```shell
 bun install --frozen-lockfile
-bun tools/generate.mjs
-GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/ --timeout 120000
+GIT_CONFIG_NOSYSTEM=1 bun tools/generate.mjs
+GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/
 ```
 
 `GIT_CONFIG_NOSYSTEM=1` keeps a system credential helper, such as Homebrew's osxkeychain, from stalling the generator's fetch of `origin/main`. With no helper the fetch fails at once, and the frozen-hooks check compares with the `origin/main` fetched before and says so. In a clone of a fork, `origin/main` is your fork's `main`, so sync it with this repository's first.
@@ -65,16 +65,16 @@ bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/
 
 Upstream's scripts are not Prettier output, so the format check covers the port's own TypeScript only.
 
-If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about three and a half minutes:
+If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about four and a half minutes:
 
 ```shell
-ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs --timeout 300000
+ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
 ```
 
-If you touched the OpenCode target or `hooks/opencode.mjs`, also run OpenCode's end-to-end test. It needs the `opencode` CLI and the network, runs real OpenCode sessions in a throwaway `HOME` against a stand-in provider it serves, and takes about a minute:
+If you touched the OpenCode target or `hooks/opencode.mjs`, also run OpenCode's end-to-end test. It needs the `opencode` CLI and the network, runs real OpenCode sessions in a throwaway `HOME` against a stand-in provider it serves, and takes about a minute and a half:
 
 ```shell
-ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs --timeout 300000
+ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs
 ```
 
 If you touched a workflow, audit it before pushing:

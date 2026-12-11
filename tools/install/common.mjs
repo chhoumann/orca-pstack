@@ -217,6 +217,8 @@ export function launch(bin, args) {
   };
 }
 
+// A command runs as long as the CLI takes, as an app-server request does:
+// `codex plugin marketplace add` and `upgrade` clone over the network.
 export function runCli(bin, args, env) {
   const run = launch(bin, args);
   try {
@@ -226,7 +228,6 @@ export function runCli(bin, args, env) {
       env: { ...process.env, ...env },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-      timeout: 300_000,
     });
   } catch (err) {
     throw new Error(`${bin} ${args.join(" ")}: ${(err.stderr || err.stdout || err.message).trim()}`);
