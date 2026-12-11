@@ -10,11 +10,9 @@ import { readJson, sameNameChecks, sameNameSkills } from "./common.mjs";
 import { installedCheck, writeCopy } from "./copy.mjs";
 
 const MANIFEST = ".claude-plugin/plugin.json";
-// The session-start hook's scripts and what they read.
-export const HOOK_FILES = ["hooks/hooks.json", "hooks/session-start.sh", "hooks/session-start-context.md", "skills/setup-pstack/scripts/read-sheet.sh"];
 
-export const installClaude = (target, { pluginRoot, version, skills, allowDowngrade }) =>
-  writeCopy(target.dir, { pluginRoot, version, skills, manifest: MANIFEST, files: HOOK_FILES, allowDowngrade });
+export const installClaude = (target, { pluginRoot, version, allowDowngrade }) =>
+  writeCopy(target.dir, { pluginRoot, version, manifest: MANIFEST, allowDowngrade });
 
 // Whether t3-pstack is installed in a Claude Code home, so Orca's Claude
 // arguments must turn it off for Orca's sessions.
@@ -31,6 +29,6 @@ export function t3PstackInClaude(home) {
 // Claude Code lists ~/.claude/skills beside the plugin, and a chat asked to
 // use poteto-mode can run a stale `poteto-mode` from there.
 export const doctorClaude = (target, { pluginRoot, version, skills, hint, home }) => [
-  installedCheck(target.dir, { version, hint, pluginRoot, skills, manifest: MANIFEST, files: HOOK_FILES }),
+  installedCheck(target.dir, { version, hint, pluginRoot, manifest: MANIFEST }),
   ...sameNameChecks(sameNameSkills([join(home, ".claude", "skills")], skills), "Claude Code loads them beside the plugin's"),
 ];

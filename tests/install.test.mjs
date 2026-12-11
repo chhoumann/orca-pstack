@@ -129,6 +129,42 @@ describe("Claude Code copy", () => {
   });
 });
 
+// Doctor vouches for a copy only when every file of it is this release's,
+// such as fanout, which every fan-out runs.
+describe("every copy", () => {
+  const linux = { ...context, platform: "linux", get home() { return home; } };
+  const harnesses = [
+    ["Claude Code", installClaude, doctorClaude, (target) => target.dir],
+    ["Antigravity", installAntigravity, doctorAntigravity, (target) => join(target.dir, "config/plugins/orca-pstack")],
+    ["OpenCode", installOpenCode, doctorOpenCode, (target) => join(target.dir, "orca-pstack")],
+  ];
+  const damages = [
+    ["missing", "skills/poteto-mode/scripts/fanout", (path) => rmSync(path)],
+    ["changed", "skills/poteto-mode/SKILL.md", (path) => writeFileSync(path, "changed\n", { flag: "a" })],
+    ["no longer runnable", "skills/poteto-mode/scripts/fanout", (path) => chmodSync(path, 0o644)],
+    ["extra", "skills/poteto-mode/notes.md", (path) => writeFileSync(path, "not the release's\n")],
+  ];
+
+  test("doctor fails a file that is missing, changed, extra, or no longer runnable anywhere in it, and install restores the release's", () => {
+    for (const [name, install, doctor, copyOf] of harnesses) {
+      for (const [how, file, damage] of damages) {
+        const target = { dir: join(home, `${name}-${how}`.replaceAll(" ", "-")) };
+        const copy = copyOf(target);
+        install(target, linux);
+        damage(join(copy, file));
+        expect(doctor(target, linux)[0], `${name}, ${how}`).toEqual({
+          name: "installed",
+          ok: false,
+          detail: `${version}, but ${join(copy, file)} is not this release's`,
+          fix: context.hint,
+        });
+        expect(install(target, linux), `${name}, ${how}`).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+        expect(doctor(target, linux)[0], `${name}, ${how}`).toEqual({ name: "installed", ok: true, detail: version });
+      }
+    }
+  });
+});
+
 describe("Antigravity copy", () => {
   // Spread before any test runs, so each reads the test's home itself.
   const linux = { ...context, platform: "linux", get home() { return home; } };
@@ -140,7 +176,7 @@ describe("Antigravity copy", () => {
   const agyHook = (command) => ({ "orca-pstack": { SessionStart: [{ type: "command", command }] } });
   const SH_HOOK = agyHook("sh ./hooks/session-start.sh antigravity");
   const POWERSHELL_HOOK = agyHook("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/session-start.ps1 antigravity");
-  const damaged = (target) => ({ name: "installed", ok: false, detail: `${version}, but its files at ${installedAt(target)} are missing or changed`, fix: context.hint });
+  const damaged = (target, file) => ({ name: "installed", ok: false, detail: `${version}, but ${join(installedAt(target), file)} is not this release's`, fix: context.hint });
 
   test("installs under config/plugins with the platform's hooks file, and never writes config/skills", () => {
     const target = { dir: join(home, ".gemini") };
@@ -182,7 +218,7 @@ describe("Antigravity copy", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
     rmSync(join(installedAt(target), "skills/how"), { recursive: true });
-    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "skills/how"));
     expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
     expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
   });
@@ -199,7 +235,7 @@ describe("Antigravity copy", () => {
       const target = { dir: join(home, file.replaceAll("/", "-")) };
       installAntigravity(target, linux);
       damage(join(installedAt(target), file));
-      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, file));
       expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
       expect(readFileSync(join(installedAt(target), file))).toEqual(readFileSync(join(pluginRoot, file)));
     }
@@ -215,7 +251,7 @@ describe("Antigravity copy", () => {
       const target = { dir: join(home, name) };
       installAntigravity(target, linux);
       damage(join(installedAt(target), "hooks.json"));
-      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "hooks.json"));
       expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
       expect(agyHooks(target)).toEqual(SH_HOOK);
       expect(doctorAntigravity(target, linux)[0]).toEqual({ name: "installed", ok: true, detail: version });
@@ -229,7 +265,7 @@ describe("Antigravity copy", () => {
     expect(agyHooks(target)).toEqual(POWERSHELL_HOOK);
     expect(installAntigravity(target, windows)).toEqual([]);
     expect(doctorAntigravity(target, windows).every((c) => c.ok)).toBe(true);
-    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target));
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "hooks.json"));
   });
 
   // orca-pstack never replaces a folder it cannot tell is its own copy.

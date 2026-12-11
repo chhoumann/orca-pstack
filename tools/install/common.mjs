@@ -165,20 +165,24 @@ export function* walk(root, dir = "") {
   }
 }
 
-// The first path, in sorted order, at which two folders differ: an entry
-// only one holds, or one whose kind, owner execute bit, or bytes differ. Null
-// when they match. A link or a special file differs from everything.
-export function treeDiff(a, b) {
+// The first path, in sorted order, at which folder `a` differs from folder
+// `b`: an entry only one holds, or one whose kind, owner execute bit, or bytes
+// differ. Null when they match. A link or a special file differs from
+// everything. `extra` maps a path in `a` to the text it holds in place of
+// what `b` has there, if anything.
+export function treeDiff(a, b, extra = {}) {
   const entries = (root) => new Map([...walk(root)].map(({ path, stat }) => [path, stat]));
   const [left, right] = [entries(a), entries(b)];
-  for (const path of [...new Set([...left.keys(), ...right.keys()])].sort()) {
+  const texts = new Map(Object.entries(extra).map(([path, text]) => [join(path), text]));
+  for (const path of [...new Set([...left.keys(), ...right.keys(), ...texts.keys()])].sort()) {
     const [x, y] = [left.get(path), right.get(path)];
-    const same =
-      x &&
-      y &&
-      (x.isDirectory()
-        ? y.isDirectory()
-        : x.isFile() && y.isFile() && (x.mode & 0o100) === (y.mode & 0o100) && readFileSync(join(a, path)).equals(readFileSync(join(b, path))));
+    const same = texts.has(path)
+      ? x?.isFile() && readFileSync(join(a, path), "utf8") === texts.get(path)
+      : x &&
+        y &&
+        (x.isDirectory()
+          ? y.isDirectory()
+          : x.isFile() && y.isFile() && (x.mode & 0o100) === (y.mode & 0o100) && readFileSync(join(a, path)).equals(readFileSync(join(b, path))));
     if (!same) return path;
   }
   return null;

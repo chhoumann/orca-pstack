@@ -1,9 +1,9 @@
 // A plugin copy the installer owns: a whole tree swapped in by rename, so a
 // session never loads half a plugin and files a release dropped do not linger.
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { check, keptNewer, newerFix, newerThan, pluginIntact, readJson, tempBeside } from "./common.mjs";
+import { check, keptNewer, newerFix, newerThan, readJson, tempBeside, treeDiff } from "./common.mjs";
 
 export const NAME = "orca-pstack";
 
@@ -19,36 +19,30 @@ export function ownsCopy(path, manifest) {
   }
 }
 
-// The copy holds this run's plugin: its manifest, every skill, and each listed
-// file byte for byte.
-export function copyIntact(path, { pluginRoot, skills, manifest, files = [], extra = {} }) {
-  return (
-    pluginIntact(path, manifest, skills) &&
-    files.every((file) => existsSync(join(path, file)) && readFileSync(join(path, file)).equals(readFileSync(join(pluginRoot, file)))) &&
-    Object.entries(extra).every(([file, text]) => existsSync(join(path, file)) && readFileSync(join(path, file), "utf8") === text)
-  );
-}
+// The first path at which the copy differs from this run's plugin, every
+// file of it, or null when the copy holds the plugin whole.
+const copyDiff = (path, { pluginRoot, extra = {} }) => (existsSync(path) ? treeDiff(path, realpathSync(pluginRoot), extra) : ".");
 
 // Doctor's check that `path` holds this run's plugin, whole.
 export function installedCheck(path, { version, hint, ...layout }) {
-  const installed = copiedVersion(path, layout.manifest);
-  const whole = copyIntact(path, layout);
   const owned = ownsCopy(path, layout.manifest);
+  const installed = copiedVersion(path, layout.manifest);
   if (owned && installed && newerThan(installed, version)) {
     return check("installed", false, `${installed}, newer than this installer's ${version}`, newerFix(installed), true);
   }
+  const diff = owned && installed === version && copyDiff(path, layout);
   return check(
     "installed",
-    owned && installed === version && whole,
+    owned && installed === version && !diff,
     !owned
       ? `${path} is not an orca-pstack copy`
       : !installed
         ? "not installed"
         : installed !== version
           ? `${installed}, expected ${version}`
-          : whole
-            ? installed
-            : `${installed}, but its files at ${path} are missing or changed`,
+          : diff
+            ? `${installed}, but ${join(path, diff)} is not this release's`
+            : installed,
     owned ? hint : `move it, then ${hint}`,
   );
 }
@@ -56,11 +50,11 @@ export function installedCheck(path, { version, hint, ...layout }) {
 // Converge `path` on this run's plugin. `extra` maps a copy-relative file to
 // the text the installer writes there over the plugin's own. A folder that is
 // not a copy stays as it is, and doctor says to move it.
-export function writeCopy(path, { pluginRoot, version, skills, manifest, files = [], extra = {}, allowDowngrade = false }) {
+export function writeCopy(path, { pluginRoot, version, manifest, extra = {}, allowDowngrade = false }) {
   if (!ownsCopy(path, manifest)) return [];
   const before = copiedVersion(path, manifest);
   if (before && newerThan(before, version) && !allowDowngrade) return [keptNewer(before, version)];
-  if (before === version && copyIntact(path, { pluginRoot, skills, manifest, files, extra })) return [];
+  if (before === version && !copyDiff(path, { pluginRoot, extra })) return [];
   mkdirSync(dirname(path), { recursive: true });
   const fresh = tempBeside(path);
   // cpSync copies a link as a link, so copy the folder a linked root names.

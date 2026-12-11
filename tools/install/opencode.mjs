@@ -17,21 +17,12 @@ import { installedCheck, NAME, ownsCopy, writeCopy } from "./copy.mjs";
 // The copy is the whole plugin, so it carries the Claude Code manifest, which
 // holds the version every manifest shares.
 const MANIFEST = ".claude-plugin/plugin.json";
-// The plugin module, the session-start hook's scripts, and what they read.
-const PLUGIN_FILES = [
-  "hooks/opencode.mjs",
-  "hooks/session-start.sh",
-  "hooks/session-start.ps1",
-  "hooks/session-start-context.md",
-  "skills/setup-pstack/scripts/read-sheet.sh",
-];
-
 const copyPath = (target) => join(target.dir, NAME);
 const entryPath = (target) => join(target.dir, "plugins", `${NAME}.js`);
 export const entryFile = (copy) => `export { default } from ${JSON.stringify(pathToFileURL(join(copy, "hooks", "opencode.mjs")).href)};\n`;
 // An entry the installer wrote, for this copy or one in another config folder.
 const ENTRY = /^export \{ default \} from "file:\/\/[^"\n]*\/hooks\/opencode\.mjs";\n$/;
-const layout = (pluginRoot, skills) => ({ pluginRoot, skills, manifest: MANIFEST, files: PLUGIN_FILES });
+const layout = (pluginRoot) => ({ pluginRoot, manifest: MANIFEST });
 
 // What is at the entry's path: "current", an entry that loads `copy`;
 // "stale", one the installer wrote for another copy; "missing"; or "foreign",
@@ -44,9 +35,9 @@ function entryState(entry, copy) {
   return text === entryFile(copy) ? "current" : ENTRY.test(text) ? "stale" : "foreign";
 }
 
-export function installOpenCode(target, { pluginRoot, version, skills, allowDowngrade }) {
+export function installOpenCode(target, { pluginRoot, version, allowDowngrade }) {
   const copy = copyPath(target);
-  const steps = writeCopy(copy, { version, allowDowngrade, ...layout(pluginRoot, skills) });
+  const steps = writeCopy(copy, { version, allowDowngrade, ...layout(pluginRoot) });
   const entry = entryPath(target);
   // A folder that is not a copy stays as it is, and the entry never points at
   // it. A foreign entry stays as it is too, and doctor says to move it.
@@ -69,7 +60,7 @@ export function doctorOpenCode(target, { pluginRoot, version, skills, hint, home
   const state = entryState(entry, copy);
   const folders = [join(target.dir, "skills"), join(home, ".claude", "skills"), join(home, ".agents", "skills")];
   return [
-    installedCheck(copy, { version, hint, ...layout(pluginRoot, skills) }),
+    installedCheck(copy, { version, hint, ...layout(pluginRoot) }),
     check(
       "plugin entry",
       state === "current",
