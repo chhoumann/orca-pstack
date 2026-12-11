@@ -653,7 +653,10 @@ describe("the CLI", () => {
     });
     expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
     const claude = JSON.parse(r.stdout).homes.find((row) => row.harness === "claude");
-    expect(claude.checks).toEqual([{ name: "installed", ok: true, detail: version }]);
+    expect(claude.checks).toEqual([
+      { name: "installed", ok: true, detail: version },
+      { name: "no plain copies of plugin skills", ok: true, detail: "none" },
+    ]);
   });
 
   // install never replaces a folder it cannot tell is its own copy, so install
