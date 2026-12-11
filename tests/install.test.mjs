@@ -23,7 +23,16 @@ const version = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin/plugin.
 const skillDirs = spawnSync("ls", [join(pluginRoot, "skills")], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
 const skills = new Map(skillDirs.map((name) => [name, readFileSync(join(pluginRoot, "skills", name, "SKILL.md"), "utf8")]));
 const models = JSON.parse(readFileSync(join(pluginRoot, "models.json"), "utf8"));
-const context = { pluginRoot, version, skills, hint: "rerun the installer" };
+// `home` is each test's throwaway home, read when a test spreads the context.
+const context = {
+  pluginRoot,
+  version,
+  skills,
+  hint: "rerun the installer",
+  get home() {
+    return home;
+  },
+};
 const cli = join(root, "tools/install.mjs");
 const FIX = "rerun `npx -y github:chhoumann/orca-pstack install`";
 
@@ -324,6 +333,60 @@ describe("OpenCode copy", () => {
     expect(run("update").steps).toEqual([]);
     expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry"]);
     for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
+  });
+});
+
+// Claude Code, Antigravity, and OpenCode each read plain skills from folders
+// outside the plugin. A skill there with a plugin skill's name is listed beside
+// the plugin's, or on OpenCode 2 in its place, so a stale copy is the one an
+// Orca chat runs.
+describe("doctor's check of skills outside the plugin that share a plugin skill's name", () => {
+  const ctx = () => ({ ...context, platform: "linux" });
+  // A stale poteto-mode, as an older release or a hand copy leaves it.
+  const stale = (dir) => {
+    mkdirSync(join(dir, "poteto-mode"), { recursive: true });
+    writeFileSync(join(dir, "poteto-mode/SKILL.md"), "---\nname: poteto-mode\ndescription: An older poteto-mode.\n---\n");
+    return join(dir, "poteto-mode/SKILL.md");
+  };
+  // An exact copy of the plugin's `why`.
+  const copy = (dir) => {
+    mkdirSync(join(dir, "why"), { recursive: true });
+    cpSync(join(pluginRoot, "skills/why/SKILL.md"), join(dir, "why/SKILL.md"));
+    return join(dir, "why/SKILL.md");
+  };
+  const flagged = (checks) => checks.filter((c) => !c.ok).map((c) => `${c.warn ? "warn" : "FAIL"} ${c.name}: ${c.detail}`);
+  const SHARE = "share a plugin skill's name, not its SKILL.md";
+
+  test("Claude Code fails a copy in ~/.claude/skills and warns of another skill there with a plugin skill's name", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, ctx());
+    const other = stale(join(home, ".claude/skills"));
+    const plain = copy(join(home, ".claude/skills"));
+    expect(flagged(doctorClaude(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${other} ${SHARE}`]);
+  });
+
+  test("Antigravity checks its own config/skills and ~/.agents/skills, which it reads with or without Codex", () => {
+    const target = { dir: join(home, ".gemini") };
+    installAntigravity(target, ctx());
+    const other = stale(join(target.dir, "config/skills"));
+    const plain = copy(join(home, ".agents/skills"));
+    expect(flagged(doctorAntigravity(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${other} ${SHARE}`]);
+  });
+
+  test("OpenCode checks its skills folder, ~/.claude/skills, and ~/.agents/skills", () => {
+    const target = { dir: join(home, ".config/opencode") };
+    installOpenCode(target, ctx());
+    const plain = copy(join(target.dir, "skills"));
+    const others = [stale(join(home, ".claude/skills")), stale(join(home, ".agents/skills"))];
+    expect(flagged(doctorOpenCode(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${others.join(", ")} ${SHARE}`]);
+  });
+
+  test("a skill of the user's own with another name passes", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, ctx());
+    mkdirSync(join(home, ".claude/skills/my-notes"), { recursive: true });
+    writeFileSync(join(home, ".claude/skills/my-notes/SKILL.md"), "---\nname: my-notes\ndescription: Mine.\n---\n");
+    expect(flagged(doctorClaude(target, ctx()))).toEqual([]);
   });
 });
 
