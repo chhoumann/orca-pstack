@@ -1,6 +1,6 @@
 # Running t3-pstack and orca-pstack side by side
 
-Question (item 4): can t3-pstack, in T3 Code, and orca-pstack, in Orca, both live on this Mac without interfering?
+Question: can t3-pstack, in T3 Code, and orca-pstack, in Orca, both live on one Mac without interfering?
 
 Yes. Keep two plugins, and have each app load only its own plugin at launch time. Both apps already have the per-agent settings this needs, and every agent CLI involved can scope plugins per launch:
 

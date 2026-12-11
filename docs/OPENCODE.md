@@ -180,7 +180,7 @@ Orca's agent settings could scope the plugin instead, as they do for Claude Code
 
 ## 7. Not checked
 
-- **Other OpenCode 2 versions.** Only 2.4.5 ran. The issue's 2.3.0 did not.
-- **A live Orca chat with the plugin installed.** That needs the plugin in this host's real `~/.config/opencode`, and for OpenCode 2 an `opencode2` that Orca finds, neither of which this work wrote. The e2e runs replay the environment Orca gave the O2 worker, including its `OPENCODE_CONFIG_CONTENT`. On 1.19.6 that gave 69 skills from the copy, and on 2.4.5 the 10 in V5. On both, the system prompt carried the routing text and Orca's own `## Inline visuals` text.
+- **Other OpenCode 2 versions.** Only 2.4.5 ran. The issue's 2.3.0 did not. 2.5.1 has since been checked: the installer and an Orca chat on it, below.
+- **A live Orca chat with the plugin installed.** This has since been checked, in throwaway homes on Linux: in Orca 1.4.304, chats on OpenCode 1.19.6 and 2.5.1 got the routing text, and the skill tool's `Base directory` named the copy's `skills/poteto-mode`; in Orca 1.4.305, a chat on 1.19.6 quoted the routing text and loaded `# Poteto mode`. At the time, it needed the plugin in this host's real `~/.config/opencode`, and for OpenCode 2 an `opencode2` that Orca finds, neither of which this work wrote. The e2e runs replay the environment Orca gave the O2 worker, including its `OPENCODE_CONFIG_CONTENT`. On 1.19.6 that gave 69 skills from the copy, and on 2.4.5 the 10 in V5. On both, the system prompt carried the routing text and Orca's own `## Inline visuals` text.
 - **OpenCode's subagent sessions** (1.x `task`, 2.x `subagent`). Whether the hooks reach them, and so whether a subagent gets the routing text, was not measured.
 - **Windows.** No PowerShell or OpenCode on Windows here. CI's Windows job runs `session-start.ps1 opencode`, and the plugin's 1.x and 2.x paths through the test driver.
