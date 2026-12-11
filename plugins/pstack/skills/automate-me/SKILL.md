@@ -26,7 +26,7 @@ Update mode changes the rest of the flow:
 
 ### 1. Mine their history
 
-Locate this project's conversations before fanning out. Run `orca search` with one `--path` per worktree of this repo (`orca worktree list --json`), so only this project's sessions come back. Don't search without `--path`, which reaches other projects. That crosses workspace boundaries and reads private chats from unrelated projects.
+Locate this project's conversations before fanning out. Run `orca search` with one `--path` per worktree of this repo (`orca worktree list --json`), so only this project's sessions come back. Don't search without `--path`, which reaches other projects. Before the first `orca search`, run `orca search --index-status --json`: when it shows `"enabled": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop. That crosses workspace boundaries and reads private chats from unrelated projects.
 
 Survey recent agent conversations within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Pick each subagent's reasoning level for the job, per the Subagents section of the **poteto-mode** skill. Each slice mining subagent reads the transcript files the parent lists for its slice, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
 

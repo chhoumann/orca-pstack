@@ -54,7 +54,7 @@ Commit it only when the work is ambitious enough that a reviewer needs the trail
 
 ## Audit the log against the transcript
 
-At the end of the run, before handing back, check the log told the truth. Read this run's own transcript, the file `orca search` names as `source.filePath` for this session, and each worker's with `orca orchestration worker-read --dispatch <id> --source transcript`. Don't read other projects' sessions. That reads unrelated private chats. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
+At the end of the run, before handing back, check the log told the truth. Read this run's own transcript, the file `orca search` names as `source.filePath` for this session, and each worker's with `orca orchestration worker-read --dispatch <id> --source transcript`. Don't read other projects' sessions. That reads unrelated private chats. Before the first `orca search`, run `orca search --index-status --json`: when it shows `"enabled": false`, session search is off on this host, so tell the user to turn on Settings > Agent Session History in Orca, and stop. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
 
 - Check that every row maps to a real decision or action.
 - Check that each row's evidence resolves and shows what the row claims.
