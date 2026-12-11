@@ -31,7 +31,7 @@ The only spike outside the throwaway home is O2, the Orca worker that recorded i
 | Spike | Result | Evidence |
 | --- | --- | --- |
 | O1. An Orca chat on OpenCode today | No pstack | measured: `opencode debug skill` on this host lists 11 skills, from `~/.claude/skills`, `~/.agents/skills`, `~/.config/opencode/skills`, and OpenCode's built-in, and none is orca-pstack's. The installer has no OpenCode target |
-| O2. What Orca sets on an OpenCode agent | `ORCA_AGENT_SESSION_ID`, and Orca's own `instructions` | measured: a worker started with `--agent opencode` (`ctx_f306f759faea`) ran `opencode acp` with the variables in [section 2](#2-what-orca-sets-on-an-opencode-agent) |
+| O2. What Orca sets on an OpenCode agent | `ORCA_AGENT_SESSION_ID`, and Orca's own `instructions` | measured: a worker started with `--agent opencode` ran `opencode acp` with the variables in [section 2](#2-what-orca-sets-on-an-opencode-agent) |
 | K1. The whole plugin linked into `<config>/opencode/skills/orca-pstack` | Loads all 68, nested | measured: `opencode debug skill` lists 69 (68 plus the built-in), `poteto-mode` at `.../skills/orca-pstack/skills/poteto-mode/SKILL.md` |
 | K2. `skills.paths` | Loads all 68 from an absolute path | measured: 69 through an `OPENCODE_CONFIG` file and through `OPENCODE_CONFIG_CONTENT`. A relative path (`./skills` or `skills`) in an `OPENCODE_CONFIG` file loads none: 1 |
 | K3. Two plugins with the same skill name | One loads | measured: `WARN ... message="duplicate skill name" name=poteto-mode existing=.../skills/t3-pstack/skills/poteto-mode/SKILL.md duplicate=/tmp/oc-spike/copy/skills/poteto-mode/SKILL.md`, and the `skills.paths` copy is the one listed |
@@ -65,15 +65,15 @@ The skill list costs context. OpenCode 1.19.6 ignores `disable-model-invocation`
 
 ## 2. What Orca sets on an OpenCode agent
 
-Orca 1.4.290 started `ctx_f306f759faea` with `orca orchestration worker-start --agent opencode --model opencode/big-pickle --worktree current` in structured mode. The worker ran `env | sort`. Its version file read `1.19.6`. The relevant lines, with tokens left out:
+Orca 1.4.290 started that worker with `orca orchestration worker-start --agent opencode --model opencode/big-pickle --worktree current` in structured mode. The worker ran `env | sort`. Its version file read `1.19.6`. The relevant lines, with tokens left out:
 
 | Variable | Value |
 | --- | --- |
-| `ORCA_AGENT_SESSION_ID` | `164f7b77-...` |
+| `ORCA_AGENT_SESSION_ID` | set |
 | `ORCA_STRUCTURED_SESSION` | `1` |
 | `ORCA_CLI_COMMAND`, `ORCA_TERMINAL_HANDLE`, `ORCA_CHAT_SCRATCH_DIR` | set |
 | `OPENCODE_CLIENT` | `acp` |
-| `OPENCODE_CONFIG_CONTENT` | `{"instructions":["/data/home/dot-orca/acp-instructions/2166....md"]}` |
+| `OPENCODE_CONFIG_CONTENT` | `{"instructions":["<Orca data folder>/acp-instructions/<id>.md"]}` |
 | `OPENCODE_ENABLE_QUESTION_TOOL` | `false` |
 | `T3CODE_TELEMETRY_ENABLED`, `T3CODE_OTEL_SDK_DISABLED` | `false`, `true` |
 

@@ -70,7 +70,7 @@ No collision. t3-pstack reads `~/.config/t3-pstack/models.md` and keeps legacy l
 
 Three agent CLI facts make per-launch scoping possible without separate homes:
 
-1. **Claude Code loads extra plugin folders from `CLAUDE_CODE_PLUGIN_DIRS`.** source: the Claude Code 2.1.332 binary has `if(process.env.CLAUDE_CODE_PLUGIN_DIRS?.trim()){... mergePluginDirs ... setInlinePlugins`. Orca already relies on it: its `claude` shell wrapper adds `orca-status-hooks` to `CLAUDE_CODE_PLUGIN_DIRS` and keeps any value already set (`src/shared/shell/launch/agents/claude-shell-function.ts:17-35`). Orca's chats load `orca-native-chat` through `--plugin-dir` (`claude-discovery-options.ts:37,51`), and that plugin's skill shows in this session as `orca-native-chat:orca-chat-visuals` (measured).
+1. **Claude Code loads extra plugin folders from `CLAUDE_CODE_PLUGIN_DIRS`.** source: the Claude Code 2.1.332 binary reads it. Orca already relies on it: its `claude` shell wrapper adds `orca-status-hooks` to `CLAUDE_CODE_PLUGIN_DIRS` and keeps any value already set (`src/shared/shell/launch/agents/claude-shell-function.ts:17-35`). Orca's chats load `orca-native-chat` through `--plugin-dir` (`claude-discovery-options.ts:37,51`), and that plugin's skill shows in this session as `orca-native-chat:orca-chat-visuals` (measured).
 2. **Claude Code's `--settings` can turn off a marketplace plugin for one launch.** measured: `claude --settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}' plugin list` prints `t3-pstack@t3-pstack ... Status: ✘ disabled`, against `✔ enabled` without the flag. The same holds with a settings file path.
 3. **Codex's `-c` turns plugins off and on per launch.** Use the unquoted key; the quoted form `plugins."t3-pstack@t3-pstack".enabled` stays enabled.
    - measured: `codex -c 'plugins.t3-pstack@t3-pstack.enabled=false' plugin list` prints `t3-pstack@t3-pstack  installed, disabled`.
@@ -78,7 +78,7 @@ Three agent CLI facts make per-launch scoping possible without separate homes:
 
 All of these were measured through `plugin list`, not inside a running session. Section 4 spike C1 checks a real session.
 
-Claude Code's login and separate homes: the Keychain service is `Claude Code-credentials` plus `-<first 8 hex of sha256(config dir)>` whenever `CLAUDE_CONFIG_DIR` is set, unless `CLAUDE_SECURESTORAGE_CONFIG_DIR` is set to an empty string (source: the Claude Code 2.1.332 binary, function `$4`). A second Claude home therefore means a second `/login` by default.
+Claude Code's login and separate homes: Claude Code keys its stored login by config directory whenever `CLAUDE_CONFIG_DIR` is set (source: the Claude Code 2.1.332 binary). A second Claude home therefore means a second `/login` by default.
 
 ## 3. The three architectures
 
@@ -119,7 +119,7 @@ Each plugin keeps one mechanism per host, which matches pstack's own "one name p
 | Claude Code | No change. t3-pstack stays in `~/.claude` (marketplace, auto-update) | Don't install orca-pstack in `~/.claude`. Settings > Agents > Claude, Environment: `CLAUDE_CODE_PLUGIN_DIRS=$HOME/.local/share/orca-pstack/plugin`. Arguments: `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'` | t3-pstack is loaded. With the hook gate it stays silent |
 | Codex | No change. t3-pstack stays enabled in `~/.codex` and `~/.codex-pool` | Install orca-pstack in `~/.codex` with `enabled = false` in `config.toml`, with its hook trusted by the installer. Settings > Agents > Codex, Arguments: `-c plugins.orca-pstack@orca-pstack.enabled=true -c plugins.t3-pstack@t3-pstack.enabled=false` | t3-pstack only, silent with the gate |
 | Antigravity | No change. The private profile keeps its own t3-pstack copy | Replace the stray `~/.gemini/config/plugins/t3-pstack` with orca-pstack. Never link pstack skills into `~/.gemini/config/skills`, because T3's profile symlinks that folder (measured) | orca-pstack, silent outside Orca with the gate |
-| Kiro | Give the `kiro` instance `KIRO_HOME=/Users/christian/.kiro-t3` and rerun the t3-pstack installer, which reads instance `KIRO_HOME` | orca-pstack in `~/.kiro`, or skip Kiro until it is needed | whichever lives in `~/.kiro` |
+| Kiro | Give the `kiro` instance `KIRO_HOME=$HOME/.kiro-t3` and rerun the t3-pstack installer, which reads instance `KIRO_HOME` | orca-pstack in `~/.kiro`, or skip Kiro until it is needed | whichever lives in `~/.kiro` |
 | OpenCode | t3-pstack has no OpenCode install today (t3-pstack issue 77) | orca-pstack's plugin in `~/.config/opencode/plugins`, which loads the skills and the routing text only into Orca's sessions ([OPENCODE.md](OPENCODE.md)) | the plugin loads and adds nothing |
 
 Hook gates, both small:
@@ -138,7 +138,7 @@ Spikes to run before relying on this. Each ends in a check.
 | C1. An Orca Claude chat with the two settings above | The session's skill list shows `orca-pstack:` skills and no `t3-pstack:` skills, and orca-pstack's SessionStart hook output is present |
 | C2. An Orca Codex chat with the two `-c` arguments | The developer message lists 67 `orca-pstack:` skills and no `t3-pstack:` skills (read the rollout as in 1.2) |
 | C3. A T3 Claude thread and a T3 Codex thread after the gate lands | Each gets T3 routing text. A plain `claude` and a plain `codex` get none. An Orca chat gets only Orca text |
-| C4. `KIRO_HOME=/Users/christian/.kiro-t3 kiro-cli` | Unverified: whether it needs its own `kiro-cli login`. Run it once and see |
+| C4. `KIRO_HOME=$HOME/.kiro-t3 kiro-cli` | Unverified: whether it needs its own `kiro-cli login`. Run it once and see |
 
 ## 5. Corrections to FEASIBILITY.md
 

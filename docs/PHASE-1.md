@@ -43,7 +43,7 @@ Goal: the Phase 1 MVP from [FEASIBILITY.md](FEASIBILITY.md) section 5, coexisten
 Push and open a pull request. Done: the branch merged to `main` as `9fd152e` in [#1](https://github.com/chhoumann/orca-pstack/pull/1).
 
 ```shell
-cd /Users/christian/orca/workspaces/orca-pstack/feasibility-study
+cd ~/orca/workspaces/orca-pstack/feasibility-study
 git push -u origin chhoumann/phase-1-mvp
 gh pr create --base main --head chhoumann/phase-1-mvp --title "feat: orca-pstack 0.1.0" --body-file docs/PHASE-1.md
 ```
@@ -61,4 +61,4 @@ npx -y github:chhoumann/orca-pstack#v0.1.0 install
 npx -y github:chhoumann/orca-pstack#v0.1.0 doctor
 ```
 
-To try it before pushing, run the installer from this checkout: `node tools/install.mjs install --source /Users/christian/orca/workspaces/orca-pstack/feasibility-study`. Then add the Orca settings the installer prints, start a new Orca chat, and run `/orca-pstack:setup-pstack`.
+To try it before pushing, run the installer from this checkout: `node tools/install.mjs install --source ~/orca/workspaces/orca-pstack/feasibility-study`. Then add the Orca settings the installer prints, start a new Orca chat, and run `/orca-pstack:setup-pstack`.
