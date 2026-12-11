@@ -48,6 +48,7 @@ The only spike outside the throwaway home is O2, the Orca worker that recorded i
 | V4. Text on 2.4.5 | `ctx.session.hook("context")` | measured: an appended system part reaches the request with tools, not the title request |
 | V5. The fixed plugin on 2.4.5 inside Orca's environment | Text and skills | measured: the routing text, and 10 skills listed, the 8 of ours without `disable-model-invocation` (`poteto-mode` among them) and OpenCode's `opencode` and `report`. Orca's own text stays |
 | V6. Option ids per major | Variants, given two ways | measured and source: section 5 |
+| V8. A file in the copy's `skills/`, such as Finder's `.DS_Store` | Ignored | measured on 0.3.1: 2.4.5 and 2.5.1 logged `disabled plugin after transform failure` with `ENOTDIR: not a directory, open '.../skills/.DS_Store/SKILL.md'`, and the turn completed with neither skills nor text. 1.19.6 was unaffected. [Section 5](#5-opencode-2) |
 
 ## 1. Skill loading
 
@@ -153,6 +154,8 @@ So `setup` returns when `ctx.session` is missing and leaves 1.x to `server`. Oth
 So a sheet's `effort=` on an OpenCode seat must name one of the model's variants on either major. `models.json` still needs no change.
 
 **A same-name skill outside the plugin (V7).** Measured on 2.5.1 and 1.19.6, after 0.3.1, in a throwaway home with a real model, in an Orca session (`ORCA_AGENT_SESSION_ID` set). A `poteto-mode/SKILL.md` from an older release sat in one folder OpenCode scans, and the turn asked the skill tool for `poteto-mode`. On 2.5.1 the tool's `Base directory` named that folder, for each of `~/.config/opencode/skills`, `~/.claude/skills`, and `~/.agents/skills`. So the stale skill replaced the plugin's. With no such folder it named the copy's `skills/poteto-mode`. The editor's `add` sets an entry by ID, so the last transform to add one wins, and OpenCode's own skill loaders added theirs after the plugin did (source: `packages/core/src/skill.ts` and `packages/core/src/state.ts` at `v2.5.1`). On 1.19.6 the tool named the copy's folder in every case, since `skills.paths` loads last. `doctor` fails a plain copy of a plugin skill in any of those folders and warns of another version there.
+
+**A file in `skills/` (V8).** Finder writes a `.DS_Store` into each folder it shows, so an installed copy's `skills/` can hold one. On 0.3.1, the plugin read every entry of `skills/` as a skill folder, and its skill transform threw on `skills/.DS_Store/SKILL.md`. OpenCode 2.4.5 and 2.5.1 then logged `disabled plugin after transform failure` and ran the turn with neither skills nor text (measured, with the installer and `opencode run --standalone` in a throwaway home, on 2026-12-11). 2.5.1 is the same asset of the `v2.5.1` release, checked against its `SHA256SUMS` like 2.4.5. 1.19.6 reads the folder through `skills.paths` with its own loader and kept both. The plugin now hands over only the entries that hold a `SKILL.md`.
 
 ## 6. The design
 
