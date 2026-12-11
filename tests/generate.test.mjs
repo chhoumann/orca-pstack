@@ -310,22 +310,24 @@ describe("plan, changes, apply", () => {
     made.push(dir);
     return dir;
   };
-  // A copy committed as its own origin/main, which the hooks check compares with.
+  // A copy committed as its own origin/main, which the hooks check compares
+  // with, at `prefix` in its repository.
   const git = (dir, ...args) => {
     const r = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
     expect(r.status, r.stderr).toBe(0);
   };
-  const repoCopy = () => {
-    const dir = scratch("pstack-generate-");
+  const repoCopy = (prefix = "") => {
+    const top = scratch("pstack-generate-");
+    const dir = join(top, prefix);
     cpSync(repoRoot, dir, { recursive: true, filter: (src) => ![".git", "node_modules"].includes(basename(src)) });
     symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"));
-    git(dir, "init", "-q");
-    git(dir, "add", "-A");
-    git(dir, "commit", "-qm", "main");
+    git(top, "init", "-q");
+    git(top, "add", "-A");
+    git(top, "commit", "-qm", "main");
     const origin = scratch("pstack-origin-");
     git(origin, "init", "-q", "--bare");
-    git(dir, "remote", "add", "origin", origin);
-    git(dir, "push", "-q", "origin", "HEAD:refs/heads/main");
+    git(top, "remote", "add", "origin", origin);
+    git(top, "push", "-q", "origin", "HEAD:refs/heads/main");
     return dir;
   };
   const snapshot = (dir) => Object.fromEntries(walk(dir).map((path) => [path, readFileSync(path, "utf8")]));
@@ -574,6 +576,22 @@ describe("plan, changes, apply", () => {
     ]);
     rmSync(join(root, ".git"), { recursive: true });
     expect(problems(root)).toEqual([expect.stringMatching(/^tools\/frozen-hooks.json: cannot fetch origin\/main to compare the hooks files with: fatal: not a git repository/)]);
+  });
+
+  // A repository that keeps this one as a git subtree, such as vendor/orca-pstack.
+  test("problems reads origin/main's VERSION and hooks files from a copy in a subdirectory of its repository", () => {
+    const root = repoCopy("vendor/orca-pstack");
+    expect(problems(root)).toEqual([]);
+    const hooks = "plugins/pstack/hooks/codex-hooks.json";
+    const text = readFileSync(join(root, hooks), "utf8").replace("startup|resume|clear|compact", "startup|resume|compact");
+    writeFileSync(join(root, hooks), text);
+    const pins = JSON.parse(readFileSync(join(root, "tools/frozen-hooks.json"), "utf8"));
+    pins[hooks].sha256 = hookDigest(text);
+    writeFileSync(join(root, "tools/frozen-hooks.json"), JSON.stringify(pins, null, 2) + "\n");
+    const version = readFileSync(join(root, "VERSION"), "utf8").trim();
+    expect(problems(root)).toEqual([
+      `${hooks} differs from origin/main, which ships ${version}, so this change needs a VERSION newer than that, not ${version}`,
+    ]);
   });
 
   test("problems fetches origin/main and compares with it, not with the merge-base, so a release main already shipped cannot be reused", () => {
