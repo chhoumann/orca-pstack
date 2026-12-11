@@ -434,6 +434,28 @@ describe("--source", () => {
     const fromDir = `rerun \`npx -y github:chhoumann/orca-pstack install --source ${local}\``;
     expect(fixes(local)).toEqual([`claude installed: ${fromDir}`, `antigravity installed: ${fromDir}`]);
   });
+
+  // A checkout that links its plugins/pstack in from where the plugin is kept.
+  test("a directory whose plugins/pstack is a link installs real copies, and nothing is written into the linked plugin", () => {
+    const bin = fakeBin(join(home, "bin"), "claude", "agy", "opencode");
+    const plugin = join(home, "kept/pstack");
+    cpSync(pluginRoot, plugin, { recursive: true });
+    const source = join(home, "source");
+    cpSync(join(root, "tools/frozen-hooks.json"), join(source, "tools/frozen-hooks.json"));
+    mkdirSync(join(source, "plugins"));
+    symlinkSync(plugin, join(source, "plugins/pstack"));
+    const devinHooks = readFileSync(join(plugin, "hooks.json"), "utf8");
+    const r = spawnSync(process.execPath, [cli, "install", "--source", source, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    const failed = JSON.parse(r.stdout).homes.flatMap((row) => row.checks.filter((c) => !c.ok && !c.warn).map((c) => `${row.harness} ${c.name}: ${c.detail}`));
+    expect(failed).toEqual([]);
+    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".gemini/config/plugins/orca-pstack"), join(home, ".config/opencode/orca-pstack")];
+    expect(copies.filter((path) => lstatSync(path).isSymbolicLink())).toEqual([]);
+    expect(readFileSync(join(plugin, "hooks.json"), "utf8")).toBe(devinHooks);
+  });
 });
 
 describe("codex app-server output that is not JSON-RPC", () => {
