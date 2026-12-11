@@ -340,6 +340,18 @@ describe("OpenCode copy", () => {
     expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry", NO_COPIES.name]);
     for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
+
+  // Orca runs OpenCode 2 as `opencode2`, so a machine can have only that name.
+  test("the installer CLI installs for OpenCode when only opencode2 is on PATH", () => {
+    const r = spawnSync(process.execPath, [cli, "install", "--source", root, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: fakeBin(join(home, "bin"), "opencode2"), ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    const row = JSON.parse(r.stdout).homes.find((h) => h.harness === "opencode");
+    expect(row.steps).toEqual([`installed ${version}`, `wrote ${entry()}`]);
+    expect(row.checks.every((c) => c.ok)).toBe(true);
+  });
 });
 
 // Claude Code, Antigravity, and OpenCode each read plain skills from folders
@@ -619,7 +631,7 @@ describe("the CLI", () => {
     expect(r.stdout).toContain("warn  CLI: claude not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: codex not found, so this was skipped");
     expect(r.stdout).toContain("warn  CLI: agy not found, so this was skipped");
-    expect(r.stdout).toContain("warn  CLI: opencode not found, so this was skipped");
+    expect(r.stdout).toContain("warn  CLI: opencode or opencode2 not found, so this was skipped");
     expect(r.stdout).toContain("Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin");
     expect(r.status).toBe(0);
     expect(existsSync(join(home, ".local"))).toBe(false);
