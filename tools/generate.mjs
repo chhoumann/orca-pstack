@@ -499,8 +499,10 @@ function shippedOnMain(root, paths) {
     if (!known) throw new Error(`${FROZEN_HOOKS}: cannot fetch origin/main to compare the hooks files with: ${why}`);
     console.error(`warning: ${FROZEN_HOOKS}: cannot fetch origin/main (${why.split("\n")[0]}), so the check compares with the origin/main fetched before`);
   }
+  // ls-tree reads paths relative to `root`, and `./` makes show do the same,
+  // for a copy kept in a subdirectory of its repository.
   const listed = new Set(git("ls-tree", "-r", "--name-only", main, "--", "VERSION", ...paths).split("\n"));
-  const show = (path) => (listed.has(path) ? git("show", `${main}:${path}`) : undefined);
+  const show = (path) => (listed.has(path) ? git("show", `${main}:./${path}`) : undefined);
   return { version: show("VERSION")?.trim(), files: Object.fromEntries(paths.map((path) => [path, show(path)])) };
 }
 
