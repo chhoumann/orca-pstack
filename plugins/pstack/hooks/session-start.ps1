@@ -53,8 +53,14 @@ if ($Runtime -eq 'opencode') {
     $context = $context.Replace('orca-pstack:', '')
 }
 # The sheet's role lines follow the context, with its defaults and budget, as
-# session-start.sh writes them.
-$shown = @($lines | Where-Object { $_ -cmatch '^# (defaults|budget):' -or $_ -cnotmatch '^(#|session hook:|[ \t]*$)' })
+# session-start.sh writes them, by the same patterns.
+$id = '[A-Za-z0-9][A-Za-z0-9._@:-]*'
+$entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/$id(/$id)*([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
+$role = "^(feature, refactoring|bug-fix|perf-issue|hillclimb|judgment and prose|arena runners|arena cross-judge pool|swarm workers|interrogate reviewers): $entry([ \t]*,[ \t]*$entry)*`$"
+$agyEffort = '(: |,)[ \t]*antigravity/[^,]*[ \t]effort='
+$shown = @($lines | Where-Object {
+        $_ -cmatch '^# defaults: [0-9]+$' -or $_ -cmatch '^# budget: (large [(]xhigh[)]|medium [(]high[)]|small [(]medium[)])$' -or ($_ -cmatch $role -and $_ -cnotmatch $agyEffort)
+    })
 if (@($shown | Where-Object { $_ -cnotmatch '^#' }).Count) {
     $context += "`nModel sheet ($sheet):`n" + (($shown | ForEach-Object { "$_`n" }) -join '')
 }

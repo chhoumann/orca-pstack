@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { detect, parseInstalled, parseOrcaModels } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
 import * as orcaSheet from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { checkSheet, family, parseEntry, parseSheet, readSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { sheetCases } from "./session-hook-sheets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const models = JSON.parse(readFileSync(join(root, "plugins/pstack/models.json"), "utf8"));
@@ -181,6 +182,35 @@ describe("a model the agent's own list leaves out", () => {
 
   test("on Codex still fails, since Codex runs only the models its list names", () => {
     expect(checkSheet(parseSheet("bug-fix: codex/gpt-9-nope effort=high\n"), opts(MEASURED))).toEqual(['bug-fix: codex/gpt-9-nope: "codex" does not list model "gpt-9-nope"']);
+  });
+});
+
+// The session-start hooks show the chat a sheet's role lines by patterns of
+// their own, in sh and PowerShell, and tests/session-hook*.test.mjs hold each
+// hook to these cases. The parser must take exactly the same lines, so the
+// chat never reads a line fanout would not run, and never misses one it would.
+describe("the hooks' sheet cases", () => {
+  const keys = new Set(models.roles.flatMap((r) => [r.role, r.alias].filter(Boolean)));
+  const parses = (text) => {
+    try {
+      parseEntry(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const cases = sheetCases.filter((c) => !c.off && (typeof c.sheet === "string" || Buffer.isBuffer(c.sheet)));
+  test.each(cases.map((c) => [c.name, c]))("%s: the parser takes exactly the role lines the hooks show", (_, { sheet, shown }) => {
+    const dir = mkdtempSync(join(tmpdir(), "orca-sheet-"));
+    try {
+      writeFileSync(join(dir, "models.md"), sheet);
+      const taken = parseSheet(readSheet(join(dir, "models.md")))
+        .filter((l) => keys.has(l.key) && l.value.split(",").every(parses))
+        .map((l) => `${l.key}: ${l.value}`);
+      expect(taken).toEqual(shown.filter((line) => !line.startsWith("#")));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

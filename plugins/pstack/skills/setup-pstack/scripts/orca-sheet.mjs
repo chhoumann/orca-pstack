@@ -3,10 +3,12 @@
 // comma-separated list for a panel role. An entry is `<agentId>/<modelId>`
 // plus an optional `effort=<level>`, or `inherit-parent` (alias `auto`). An
 // entry maps one to one onto `orca orchestration worker-start --agent <agentId>
-// --model <modelId> [--effort <level>]`, so this file is the only place the
-// grammar lives: the generator checks the models.json tiers with it, fanout
-// resolves a role with it, and setup-pstack and the installer's doctor check a
-// sheet with it, the doctor without a catalog.
+// --model <modelId> [--effort <level>]`. The generator checks the models.json
+// tiers with this file, fanout resolves a role with it, and setup-pstack and
+// the installer's doctor check a sheet with it, the doctor without a catalog.
+// The session-start hooks, which run without Node, show the chat a sheet's
+// role lines by patterns of their own, and tests/orca-sheet.test.mjs holds
+// this parser to the lines tests/session-hook-sheets.mjs says they show.
 //
 //   node orca-sheet.mjs <sheet.md> <catalog.json>
 //
