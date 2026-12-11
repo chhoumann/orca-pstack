@@ -101,7 +101,7 @@ export async function run(argv, env, home) {
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
   const hint = installHint(source);
-  const context = { source, trusted, hint, pluginRoot: facts.pluginRoot, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
+  const context = { source, trusted, hint, home, pluginRoot: facts.pluginRoot, version: facts.version, skills: facts.skills, codexHook: facts.codexHook };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
   const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
   const codexHomes = values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex")];

@@ -23,9 +23,20 @@ const version = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin/plugin.
 const skillDirs = spawnSync("ls", [join(pluginRoot, "skills")], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
 const skills = new Map(skillDirs.map((name) => [name, readFileSync(join(pluginRoot, "skills", name, "SKILL.md"), "utf8")]));
 const models = JSON.parse(readFileSync(join(pluginRoot, "models.json"), "utf8"));
-const context = { pluginRoot, version, skills, hint: "rerun the installer" };
+// `home` is each test's throwaway home, read when a test spreads the context.
+const context = {
+  pluginRoot,
+  version,
+  skills,
+  hint: "rerun the installer",
+  get home() {
+    return home;
+  },
+};
 const cli = join(root, "tools/install.mjs");
 const FIX = "rerun `npx -y github:chhoumann/orca-pstack install`";
+// The check every copy's doctor ends with when no skill outside the plugin shares a plugin skill's name.
+const NO_COPIES = { name: "no plain copies of plugin skills", ok: true, detail: "none" };
 
 // A bin directory holding a stand-in for each named CLI, which the installer
 // only looks up on PATH.
@@ -46,7 +57,7 @@ describe("Claude Code copy", () => {
     const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
     expect(installClaude(target, context)).toEqual([`installed ${version}`]);
     expect(readFileSync(join(target.dir, "hooks/session-start.sh"), "utf8")).toBe(readFileSync(join(pluginRoot, "hooks/session-start.sh"), "utf8"));
-    expect(doctorClaude(target, context)).toEqual([{ name: "installed", ok: true, detail: version }]);
+    expect(doctorClaude(target, context)).toEqual([{ name: "installed", ok: true, detail: version }, NO_COPIES]);
     expect(installClaude(target, context)).toEqual([]);
   });
 
@@ -66,6 +77,7 @@ describe("Claude Code copy", () => {
     expect(JSON.parse(readFileSync(join(target.dir, ".claude-plugin/plugin.json"), "utf8")).name).toBe("t3-pstack");
     expect(doctorClaude(target, context)).toEqual([
       { name: "installed", ok: false, detail: `${target.dir} is not an orca-pstack copy`, fix: "move it, then rerun the installer" },
+      NO_COPIES,
     ]);
   });
 
@@ -78,8 +90,9 @@ describe("Claude Code copy", () => {
 });
 
 describe("Antigravity copy", () => {
-  const linux = { ...context, platform: "linux" };
-  const windows = { ...context, platform: "win32" };
+  // Spread before any test runs, so each reads the test's home itself.
+  const linux = { ...context, platform: "linux", get home() { return home; } };
+  const windows = { ...context, platform: "win32", get home() { return home; } };
   const installedAt = (target) => join(target.dir, "config/plugins/orca-pstack");
   // The hooks file agy reads from the copy, which runs its command in the copy
   // with `sh -c` on Unix and `cmd /c` on Windows.
@@ -110,6 +123,7 @@ describe("Antigravity copy", () => {
       { name: "installed", ok: true, detail: version },
       { name: "enabled", ok: true, detail: "yes" },
       { name: "no t3-pstack copy here", ok: true, detail: "none", warn: true },
+      NO_COPIES,
     ]);
   });
 
@@ -205,7 +219,7 @@ describe("Antigravity copy", () => {
       process.platform === "win32" ? POWERSHELL_HOOK : SH_HOOK,
     );
     expect(run("update").steps).toEqual([]);
-    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here"]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here", NO_COPIES.name]);
     for (const dir of [".local", ".codex", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 
@@ -251,6 +265,7 @@ describe("OpenCode copy", () => {
   const ok = () => [
     { name: "installed", ok: true, detail: version },
     { name: "plugin entry", ok: true, detail: entry() },
+    NO_COPIES,
   ];
 
   // What OpenCode 1 or 2 does with the entry: load it once, then hand it the
@@ -322,8 +337,62 @@ describe("OpenCode copy", () => {
     expect(first).toMatchObject({ dir: join(xdg, "opencode"), steps: [`installed ${version}`, `wrote ${join(xdg, "opencode/plugins/orca-pstack.js")}`] });
     expect(first.checks.every((c) => c.ok)).toBe(true);
     expect(run("update").steps).toEqual([]);
-    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry"]);
+    expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry", NO_COPIES.name]);
     for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
+  });
+});
+
+// Claude Code, Antigravity, and OpenCode each read plain skills from folders
+// outside the plugin. A skill there with a plugin skill's name is listed beside
+// the plugin's, or on OpenCode 2 in its place, so a stale copy is the one an
+// Orca chat runs.
+describe("doctor's check of skills outside the plugin that share a plugin skill's name", () => {
+  const ctx = () => ({ ...context, platform: "linux" });
+  // A stale poteto-mode, as an older release or a hand copy leaves it.
+  const stale = (dir) => {
+    mkdirSync(join(dir, "poteto-mode"), { recursive: true });
+    writeFileSync(join(dir, "poteto-mode/SKILL.md"), "---\nname: poteto-mode\ndescription: An older poteto-mode.\n---\n");
+    return join(dir, "poteto-mode/SKILL.md");
+  };
+  // An exact copy of the plugin's `why`.
+  const copy = (dir) => {
+    mkdirSync(join(dir, "why"), { recursive: true });
+    cpSync(join(pluginRoot, "skills/why/SKILL.md"), join(dir, "why/SKILL.md"));
+    return join(dir, "why/SKILL.md");
+  };
+  const flagged = (checks) => checks.filter((c) => !c.ok).map((c) => `${c.warn ? "warn" : "FAIL"} ${c.name}: ${c.detail}`);
+  const SHARE = "share a plugin skill's name, not its SKILL.md";
+
+  test("Claude Code fails a copy in ~/.claude/skills and warns of another skill there with a plugin skill's name", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, ctx());
+    const other = stale(join(home, ".claude/skills"));
+    const plain = copy(join(home, ".claude/skills"));
+    expect(flagged(doctorClaude(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${other} ${SHARE}`]);
+  });
+
+  test("Antigravity checks its own config/skills and ~/.agents/skills, which it reads with or without Codex", () => {
+    const target = { dir: join(home, ".gemini") };
+    installAntigravity(target, ctx());
+    const other = stale(join(target.dir, "config/skills"));
+    const plain = copy(join(home, ".agents/skills"));
+    expect(flagged(doctorAntigravity(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${other} ${SHARE}`]);
+  });
+
+  test("OpenCode checks its skills folder, ~/.claude/skills, and ~/.agents/skills", () => {
+    const target = { dir: join(home, ".config/opencode") };
+    installOpenCode(target, ctx());
+    const plain = copy(join(target.dir, "skills"));
+    const others = [stale(join(home, ".claude/skills")), stale(join(home, ".agents/skills"))];
+    expect(flagged(doctorOpenCode(target, ctx()))).toEqual([`FAIL no plain copies of plugin skills: ${plain}`, `warn same-name skills: ${others.join(", ")} ${SHARE}`]);
+  });
+
+  test("a skill of the user's own with another name passes", () => {
+    const target = { dir: join(home, ".local/share/orca-pstack/plugin") };
+    installClaude(target, ctx());
+    mkdirSync(join(home, ".claude/skills/my-notes"), { recursive: true });
+    writeFileSync(join(home, ".claude/skills/my-notes/SKILL.md"), "---\nname: my-notes\ndescription: Mine.\n---\n");
+    expect(flagged(doctorClaude(target, ctx()))).toEqual([]);
   });
 });
 

@@ -152,6 +152,8 @@ So `setup` returns when `ctx.session` is missing and leaves 1.x to `server`. Oth
 
 So a sheet's `effort=` on an OpenCode seat must name one of the model's variants on either major. `models.json` still needs no change.
 
+**A same-name skill outside the plugin (V7).** Measured on 2.5.1 and 1.19.6, after 0.3.1, in a throwaway home with a real model, in an Orca session (`ORCA_AGENT_SESSION_ID` set). A `poteto-mode/SKILL.md` from an older release sat in one folder OpenCode scans, and the turn asked the skill tool for `poteto-mode`. On 2.5.1 the tool's `Base directory` named that folder, for each of `~/.config/opencode/skills`, `~/.claude/skills`, and `~/.agents/skills`. So the stale skill replaced the plugin's. With no such folder it named the copy's `skills/poteto-mode`. The editor's `add` sets an entry by ID, so the last transform to add one wins, and OpenCode's own skill loaders added theirs after the plugin did (source: `packages/core/src/skill.ts` and `packages/core/src/state.ts` at `v2.5.1`). On 1.19.6 the tool named the copy's folder in every case, since `skills.paths` loads last. `doctor` fails a plain copy of a plugin skill in any of those folders and warns of another version there.
+
 ## 6. The design
 
 One OpenCode plugin, `plugins/pstack/hooks/opencode.mjs`, carries both halves, as one `default { id, server, setup }` export that both majors load (V2):

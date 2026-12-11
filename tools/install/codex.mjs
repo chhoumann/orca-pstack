@@ -36,7 +36,7 @@ import {
   PLUGIN_ID,
   pluginIntact,
   runCli,
-  sameNameCheck,
+  sameNameChecks,
   sameNameSkill,
   trustedOnly,
   updated,
@@ -369,10 +369,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
     const hooks = await pluginHooks(server);
     const warnings = hooks.length ? [] : await pluginHookWarnings(server, home.dir);
     const listed = (await server.request("skills/list", { cwds: [neutralCwd()] })).data.flatMap((entry) => entry.skills);
-    const named = listed.map((skill) => ({ path: skill.path, kind: sameNameSkill(skill.name, skill.path, skills) }));
-    const plain = named.filter((s) => s.kind === "copy").map((s) => s.path);
-    const others = named.filter((s) => s.kind === "other").map((s) => s.path);
-    const few = (paths) => paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` and ${paths.length - 5} more` : "");
+    const named = listed.map((skill) => ({ path: skill.path, kind: sameNameSkill(skill.name, skill.path, skills) })).filter((s) => s.kind);
     const installed = state.versions.join(", ");
     const good = (h) => h.trustStatus === "trusted" && isPinned(h, codexHook);
     return [
@@ -407,13 +404,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
           ? `${hint}; Codex 0.164 and later turn the hook off whenever the plugin's files change, as each update does`
           : hint,
       ),
-      check(
-        "no plain copies of plugin skills",
-        plain.length === 0,
-        plain.length ? few(plain) : "none",
-        "delete these copies, for example from ~/.agents/skills; the plugin ships the same skills",
-      ),
-      ...(others.length ? [sameNameCheck(few(others), "Codex")] : []),
+      ...sameNameChecks(named, "Codex loads them beside the plugin's"),
     ];
   });
 }

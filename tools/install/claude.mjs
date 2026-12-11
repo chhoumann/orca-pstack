@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { readJson } from "./common.mjs";
+import { readJson, sameNameChecks, sameNameSkills } from "./common.mjs";
 import { installedCheck, writeCopy } from "./copy.mjs";
 
 const MANIFEST = ".claude-plugin/plugin.json";
@@ -28,6 +28,9 @@ export function t3PstackInClaude(home) {
   }
 }
 
-export const doctorClaude = (target, { pluginRoot, version, skills, hint }) => [
+// Claude Code lists ~/.claude/skills beside the plugin, and a chat asked to
+// use poteto-mode can run a stale `poteto-mode` from there.
+export const doctorClaude = (target, { pluginRoot, version, skills, hint, home }) => [
   installedCheck(target.dir, { version, hint, pluginRoot, skills, manifest: MANIFEST, files: HOOK_FILES }),
+  ...sameNameChecks(sameNameSkills([join(home, ".claude", "skills")], skills), "Claude Code loads them beside the plugin's"),
 ];

@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, readJson } from "./common.mjs";
+import { check, readJson, sameNameChecks, sameNameSkills } from "./common.mjs";
 import { installedCheck, NAME, writeCopy } from "./copy.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
@@ -44,9 +44,12 @@ export function installAntigravity(target, { pluginRoot, version, skills, platfo
   return writeCopy(installPath(target), { version, ...layout(pluginRoot, skills, platform) });
 }
 
-export function doctorAntigravity(target, { pluginRoot, version, skills, hint, platform = process.platform }) {
+// agy reads plain skills from <home>/config/skills and ~/.agents/skills, the
+// first winning a name both hold (agy 1.5.29's changelog).
+export function doctorAntigravity(target, { pluginRoot, version, skills, hint, home, platform = process.platform }) {
   const on = enabled(target);
   const stray = join(target.dir, "config", "plugins", "t3-pstack");
+  const folders = [join(target.dir, "config", "skills"), join(home, ".agents", "skills")];
   return [
     installedCheck(installPath(target), { version, hint, ...layout(pluginRoot, skills, platform) }),
     check("enabled", on, on ? "yes" : `no, ${join(target.dir, "config", "config.json")} turns it off`, `turn ${NAME} on in that file's "plugins" map`),
@@ -57,5 +60,6 @@ export function doctorAntigravity(target, { pluginRoot, version, skills, hint, p
       "remove it with `agy plugin uninstall t3-pstack`; T3 Code keeps its own copy in each instance's private profile",
       true,
     ),
+    ...sameNameChecks(sameNameSkills(folders, skills), "Antigravity loads them beside the plugin's"),
   ];
 }
