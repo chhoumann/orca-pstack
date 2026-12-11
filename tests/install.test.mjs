@@ -4,7 +4,7 @@
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -340,6 +340,45 @@ describe("OpenCode copy", () => {
       expect(installOpenCode(target(), context)).toEqual([`wrote ${entry()}`]);
       expect(doctorOpenCode(target(), context)).toEqual(ok());
     }
+  });
+
+  // OpenCode runs every file in its plugins folder, so the user's own file,
+  // or a link there, can share the entry's name.
+  test("never writes through a link at the entry or over a file the installer did not write, and doctor says to move it", () => {
+    const outside = join(home, "outside.js");
+    const others = [
+      ["a symlink", () => symlinkSync(outside, entry())],
+      ["the user's own plugin", () => writeFileSync(entry(), "export default async () => ({});\n")],
+      ["a hard link to the user's own plugin", () => linkSync(outside, entry())],
+      ["a folder", () => mkdirSync(entry())],
+    ];
+    for (const [what, place] of others) {
+      rmSync(config(), { recursive: true, force: true });
+      writeFileSync(outside, "export default async () => ({});\n");
+      mkdirSync(join(config(), "plugins"), { recursive: true });
+      place();
+      expect(installOpenCode(target(), context), what).toEqual([`installed ${version}`]);
+      expect(readFileSync(outside, "utf8"), what).toBe("export default async () => ({});\n");
+      expect(doctorOpenCode(target(), context)[1], what).toEqual({
+        name: "plugin entry",
+        ok: false,
+        detail: `${entry()} is not the file orca-pstack writes there`,
+        fix: `move it, then ${context.hint}`,
+      });
+    }
+  });
+
+  // A hard link shares the file, so an entry written in place would change both names.
+  test("replaces an entry it wrote for another copy with a new file, and leaves another name for the old one as it was", () => {
+    const old = 'export { default } from "file:///elsewhere/orca-pstack/hooks/opencode.mjs";\n';
+    const other = join(home, "other.js");
+    writeFileSync(other, old);
+    mkdirSync(join(config(), "plugins"), { recursive: true });
+    linkSync(other, entry());
+    expect(installOpenCode(target(), context)).toEqual([`installed ${version}`, `wrote ${entry()}`]);
+    expect(readFileSync(other, "utf8")).toBe(old);
+    expect(doctorOpenCode(target(), context)).toEqual(ok());
+    expect(readdirSync(join(config(), "plugins"))).toEqual(["orca-pstack.js"]);
   });
 
   test("replaces an older copy whole and reinstalls a copy whose plugin module changed", () => {
