@@ -203,9 +203,8 @@ async function cleanup(opts) {
       // Orca names a new worktree in worker.worktreeId; startOptions.resolvedWorktreeId is null for it.
       const path = shown.worker?.worktreeId?.split("::").pop();
       const created = NEW_WORKTREE.has(placed) && path && existsSync(path);
-      // Read the branch and the shared .git before the worktree goes.
+      // Read the branch before the worktree goes.
       const branch = created ? git(path, ["branch", "--show-current"]) : "";
-      const common = created ? resolve(path, git(path, ["rev-parse", "--git-common-dir"])) : "";
       const released = receipt(await orca(["orchestration", "worker-release", "--dispatch", id, "--json"]));
       line.released = Boolean(released?.ok);
       if (!line.released) {
@@ -216,7 +215,8 @@ async function cleanup(opts) {
         if (!line.worktreeRemoved) line.problems.push(`worktree rm: ${removed?.error?.message ?? "no receipt"}`);
         if (line.worktreeRemoved && branch) {
           try {
-            execFileSync("git", ["--git-dir", common, "branch", "-d", branch], { stdio: ["ignore", "pipe", "pipe"] });
+            // From this checkout, so -d asks whether the branch you merged it into holds it.
+            execFileSync("git", ["-C", process.cwd(), "branch", "-d", branch], { stdio: ["ignore", "pipe", "pipe"] });
             line.branchDeleted = branch;
           } catch (err) {
             // -d refuses a branch whose commits nothing else holds; that refusal is the stop.

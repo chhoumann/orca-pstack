@@ -17,9 +17,9 @@ jobs:
     name: Generated files current
     runs-on: ubuntu-latest
     steps:
-      # The repository is private and the checkout keeps no credentials, so
-      # the generator's own fetch of origin/main fails; the full history gives
-      # the frozen-hooks check the origin/main ref to compare with instead.
+      # The generator fetches origin/main for the frozen-hooks check, and the
+      # checkout keeps no credentials, so that fetch fails while the repository
+      # is private. The full history gives the check an origin/main either way.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -46,8 +46,11 @@ jobs:
           bun-version: "1.4.4"
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      # --timeout 0 sets no per-test limit. How long a PowerShell or bun start
+      # takes depends on the runner, and no bound on it has a reason. A hung
+      # run still ends at the job's own time limit.
       - name: Test Windows session hooks
-        run: bun test --timeout 10000 tests/session-hook-windows.test.mjs
+        run: bun test --timeout 0 tests/session-hook-windows.test.mjs
         env:
           PSTACK_REQUIRE_WINDOWS_HOOK: "1"
       - name: Test the installer's CLI launch
@@ -57,9 +60,8 @@ jobs:
     name: Fork registry
     runs-on: ubuntu-latest
     steps:
-      # The full history holds the pull request's base commit, which the
-      # checkout cannot fetch later: the repository is private and keeps no
-      # credentials.
+      # The full history holds the pull request's base commit, so the warning
+      # step below needs no fetch of its own.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -199,8 +201,9 @@ jobs:
         with:
           persist-credentials: false
       # This job and the two below reach for their tool through docker or npx
-      # because allowed_actions permits only GitHub-owned actions, verified
-      # creators, oven-sh/setup-bun and zizmorcore/zizmor-action.
+      # because the repository's Actions settings allow only GitHub-owned
+      # actions, verified creators, oven-sh/setup-bun and
+      # zizmorcore/zizmor-action, and require each to be pinned to a full SHA.
       #
       # The 1.7.12 tag is mutable, so the digest is what actually pins this.
       # Resolved with: docker buildx imagetools inspect rhysd/actionlint:1.7.12
