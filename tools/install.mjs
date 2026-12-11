@@ -31,7 +31,7 @@
 //     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
 //     --json
-// Node 20 or later, no dependencies.
+// Node 18.11 or later, the floor package.json's engines states, no dependencies.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";

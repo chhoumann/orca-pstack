@@ -145,7 +145,7 @@ describe("cleanup", () => {
     const child = join(dir, "child");
     git(main, "worktree", "add", "-q", "-b", "pstack-w-1", child, "HEAD");
     writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { worktreeId: `repo::${child}`, startOptions: { worktree: "new-child", resolvedWorktreeId: null } } } }));
-    const r = run(["cleanup", "ctx_w"]);
+    const r = run(["cleanup", "ctx_w"], { cwd: main });
     expect(r.lines).toEqual([{ dispatchId: "ctx_w", released: true, worktreeRemoved: true, branchDeleted: "pstack-w-1", problems: [] }]);
     expect(r.status).toBe(0);
     expect(existsSync(child)).toBe(false);
@@ -158,11 +158,27 @@ describe("cleanup", () => {
     git(main, "worktree", "add", "-q", "-b", "pstack-w-2", child, "HEAD");
     git(child, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "only here");
     writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { worktreeId: `repo::${child}`, startOptions: { worktree: "new-child", resolvedWorktreeId: null } } } }));
-    const r = run(["cleanup", "ctx_w"]);
+    const r = run(["cleanup", "ctx_w"], { cwd: main });
     expect(r.status).toBe(1);
     expect(r.lines[0].branchDeleted).toBeNull();
     expect(r.lines[0].problems[0]).toContain("git branch -d pstack-w-2");
     expect(git(main, "branch", "--list", "pstack-w-2").stdout.trim()).toBe("pstack-w-2");
+  });
+
+  // Orca starts each chat in a worktree of its own, on its own branch, and the
+  // coordinator merges a worker's branch into that branch, not into main.
+  test("deletes a worker's branch that the coordinator's own branch holds", () => {
+    const main = repo();
+    const coordinator = join(dir, "coordinator");
+    git(main, "worktree", "add", "-q", "-b", "feature", coordinator, "HEAD");
+    const child = join(dir, "child");
+    git(coordinator, "worktree", "add", "-q", "-b", "pstack-w-3", child, "HEAD");
+    git(child, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "the worker's change");
+    git(coordinator, "merge", "-q", "--ff-only", "pstack-w-3");
+    writeFileSync(join(dir, "show.json"), JSON.stringify({ ctx_w: { worker: { worktreeId: `repo::${child}`, startOptions: { worktree: "new-child", resolvedWorktreeId: null } } } }));
+    const r = run(["cleanup", "ctx_w"], { cwd: coordinator });
+    expect(r.lines).toEqual([{ dispatchId: "ctx_w", released: true, worktreeRemoved: true, branchDeleted: "pstack-w-3", problems: [] }]);
+    expect(git(main, "branch", "--list", "pstack-w-3").stdout.trim()).toBe("");
   });
 
   test("a worker in the coordinator's own checkout is released and nothing is removed", () => {
