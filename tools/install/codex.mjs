@@ -42,8 +42,6 @@ import {
   updated,
 } from "./common.mjs";
 
-const REQUEST_TIMEOUT = 60_000;
-
 // The override Orca's Codex arguments pass, which turns the plugin on for one
 // launch only. The key is unquoted: Codex keeps the quotes of a quoted key.
 export const ENABLE_ARGS = ["-c", `plugins.${PLUGIN_ID}.enabled=true`];
@@ -92,10 +90,7 @@ export class AppServer {
     this.pending = new Map();
     this.notifications = [];
     const failAll = (err) => {
-      for (const { reject, timer } of this.pending.values()) {
-        clearTimeout(timer);
-        reject(err);
-      }
+      for (const { reject } of this.pending.values()) reject(err);
       this.pending.clear();
     };
     this.proc.on("error", failAll);
@@ -121,21 +116,19 @@ export class AppServer {
         const waiter = this.pending.get(message.id);
         if (!waiter || message.method) continue;
         this.pending.delete(message.id);
-        clearTimeout(waiter.timer);
         if (message.error) waiter.reject(new Error(`${waiter.method}: ${JSON.stringify(message.error)}`));
         else waiter.resolve(message.result);
       }
     });
   }
 
+  // A request waits for its reply however long Codex takes: plugin/list reads
+  // every marketplace first, which took 56 and 83 seconds on a host with large
+  // ones. A server that exits fails every request still waiting.
   request(method, params) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        reject(new Error(`${method}: no reply from codex app-server in ${REQUEST_TIMEOUT / 1000}s`));
-      }, REQUEST_TIMEOUT);
-      this.pending.set(id, { resolve, reject, method, timer });
+      this.pending.set(id, { resolve, reject, method });
       this.proc.stdin.write(JSON.stringify({ id, method, params }) + "\n");
     });
   }
