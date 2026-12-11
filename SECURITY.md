@@ -1,12 +1,14 @@
 # Security policy
 
-Report a vulnerability privately, through [GitHub's private vulnerability reporting form](https://github.com/chhoumann/orca-pstack/security/advisories/new) where the repository has it enabled, or else by contacting the maintainer through their [GitHub profile](https://github.com/chhoumann). Do not open a public issue for it.
+Report a vulnerability privately, through [GitHub's private vulnerability reporting form](https://github.com/chhoumann/orca-pstack/security/advisories/new) where the repository has it enabled, or else by contacting the maintainer through their [GitHub profile](https://github.com/chhoumann). Do not open a public issue for it, because an issue is public as soon as you submit it.
 
-The skill tree, the hooks, the vendored bun scripts under `plugins/pstack/skills/poteto-mode/scripts`, `fanout`, the installer, and the CI workflows are all in scope. Anything that makes an agent run a command the user did not intend, exfiltrate a secret, or reach outside the project it works in is a vulnerability here, as is a session-start hook that speaks where it should stay silent.
+The skill tree, the hooks, the vendored bun scripts under `plugins/pstack/skills/poteto-mode/scripts`, `fanout`, the installer, and the CI workflows are all in scope. Anything that makes an agent run a command the user did not intend, exfiltrate a secret, or reach outside the project it works in is a vulnerability here, as is a session-start hook that speaks where it should stay silent. Findings in Orca or an agent CLI belong to that project, and findings in the skill text Lauren Tan's pstack ships belong upstream in cursor/plugins.
+
+Only the latest release receives fixes. The installer moves every copy to its own release, so a fix ships as a new release, not as a patch to an older one.
 
 ## What the installer trusts
 
-The installer installs nothing and trusts no hook in a Codex home whose `orca-pstack` marketplace comes from anywhere but `chhoumann/orca-pstack` or the run's explicit `--source`. In Codex it trusts only orca-pstack's own session-start hook, from the hooks file `tools/frozen-hooks.json` pins, and it leaves the plugin off in `config.toml`. It never replaces a folder that is not an orca-pstack copy, never writes `~/.claude` or `~/.gemini/config/skills`, and never edits Orca's settings: it prints the lines to add.
+The installer installs nothing and trusts no hook in a Codex home whose `orca-pstack` marketplace comes from anywhere but `chhoumann/orca-pstack` or the run's explicit `--source`. In Codex it trusts only orca-pstack's own session-start hook, from the hooks file `tools/frozen-hooks.json` pins, and it leaves the plugin off in `config.toml`. It never replaces a folder that is not an orca-pstack copy and never writes `~/.claude` or `~/.gemini/config/skills`. It never edits Orca's settings, whose lines it prints for you to add, but it does write the hook's trust into the `config.toml` of each Codex home Orca keeps in its data folder.
 
 ## Which code runs
 
