@@ -70,7 +70,7 @@ No collision. t3-pstack reads `~/.config/t3-pstack/models.md` and keeps legacy l
 
 Three agent CLI facts make per-launch scoping possible without separate homes:
 
-1. **Claude Code loads extra plugin folders from `CLAUDE_CODE_PLUGIN_DIRS`.** source: the Claude Code 2.1.332 binary has `if(process.env.CLAUDE_CODE_PLUGIN_DIRS?.trim()){... mergePluginDirs ... setInlinePlugins`. Orca already relies on it: its `claude` shell wrapper adds `orca-status-hooks` to `CLAUDE_CODE_PLUGIN_DIRS` and keeps any value already set (`src/shared/shell/launch/agents/claude-shell-function.ts:17-35`). Orca's chats load `orca-native-chat` through `--plugin-dir` (`claude-discovery-options.ts:37,51`), and that plugin's skill shows in this session as `orca-native-chat:orca-chat-visuals` (measured).
+1. **Claude Code loads extra plugin folders from `CLAUDE_CODE_PLUGIN_DIRS`.** source: the Claude Code 2.1.332 binary reads it. Orca already relies on it: its `claude` shell wrapper adds `orca-status-hooks` to `CLAUDE_CODE_PLUGIN_DIRS` and keeps any value already set (`src/shared/shell/launch/agents/claude-shell-function.ts:17-35`). Orca's chats load `orca-native-chat` through `--plugin-dir` (`claude-discovery-options.ts:37,51`), and that plugin's skill shows in this session as `orca-native-chat:orca-chat-visuals` (measured).
 2. **Claude Code's `--settings` can turn off a marketplace plugin for one launch.** measured: `claude --settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}' plugin list` prints `t3-pstack@t3-pstack ... Status: ✘ disabled`, against `✔ enabled` without the flag. The same holds with a settings file path.
 3. **Codex's `-c` turns plugins off and on per launch.** Use the unquoted key; the quoted form `plugins."t3-pstack@t3-pstack".enabled` stays enabled.
    - measured: `codex -c 'plugins.t3-pstack@t3-pstack.enabled=false' plugin list` prints `t3-pstack@t3-pstack  installed, disabled`.
@@ -78,7 +78,7 @@ Three agent CLI facts make per-launch scoping possible without separate homes:
 
 All of these were measured through `plugin list`, not inside a running session. Section 4 spike C1 checks a real session.
 
-Claude Code's login and separate homes: the Keychain service is `Claude Code-credentials` plus `-<first 8 hex of sha256(config dir)>` whenever `CLAUDE_CONFIG_DIR` is set, unless `CLAUDE_SECURESTORAGE_CONFIG_DIR` is set to an empty string (source: the Claude Code 2.1.332 binary, function `$4`). A second Claude home therefore means a second `/login` by default.
+Claude Code's login and separate homes: Claude Code keys its stored login by config directory whenever `CLAUDE_CONFIG_DIR` is set (source: the Claude Code 2.1.332 binary). A second Claude home therefore means a second `/login` by default.
 
 ## 3. The three architectures
 
