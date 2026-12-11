@@ -29,8 +29,10 @@ export function readJson(path) {
 
 // A marketplace source as `{ key, label }`. The key is the same however the
 // source is written: a GitHub repository by its lowercased `owner/repo`, a
-// directory by its real path.
-const GITHUB_URL = /^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
+// directory by its real path. Only HTTPS and SSH URLs name a GitHub
+// repository, since anyone on the network path can answer a cleartext
+// http:// fetch.
+const GITHUB_URL = /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
 const github = (repo) => ({ key: `github:${repo.toLowerCase()}`, label: repo, repo });
 const gitUrl = (url) => (GITHUB_URL.test(url) ? { ...github(url.match(GITHUB_URL)[1]), label: url } : { key: `git:${url}`, label: url });
 const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(path) : resolve(path)}`, label: path });

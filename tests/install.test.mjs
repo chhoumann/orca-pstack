@@ -541,6 +541,18 @@ describe("a Codex home's marketplace source", () => {
       fix: `to install from someone/orca-pstack, ${remove}, then rerun \`npx -y github:someone/orca-pstack install --source someone/orca-pstack\``,
     });
   });
+
+  // Anyone on the network path can answer a cleartext fetch with other code.
+  test("a cleartext http:// URL to chhoumann/orca-pstack is another source, so nothing installs from it", () => {
+    const http = "http://github.com/chhoumann/orca-pstack.git";
+    expect(parseSource(http, "/home/u").key).not.toBe(github.key);
+    expect(marketplaceCheck([codexSource({ source_type: "git", source: http })], { source: github, trusted: new Set([github.key]) }, remove)).toEqual({
+      name: "marketplace",
+      ok: false,
+      detail: `${http}, which is neither chhoumann/orca-pstack nor --source`,
+      fix: `if you trust it, rerun with --source ${http}; otherwise ${remove}, then ${FIX}`,
+    });
+  });
 });
 
 describe("--source", () => {
