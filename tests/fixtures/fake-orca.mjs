@@ -64,12 +64,34 @@ if (group === "orchestration" && verb === "worker-show") {
 
 if (group === "orchestration" && verb === "worker-release") reply({ ok: true, result: { dispatchId: flag("--dispatch"), state: "released" } });
 
+// Orca's worktree records, keyed by `<repoId>::<path>`, as the test wrote
+// them, with the branch read from git, as Orca reads it.
+const worktrees = () => (existsSync(join(dir, "worktrees.json")) ? JSON.parse(readFileSync(join(dir, "worktrees.json"), "utf8")) : {});
+
+if (group === "worktree" && verb === "show") {
+  const record = worktrees()[flag("--worktree").replace(/^id:/, "")];
+  if (!record || !existsSync(record.path)) reply({ ok: false, error: { code: "selector_not_found", message: "selector_not_found" } }, 1);
+  let branch = null;
+  try {
+    branch = execFileSync("git", ["-C", record.path, "symbolic-ref", "-q", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {}
+  reply({ ok: true, result: { worktree: { ...record, branch } } });
+}
+
 if (group === "worktree" && verb === "rm") {
-  const path = flag("--worktree").replace(/^path:/, "");
-  if (!existsSync(path)) reply({ ok: false, error: { code: "not_found", message: `no worktree at ${path}` } }, 1);
-  // Like Orca, remove the worktree and leave its branch.
-  execFileSync("git", ["-C", path, "worktree", "remove", path], { stdio: "ignore" });
-  reply({ ok: true, result: { removed: true } });
+  const selector = flag("--worktree");
+  const path = selector.startsWith("identity:")
+    ? Object.values(worktrees()).find((w) => w.identity.key === selector.slice("identity:".length))?.path
+    : selector.replace(/^path:/, "");
+  if (!path || !existsSync(path)) reply({ ok: false, error: { code: "selector_not_found", message: "selector_not_found" } }, 1);
+  // Like Orca, remove the worktree and leave its branch. git refuses untracked
+  // files and deletes ignored ones, and so does Orca 1.4.304 without --force.
+  try {
+    execFileSync("git", ["-C", path, "worktree", "remove", path], { stdio: "pipe" });
+  } catch (err) {
+    reply({ ok: false, error: { code: "runtime_error", message: `Failed to delete worktree at ${path}. ${String(err.stderr).trim()}` } }, 1);
+  }
+  reply({ ok: true, result: { removed: true, branchDeleted: false, branchDeleteOutcome: "skipped" } });
 }
 
 reply({ ok: false, error: { code: "unknown", message: `fake orca does not know ${args.join(" ")}` } }, 2);

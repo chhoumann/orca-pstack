@@ -16,9 +16,12 @@
 // retries a failed start: it prints the receipt's error and next step
 // instead, as Orca requires. `ledger` reads each worker's effective
 // launch, because worker-list shows only an Antigravity model's base ID
-// (docs/SPIKES.md, S1). `cleanup` releases each worker, removes a worktree the
-// start created, and deletes its branch, because `orca worktree rm` leaves the
-// branch behind (docs/SPIKES.md, S2).
+// (docs/SPIKES.md, S1). `cleanup` releases each worker, removes the worktree its
+// start created, and deletes the branch Orca made for it once this checkout's
+// HEAD holds it, because `orca worktree rm` leaves the branch behind
+// (docs/SPIKES.md, S2). It removes only what it can tie to Orca's record of
+// that start, and keeps a worktree whose removal would delete a file. Every
+// verb runs with --environment local, so it reaches the Orca the start used.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -181,27 +184,60 @@ async function startSeat(seat, runId) {
 }
 
 async function show(id) {
-  const got = receipt(await orca(["orchestration", "worker-show", "--dispatch", id, "--full", "--json"]));
-  if (!got?.ok) throw new Error(`${id}: worker-show failed: ${got?.error?.message ?? "no receipt"}`);
+  const out = await orca(["orchestration", "worker-show", "--environment", "local", "--dispatch", id, "--full", "--json"]);
+  const got = receipt(out);
+  if (!got?.ok) throw new Error(`${id}: worker-show failed: ${failure(out, got)}`);
   return got.result;
 }
 
 // The model and effort Orca launched, which worker-list does not show whole.
+const launchOf = (shown) => shown.worker?.startOptions?.launch?.effective ?? shown.worker?.startOptions?.launch?.requested ?? null;
+
 export function ledgerLine(id, shown) {
-  const launch = shown.worker?.startOptions?.launch;
-  const effective = launch?.effective ?? launch?.requested;
-  if (!effective?.agent) return `${id} unknown (worker-show names no launch)`;
-  return `${id} ${effective.agent}/${effective.model ?? "(agent default)"}${effective.effort ? ` effort=${effective.effort}` : ""}`;
+  const launch = launchOf(shown);
+  if (!launch?.agent) return `${id} unknown (worker-show names no launch)`;
+  return `${id} ${launch.agent}/${launch.model ?? "(agent default)"}${launch.effort ? ` effort=${launch.effort}` : ""}`;
 }
 
 async function ledger(opts) {
   if (!opts.ids.length) throw new Error("ledger needs one or more dispatch IDs");
   for (const id of opts.ids) {
     const shown = await show(id);
-    if (opts.json) console.log(JSON.stringify({ dispatchId: id, launch: shown.worker?.startOptions?.launch?.effective ?? null }));
+    if (opts.json) console.log(JSON.stringify({ dispatchId: id, launch: launchOf(shown) }));
     else console.log(ledgerLine(id, shown));
   }
   return 0;
+}
+
+// Ignored build output, caches, and installed dependencies, which removing a
+// worktree may delete: the names worktree-audit.sh lets through, and a test
+// keeps the two lists equal. Anything else git status lists goes with the
+// worktree, and an ignored file such as .env or .claude/settings.local.json
+// may exist nowhere else (cursor/plugins#449).
+export const DISPOSABLE = new Set([
+  ".build", ".cache", ".dart_tool", ".DS_Store", ".gradle", ".lake", ".lycheecache", ".mypy_cache", ".next", ".nuxt",
+  ".parcel-cache", ".pytest_cache", ".ruff_cache", ".svelte-kit", ".tox", ".turbo", ".venv", "__pycache__", "build",
+  "coverage", "DerivedData", "dist", "node_modules", "target", "venv",
+]);
+
+// The paths that removing the worktree at `path` would lose.
+function wouldLose(path) {
+  const status = execFileSync("git", ["-C", path, "status", "--porcelain", "-z", "--untracked-files=normal", "--ignored=matching"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  return status
+    .split("\0")
+    .filter((entry) => entry && !(entry.startsWith("!! ") && DISPOSABLE.has(basename(entry.slice(3)))))
+    .map((entry) => entry.slice(3));
+}
+
+const commonDir = (cwd) => realpathSync(git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]));
+
+// Orca's record of a worktree now, or null when it has none.
+async function worktreeNow(id) {
+  const out = await orca(["worktree", "show", "--environment", "local", "--worktree", `id:${id}`, "--json"]);
+  const got = receipt(out);
+  if (got?.ok) return got.result.worktree;
+  if (got?.error?.code === "selector_not_found") return null;
+  throw new Error(`worktree show: ${failure(out, got)}`);
 }
 
 async function cleanup(opts) {
@@ -210,32 +246,8 @@ async function cleanup(opts) {
   for (const id of opts.ids) {
     const line = { dispatchId: id, released: false, worktreeRemoved: null, branchDeleted: null, problems: [] };
     try {
-      const shown = await show(id);
-      const placed = shown.worker?.startOptions?.worktree;
-      // Orca names a new worktree in worker.worktreeId; startOptions.resolvedWorktreeId is null for it.
-      const path = shown.worker?.worktreeId?.split("::").pop();
-      const created = NEW_WORKTREE.has(placed) && path && existsSync(path);
-      // Read the branch before the worktree goes.
-      const branch = created ? git(path, ["branch", "--show-current"]) : "";
-      const released = receipt(await orca(["orchestration", "worker-release", "--dispatch", id, "--json"]));
-      line.released = Boolean(released?.ok);
-      if (!line.released) {
-        line.problems.push(`worker-release: ${released?.error?.message ?? "no receipt"}. A live worker needs worker-stop first.`);
-      } else if (created) {
-        const removed = receipt(await orca(["worktree", "rm", "--worktree", `path:${path}`, "--json"]));
-        line.worktreeRemoved = Boolean(removed?.ok);
-        if (!line.worktreeRemoved) line.problems.push(`worktree rm: ${removed?.error?.message ?? "no receipt"}`);
-        if (line.worktreeRemoved && branch) {
-          try {
-            // From this checkout, so -d asks whether the branch you merged it into holds it.
-            execFileSync("git", ["-C", process.cwd(), "branch", "-d", branch], { stdio: ["ignore", "pipe", "pipe"] });
-            line.branchDeleted = branch;
-          } catch (err) {
-            // -d refuses a branch whose commits nothing else holds; that refusal is the stop.
-            line.problems.push(`git branch -d ${branch}: ${String(err.stderr ?? err.message).trim()}`);
-          }
-        }
-      }
+      const problem = await cleanOne(id, line);
+      if (problem) line.problems.push(problem);
     } catch (err) {
       line.problems.push(err.message);
     }
@@ -243,6 +255,50 @@ async function cleanup(opts) {
     console.log(JSON.stringify(line));
   }
   return failed ? 1 : 0;
+}
+
+// Releases one worker and removes only what its start created, as Orca
+// recorded it then. Returns the problem that stopped it, if any.
+async function cleanOne(id, line) {
+  const { worker } = await show(id);
+  // The start's effects name the worktree it created: its `<repoId>::<path>`
+  // id, its name, and when Orca made it.
+  const made = worker?.effects?.find((e) => e.kind === "worktree" && e.id === worker.worktreeId && e.action?.startsWith("created"));
+  const out = await orca(["orchestration", "worker-release", "--environment", "local", "--dispatch", id, "--json"]);
+  const released = receipt(out);
+  line.released = Boolean(released?.ok);
+  if (!line.released) return `worker-release: ${failure(out, released)}. A live worker needs worker-stop first.`;
+  if (!made) return NEW_WORKTREE.has(worker?.startOptions?.worktree) ? "Orca recorded no worktree that this worker's start created, so none is removed" : undefined;
+  const tree = await worktreeNow(made.id);
+  if (!tree) return; // Removed already.
+  // A later worktree can reuse the path. Orca 1.4.304 records when the start
+  // made its worktree; records an earlier Orca wrote can lack that time.
+  if (!made.createdAt) return `Orca's record of this worker's start does not say when it made ${tree.path}, so cleanup cannot tell it from a later worktree there and leaves it`;
+  if (tree.createdAt !== made.createdAt) return `${tree.path} holds a worktree Orca made at ${tree.createdAt}, not the one this worker's start made at ${made.createdAt}, so it stays`;
+  const lost = wouldLose(tree.path);
+  if (lost.length) return `${tree.path} holds files that removing it would delete: ${lost.join(", ")}. Move or delete them, then run cleanup again`;
+  // Read before the worktree goes.
+  const branch = tree.branch?.replace(/^refs\/heads\//, "") ?? "";
+  const sameRepo = commonDir(tree.path) === commonDir(process.cwd());
+  const rm = await orca(["worktree", "rm", "--environment", "local", "--worktree", `identity:${tree.identity.key}`, "--json"]);
+  const removed = receipt(rm);
+  line.worktreeRemoved = Boolean(removed?.ok);
+  if (!line.worktreeRemoved) return `worktree rm: ${failure(rm, removed)}`;
+  if (!branch) return;
+  // Orca names a new worktree's branch for it, under the user's branch prefix.
+  if (branch !== made.name && !branch.endsWith(`/${made.name}`)) return `kept branch ${branch}: the worktree had left the branch Orca made for it, named for ${made.name}`;
+  if (!sameRepo) return `kept branch ${branch}: run cleanup from a checkout of the worker's repository to delete it`;
+  try {
+    git(process.cwd(), ["merge-base", "--is-ancestor", branch, "HEAD"]);
+  } catch {
+    return `kept branch ${branch}: this checkout's HEAD does not hold its commits. Merge it, then run git branch -d ${branch}`;
+  }
+  try {
+    git(process.cwd(), ["branch", "-d", branch]);
+    line.branchDeleted = branch;
+  } catch (err) {
+    return `git branch -d ${branch}: ${String(err.stderr ?? err.message).trim()}`;
+  }
 }
 
 const USAGE = "usage: fanout <start|ledger|cleanup> ... (see the header of fanout.mjs)";
