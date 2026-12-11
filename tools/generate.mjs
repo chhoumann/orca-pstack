@@ -415,13 +415,12 @@ export function validateHooks(hooksJson, { statOf, file = "hooks/hooks.json", ro
   if (faults.length) throw new Error(`${file}:\n  ${faults.join("\n  ")}`);
 }
 
-// Codex trusts a plugin hook by a hash of its entry, and a Git marketplace
-// delivers a new entry at the next app-server start, so a changed hooks file
-// silently stops the hook in every home until the installer trusts it again.
-// Each hooks file is pinned with the release that last changed it, and that
-// release's CHANGES entry must tell users to rerun the installer. `shipped`
-// holds VERSION and the hooks files as origin/main has them, since main is
-// what the marketplaces deliver: a file that differs from main's changes in
+// The installer trusts a Codex hook only when its hooks file matches the
+// digest pinned here, so a changed hooks file without a new pin stops the hook
+// in every home. Each hooks file is pinned with the release that last changed
+// it, and that release's CHANGES entry must tell users to rerun the installer.
+// `shipped` holds VERSION and the hooks files as origin/main has them, since
+// each release is tagged from main: a file that differs from main's changes in
 // this release, so its pin must name this release, and VERSION must be newer
 // than main's.
 export function frozenHookFaults({ pins, files, version, changelog, shipped }) {
