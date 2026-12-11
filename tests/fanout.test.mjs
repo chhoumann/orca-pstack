@@ -57,6 +57,17 @@ const spec = (name, text = "do the thing\n") => {
   return path;
 };
 
+describe("usage", () => {
+  test("--help prints the usage and each role quoted, and exits 0", () => {
+    for (const args of [["--help"], ["start", "--help"]]) {
+      const r = spawnSync(fanout, args, { encoding: "utf8" });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("fanout start --role <role> --spec <file>");
+      expect(r.stdout).toContain('roles: "feature, refactoring", "bug-fix",');
+    }
+  });
+});
+
 describe("start", () => {
   test("a panel role gives each spec its entry, with --effort only where the entry has one", () => {
     const r = run(["start", "--role", "interrogate reviewers", "--spec", spec("a.md"), "--spec", spec("b.md"), "--spec", spec("c.md")]);

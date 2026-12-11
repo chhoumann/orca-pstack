@@ -2,12 +2,7 @@
 // Start, account for, and clean up the Orca workers a pstack playbook delegates
 // to, so no skill repeats Orca's parallel-start recipe by hand.
 //
-//   fanout start --role <role> --spec <file> [--spec <file>...] [--entry <entry>...]
-//                [--placement current|new-child|new-top-level|path:<abs>] [--base <ref>]
-//                [--run <runId>] [--name <prefix>] [--self <agent>/<model>]
-//                [--sheet <models.md>] [--title <text>] [--setup run|skip|inherit]
-//   fanout ledger <dispatchId>... [--json]
-//   fanout cleanup <dispatchId>...
+// `fanout --help` prints the usage (USAGE below).
 //
 // `start` gives spec i the role's entry i, round-robin, checks every seat
 // before Orca creates a Run or a worker, starts at most four workers at a time
@@ -19,9 +14,11 @@
 // (docs/SPIKES.md, S1). `cleanup` releases each worker, removes the worktree its
 // start created, and deletes the branch Orca made for it once this checkout's
 // HEAD holds it, because `orca worktree rm` leaves the branch behind
-// (docs/SPIKES.md, S2). It removes only what it can tie to Orca's record of
-// that start, and keeps a worktree whose removal would delete a file. Every
-// verb runs with --environment local, so it reaches the Orca the start used.
+// (docs/SPIKES.md, S2), and with `--delete-branch` keeps any branch main does
+// not hold, even one this checkout's branch holds. It removes only what it can
+// tie to Orca's record of that start, and keeps a worktree whose removal would
+// delete a file. Every verb runs with --environment local, so it reaches the
+// Orca the start used.
 
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -32,6 +29,14 @@ import { parseEntry, roleEntries, sheetPath, workerArgs } from "../../setup-psta
 
 const here = dirname(fileURLToPath(import.meta.url));
 const models = JSON.parse(readFileSync(join(here, "../../../models.json"), "utf8"));
+const USAGE = `usage:
+  fanout start --role <role> --spec <file> [--spec <file>...] [--entry <entry>...]
+               [--placement current|new-child|new-top-level|path:<abs>] [--base <ref>]
+               [--run <runId>] [--name <prefix>] [--self <agent>/<model>]
+               [--sheet <models.md>] [--title <text>] [--setup run|skip|inherit]
+  fanout ledger <dispatchId>... [--json]
+  fanout cleanup <dispatchId>...
+roles: ${models.roles.map((r) => `"${r.role}"`).join(", ")}`;
 const MAX_PARALLEL = 4; // Orca's parallel-start guide: start up to about four at once.
 const NEW_WORKTREE = new Set(["new-child", "new-top-level"]);
 
@@ -301,9 +306,11 @@ async function cleanOne(id, line) {
   }
 }
 
-const USAGE = "usage: fanout <start|ledger|cleanup> ... (see the header of fanout.mjs)";
-
 export async function main(argv) {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(USAGE);
+    return 0;
+  }
   const { command, opts } = parseArgs(argv);
   if (command === "start") return start(opts);
   if (command === "ledger") return ledger(opts);
