@@ -556,6 +556,25 @@ describe("the CLI", () => {
     expect(existsSync(join(home, ".local"))).toBe(false);
   });
 
+  // A checkout leaves a dropped skill's folder behind when it holds an ignored
+  // file, such as Finder's .DS_Store, so a --source checkout can have one.
+  test("install from a --source whose skills/ holds a folder with no SKILL.md installs the real skills", () => {
+    const bin = fakeBin(join(home, "bin"), "claude");
+    const source = join(home, "checkout");
+    cpSync(join(root, "plugins"), join(source, "plugins"), { recursive: true });
+    cpSync(join(root, "tools/frozen-hooks.json"), join(source, "tools/frozen-hooks.json"));
+    mkdirSync(join(source, "plugins/pstack/skills/dropped-skill"));
+    writeFileSync(join(source, "plugins/pstack/skills/dropped-skill/.DS_Store"), "");
+    const r = spawnSync(process.execPath, [cli, "install", "--source", source, "--json"], {
+      cwd: home,
+      env: { HOME: home, PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+      encoding: "utf8",
+    });
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    const claude = JSON.parse(r.stdout).homes.find((row) => row.harness === "claude");
+    expect(claude.checks).toEqual([{ name: "installed", ok: true, detail: version }]);
+  });
+
   // install never replaces a folder it cannot tell is its own copy, so install
   // and doctor must say to move one, and install must succeed once the user has.
   test("install's and doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
