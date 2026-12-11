@@ -127,9 +127,10 @@ export function fakeReader(
       calls.push("commitRollups");
       return options.commitRollups ?? [{ oid: "head", state: "SUCCESS" }];
     },
-    async reviewActivity() {
+    async reviewActivity(_requested, oid) {
       calls.push("reviewActivity");
       return options.reviewActivity ?? {
+        headRefOid: oid ?? "head",
         authorLogin: "author",
         viewerLogin: "viewer",
         openedAt: "2026-01-01T00:00:00Z",

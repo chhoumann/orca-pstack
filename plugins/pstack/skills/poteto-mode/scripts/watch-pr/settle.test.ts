@@ -58,8 +58,9 @@ async function watch(
   const waits: Wait[] = [];
   const reader = {
     ...fakeReader({ facts: options.facts }),
-    async reviewActivity(): Promise<ReviewActivity> {
+    async reviewActivity(_context, oid): Promise<ReviewActivity> {
       return {
+        headRefOid: oid ?? "head",
         authorLogin: "author",
         viewerLogin: "viewer",
         openedAt: options.openedAt ?? at(-3_600),
@@ -232,6 +233,7 @@ describe("review settle window", () => {
       },
       async reviewActivity(): Promise<ReviewActivity> {
         return {
+          headRefOid: "head",
           authorLogin: "author",
           viewerLogin: "viewer",
           openedAt: at(-3_600),
@@ -322,6 +324,7 @@ function cliRuntime(reader: GitHubReader, stdout: string[]) {
 
 describe("watch-pr --settle", () => {
   const recent: ReviewActivity = {
+    headRefOid: "head",
     authorLogin: "author",
     viewerLogin: "viewer",
     openedAt: at(-3_600),
@@ -397,6 +400,7 @@ function graphql(pr: {
         pullRequest: {
           author: { login: "author" },
           createdAt: at(-3_600),
+          headRefOid: "head",
           headRefName: "feature",
           headRepository: { name: "repo", owner: { login: "fork" } },
           timelineItems: {
@@ -415,6 +419,59 @@ function graphql(pr: {
     },
   };
 }
+
+describe("a head that moves while the watcher reads the PR", () => {
+  // The PR read names `head`; by the activity read, the snapshot's last, a
+  // push has moved it, so the checks and rollups read in between may be the
+  // new head's. The next read is consistent.
+  it("reads the PR again instead of judging the old head by the new head's checks", async () => {
+    const retries: string[] = [];
+    let activityReads = 0;
+    const base = fakeReader();
+    const reader = {
+      ...base,
+      async reviewActivity(pr: PrContext, oid: string | null) {
+        const activity = await base.reviewActivity(pr, oid);
+        activityReads += 1;
+        return activityReads === 1
+          ? { ...activity, headRefOid: "newhead" }
+          : activity;
+      },
+    } satisfies GitHubReader;
+    let now = PUSH + 3_600;
+    const verdict = await runSimple({
+      dependencies: {
+        reader,
+        clock: {
+          now: () => now,
+          observedAt: () => new Date(now * 1_000).toISOString(),
+          async sleep(seconds) {
+            now += seconds;
+          },
+        },
+        emit(progress) {
+          if (progress.kind === "RETRY") retries.push(progress.failure.detail);
+        },
+      },
+      contexts: [context],
+      mode: "single",
+      statusOnly: false,
+      options: {
+        interval: 60,
+        sweepInterval: 300,
+        timeout: 7_200,
+        maxQueryErrors: 5,
+        allowDraft: false,
+        settle: 300,
+      },
+    });
+    expect(retries).toEqual([
+      "the head of #1 moved from head to newhead while the watcher read it",
+    ]);
+    expect(activityReads).toBe(2);
+    expect(verdict.kind).toBe("READY");
+  });
+});
 
 describe("review activity reader", () => {
   it("collects comments and their reactions, submitted reviews, review comments, and PR reactions", () => {
@@ -467,6 +524,7 @@ describe("review activity reader", () => {
         })
       )
     ).toEqual({
+      headRefOid: "head",
       authorLogin: "author",
       viewerLogin: "viewer",
       openedAt: at(-3_600),
