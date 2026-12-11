@@ -31,7 +31,8 @@ A rule matches a literal `pattern` or a `regex`, optionally only in files whose 
 - a denylist term in a derived file, which needs a new rule or a rewritten sentence;
 - a fork, a merge, or a conflict on a path `tools/forks.json` does not declare;
 - a rule that matches nothing in the derived trees, because upstream reworded the sentence it anchored on and the Orca text it carried would silently disappear;
-- a binary file that differs three ways, or a port path that collides with an upstream one.
+- a binary file that differs three ways, or a port path that collides with an upstream one;
+- a symlink at an upstream path on either side, at the component's directory, or at a directory above either, because the sync never follows or writes one.
 
 `--dry-run` reports without writing. At the pinned SHA it prints the ownership map: each fork with its changed lines, and the port-only files. CI runs it for every component, so a hand edit to a derived file or an undeclared fork fails the pull request. `--bootstrap` regenerates a component from upstream at a SHA without a merge, keeping each declared fork, which is how 0.1.0 built the tree from upstream and how a damaged tree recovers. `--clone` reads upstream from a local clone.
 

@@ -20,10 +20,13 @@
 //     matches new upstream's text and mode, else merged; written in either case
 //   - all three differ and the merge conflicts -> conflicted: written with
 //     git's `<<<<<<< local` / `=======` / `>>>>>>> upstream` markers and
-//     reported with its hunk count under conflicts, alongside symlinks on
-//     either side of an upstream path or in the port at a directory above one
-//     (never followed, never written) and files upstream deleted that the port
-//     had edited (kept, and printed as now port-only once the pin moves)
+//     reported with its hunk count under conflicts, alongside files upstream
+//     deleted that the port had edited (kept, and printed as now port-only
+//     once the pin moves)
+//   - a symlink on either side of an upstream path, or in the port at a
+//     directory above one -> the run fails naming it, since the sync never
+//     follows or writes a link, and a link in place of a derived file would
+//     pass the check at the pin while the port serves the link's target
 //   - a binary upstream or port copy differs all three ways -> the run fails
 //     naming it, since a binary cannot carry markers
 //   - a port file where upstream has a directory, a port directory where
@@ -65,6 +68,10 @@
 // declared fork, which keeps the port's copy. Port files upstream does not carry
 // are left in place and listed. --clone reads upstream from a local clone
 // instead of cloning the remote.
+//
+// Either mode fails before it reads anything when the component's directory,
+// or one above it in this checkout, is a symlink: every read and write under
+// it would land in the link's target.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -351,6 +358,7 @@ export function syncComponent({
     forked: [],
     portOnly: [],
     conflicts: [],
+    symlinks: [],
     binaryConflicts: [],
     collisions: [],
     undeclared: [],
@@ -460,7 +468,8 @@ export function syncComponent({
     else if (kind === "forked") report.forked.push({ rel, changed });
     else if (kind === "mode-only") report.forked.push({ rel, changed: 0, modeOnly: true });
     else if (kind === "conflicted") report.conflicts.push({ rel, reason: "conflict", hunks });
-    else if (kind === "symlink" || kind === "removed-upstream") report.conflicts.push({ rel, reason: kind });
+    else if (kind === "removed-upstream") report.conflicts.push({ rel, reason: kind });
+    else if (kind === "symlink") report.symlinks.push(rel);
     else if (kind === "binary-conflict") report.binaryConflicts.push(rel);
     else if (kind === "deleted") report.deleted.push(rel);
     else if (kind === "port-only") report.portOnly.push(rel);
@@ -478,22 +487,34 @@ export function syncComponent({
     }
   }
 
-  if (report.hits.length || report.binaryConflicts.length || report.collisions.length || report.undeclared.length || (atPin && (report.stale.length || report.written.length)) || dryRun) return report;
+  if (blocked(report, atPin) || dryRun) return report;
   for (const { rel, kind, write } of outcomes) {
-    const localFile = join(localDir, rel);
-    if (write) {
-      mkdirSync(dirname(localFile), { recursive: true });
-      const held = lstatSync(localFile, { throwIfNoEntry: false });
-      writeFileSync(localFile, write.bytes, { mode: write.mode });
-      if (held && gitMode(held.mode) !== write.mode) {
-        const bits = held.mode & 0o777;
-        chmodSync(localFile, write.mode === 0o755 ? bits | ((bits & 0o444) >> 2) : bits & ~0o111);
-      }
-    } else if (kind === "deleted") {
-      unlinkSync(localFile);
-    }
+    if (write) writeTracked(join(localDir, rel), write);
+    else if (kind === "deleted") unlinkSync(join(localDir, rel));
   }
   return report;
+}
+
+// A report that writes nothing: each of these needs a person first.
+const blocked = (report, atPin) =>
+  Boolean(
+    report.hits.length ||
+      report.symlinks.length ||
+      report.binaryConflicts.length ||
+      report.collisions.length ||
+      report.undeclared.length ||
+      (atPin && (report.stale.length || report.written.length)),
+  );
+
+// Write a derived file with git's mode, under the rules in this file's header.
+function writeTracked(file, { bytes, mode }) {
+  mkdirSync(dirname(file), { recursive: true });
+  const held = lstatSync(file, { throwIfNoEntry: false });
+  writeFileSync(file, bytes, { mode });
+  if (held && gitMode(held.mode) !== mode) {
+    const bits = held.mode & 0o777;
+    chmodSync(file, mode === 0o755 ? bits | ((bits & 0o444) >> 2) : bits & ~0o111);
+  }
 }
 
 // The rules that match nothing in any of `trees`, each a directory of upstream
@@ -548,12 +569,7 @@ export function bootstrapComponent({ newDir, localDir, rules, denylist = [], exc
     report.written.push(rel);
   }
   if (dryRun || report.hits.length || report.symlinks.length) return report;
-  for (const { rel, bytes, mode } of writes) {
-    const localFile = join(localDir, rel);
-    mkdirSync(dirname(localFile), { recursive: true });
-    writeFileSync(localFile, bytes);
-    chmodSync(localFile, mode);
-  }
+  for (const { rel, bytes, mode } of writes) writeTracked(join(localDir, rel), { bytes, mode });
   return report;
 }
 
@@ -604,6 +620,12 @@ function main() {
     new Map();
   const models = loadModels(repo);
   const derive = (rel, text) => deriveOrca(join(spec.localPath, rel), text, models);
+  const link = [...dirsAbove(spec.localPath), spec.localPath].find((part) => lstatIn(repo, part)?.isSymbolicLink());
+  if (link) {
+    console.error(`FAIL: symlink at ${link}; the sync never follows or writes one`);
+    process.exitCode = 1;
+    return;
+  }
 
   const scratch = mkdtempSync(join(tmpdir(), "pstack-sync-"));
   try {
@@ -698,6 +720,7 @@ function main() {
         console.log(`  ${spec.localPath}/${c.rel} (${detail})`);
       }
     }
+    for (const rel of report.symlinks) console.error(`FAIL: symlink at ${spec.localPath}/${rel}; the sync never follows or writes one`);
     if (report.binaryConflicts.length) {
       console.error(`\nFAIL: binary files changed upstream and in the port cannot carry conflict markers;`);
       console.error(`replace each with upstream's version or add it to exclude in tools/upstream.json, then rerun:`);
@@ -727,7 +750,7 @@ function main() {
       console.error(`\nFAIL: forks with no entry under ${component} in tools/forks.json; declare each or restore upstream's form, then rerun:`);
       for (const rel of report.undeclared) console.error(`  ${spec.localPath}/${rel}`);
     }
-    if (unused.length || report.binaryConflicts.length || report.collisions.length || report.hits.length || report.undeclared.length || (atPin && (report.stale.length || report.written.length))) {
+    if (unused.length || blocked(report, atPin)) {
       process.exitCode = 1;
       return;
     }
