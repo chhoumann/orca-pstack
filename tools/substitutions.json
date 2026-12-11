@@ -62,7 +62,7 @@
     },
     {
       "pattern": "1. Install with `/add-plugin pstack` in chat, or from Customize in the sidebar.",
-      "replacement": "1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, and Antigravity as Orca runs them, and prints the Orca agent settings that scope it to Orca.",
+      "replacement": "1. Install orca-pstack per its [README](https://github.com/chhoumann/orca-pstack#readme). One `npx -y github:chhoumann/orca-pstack install` run installs it for Claude Code, Codex, Antigravity, and OpenCode as Orca runs them, and prints the Orca agent settings that scope it to Orca.",
       "rationale": "Orca form: Cursor's install UI does not exist on Orca, so the step names the orca-pstack installer.",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
@@ -92,15 +92,33 @@
     },
     {
       "pattern": "pstack is built for Cursor, and it also installs in Claude Code with `/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`. There, each command takes a `pstack:` prefix, such as `/pstack:poteto-mode`. The [Claude Code adapter](../../docs/harness/claude-code.md) maps the Cursor names, and a step that needs a Cursor-only feature, such as Bugbot or Automations, is skipped with a one-line note.\n\nOther tools can read the skills, because they use the Agent Skills format. But most workflow skills, including `/poteto-mode`, `/how`, and `/teach`, spawn Cursor subagents, some with per-role models, and Custom Modes and `/loop` are Cursor features, so those parts may not work there.",
-      "replacement": "orca-pstack is pstack rewritten for Orca, and `npx -y github:chhoumann/orca-pstack install` installs it for every agent Orca runs here.\n\nIts workflow skills, including `/poteto-mode`, `/how`, and `/teach`, dispatch subagents as Orca workers (`orca orchestration worker-start`), some with per-role models, so those parts need an Orca chat or terminal.",
+      "replacement": "orca-pstack is pstack rewritten for Orca, and `npx -y github:chhoumann/orca-pstack install` installs it for each of Claude Code, Codex, Antigravity, and OpenCode it finds.\n\nIts workflow skills, including `/poteto-mode`, `/how`, and `/teach`, dispatch subagents as Orca workers (`orca orchestration worker-start`), some with per-role models, so those parts need an Orca chat or terminal.",
       "rationale": "Orca form: states that the port runs on Orca and how it installs, in place of upstream's Cursor and Claude Code install.",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
       "pattern": "- Enter on `/poteto-mode` attaches the skill to one message. It fades as the chat moves on.\n- Option+Enter on Mac or Alt+Enter on Windows, or Use as Mode from the skill entry, makes it a Custom Mode. It stays in context every turn until the user exits the mode, and it stays out of casual turns.\n- Cursor's docs list Custom Modes in the Agents Window and the CLI. Elsewhere, start each new task with `/poteto-mode`.",
-      "replacement": "- Invoking `/poteto-mode` attaches the skill to one message. It fades as the chat moves on, so start each new task with it.\n- Where the agent runs orca-pstack's session-start hook inside Orca, each new chat is told when to enter `/poteto-mode` on its own.\n- Skill names differ by agent: `/orca-pstack:poteto-mode` on Claude Code and Antigravity, and `$orca-pstack:poteto-mode` on Codex. This file writes every skill as `/<name>`.",
+      "replacement": "- Invoking `/poteto-mode` attaches the skill to one message. It fades as the chat moves on, so start each new task with it.\n- Where the agent runs orca-pstack's session-start hook inside Orca, each new chat is told when to enter `/poteto-mode` on its own.\n- Skill names differ by agent: `/orca-pstack:poteto-mode` on Claude Code and Antigravity, `$orca-pstack:poteto-mode` on Codex, and `poteto-mode` on OpenCode. This file writes every skill as `/<name>`.",
       "rationale": "Orca form: Cursor's Enter and Custom Mode do not exist on Orca, so the lines say how an Orca chat enters /poteto-mode and how each agent names the skills.",
       "files": "^skills/poteto-help/SKILL\\.md$"
+    },
+    {
+      "pattern": "Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words.",
+      "files": "^skills/poteto-help/SKILL\\.md$",
+      "replacement": "In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words.",
+      "rationale": "Orca form: upstream's pstack hides every skill but setup-pstack from the model, while orca-pstack routes each new Orca chat into poteto-mode with its session-start hook, lets the model load poteto-mode, and carries six cursor-team-kit skills that the model can load."
+    },
+    {
+      "pattern": "| A skill didn't load on its own | Only `/setup-pstack` loads from the user's words. The others load",
+      "files": "^skills/poteto-help/SKILL\\.md$",
+      "replacement": "| A skill didn't load on its own | Get set up names the few that load from the user's words. The others load",
+      "rationale": "Orca form: more skills than setup-pstack load from the user's words in orca-pstack, and Get set up names them."
+    },
+    {
+      "pattern": "Your skill catalog hides this skill, so a missing catalog entry",
+      "files": "^agents/poteto-agent\\.md$",
+      "replacement": "Your skill catalog may not list this skill, so a missing catalog entry",
+      "rationale": "Orca form: orca-pstack lets the model load poteto-mode, so some agents' catalogs list it, though a worker's may not."
     },
     {
       "pattern": "Link [Cursor's skills docs](https://cursor.com/docs/skills) when this comes up. ",
@@ -200,7 +218,7 @@
     },
     {
       "pattern": "`Read <path>/worker.md before anything else.`",
-      "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, or ~/.gemini/config/plugins/orca-pstack/.`",
+      "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, ~/.gemini/config/plugins/orca-pstack/, or ${XDG_CONFIG_HOME:-~/.config}/opencode/orca-pstack/.`",
       "rationale": "Orca form: An Orca worker can run on another agent, whose orca-pstack lives in that agent's own plugin directory, or in another Orca environment where the parent's absolute path does not exist, so the pointer names where the worker finds its own copy."
     },
     {
@@ -342,7 +360,7 @@
     },
     {
       "pattern": "With no path, before any other work, search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`.",
-      "replacement": "With no path, before any other work, search the plugin directories (`~/.local/share/orca-pstack/plugin/` on Claude Code, `${CODEX_HOME:-~/.codex}/plugins/` on Codex, and `~/.gemini/config/plugins/orca-pstack/` on Antigravity) for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose plugin manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`) has the highest `version`.",
+      "replacement": "With no path, before any other work, search the plugin directories (`~/.local/share/orca-pstack/plugin/` on Claude Code, `${CODEX_HOME:-~/.codex}/plugins/` on Codex, `~/.gemini/config/plugins/orca-pstack/` on Antigravity, and `${XDG_CONFIG_HOME:-~/.config}/opencode/orca-pstack/` on OpenCode) for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose plugin manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`) has the highest `version`.",
       "rationale": "Orca form: harness-specific plugin paths.",
       "files": "^agents/poteto-agent\\.md$"
     },
