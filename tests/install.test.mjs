@@ -13,7 +13,7 @@ import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity 
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
 import { doctorOpenCode, installOpenCode } from "../tools/install/opencode.mjs";
 import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
-import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource } from "../tools/install/common.mjs";
+import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource, treeDiff } from "../tools/install/common.mjs";
 import { orcaCodexHomes, orcaDataDir, sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
 
@@ -643,6 +643,34 @@ describe("--source", () => {
     });
     expect(readFileSync(sentinel, "utf8")).toBe("not the plugin's\n");
     expect(readFileSync(join(copy, "hooks.json"), "utf8")).toBe(installed);
+  });
+});
+
+// The check the installer makes before it trusts a Codex hook, whose hash
+// covers every file in the plugin.
+describe("treeDiff", () => {
+  test("names the first entry one folder lacks, or whose kind, execute bit, or bytes differ, and nothing for a copy", () => {
+    const release = join(home, "release");
+    mkdirSync(join(release, "hooks"), { recursive: true });
+    writeFileSync(join(release, "hooks/session-start.sh"), "#!/bin/sh\n", { mode: 0o755 });
+    writeFileSync(join(release, "README.md"), "readme\n");
+    const copy = (name, damage) => {
+      const dir = join(home, name);
+      cpSync(release, dir, { recursive: true });
+      damage?.(dir);
+      return treeDiff(dir, release);
+    };
+    expect(copy("same")).toBeNull();
+    expect(copy("changed", (dir) => writeFileSync(join(dir, "hooks/session-start.sh"), "#!/bin/sh\necho changed\n"))).toBe("hooks/session-start.sh");
+    expect(copy("extra", (dir) => writeFileSync(join(dir, "hooks/extra.sh"), "\n"))).toBe("hooks/extra.sh");
+    expect(copy("missing", (dir) => rmSync(join(dir, "README.md")))).toBe("README.md");
+    expect(copy("mode", (dir) => chmodSync(join(dir, "hooks/session-start.sh"), 0o644))).toBe("hooks/session-start.sh");
+    expect(
+      copy("link", (dir) => {
+        rmSync(join(dir, "README.md"));
+        symlinkSync(join(release, "README.md"), join(dir, "README.md"));
+      }),
+    ).toBe("README.md");
   });
 });
 

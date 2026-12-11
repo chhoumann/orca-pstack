@@ -152,6 +152,7 @@ export async function run(argv, env, home) {
       row.checks.push(...(await harness.doctor(target, context)));
       if (target.harness === "codex") t3InCodex ||= await t3PstackInCodex(target);
     } catch (err) {
+      row.steps = err.steps ?? row.steps;
       row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, hint));
     }
   }

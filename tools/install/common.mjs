@@ -163,6 +163,25 @@ export function* walk(root, dir = "") {
   }
 }
 
+// The first path, in sorted order, at which two folders differ: an entry
+// only one holds, or one whose kind, owner execute bit, or bytes differ. Null
+// when they match. A link or a special file differs from everything.
+export function treeDiff(a, b) {
+  const entries = (root) => new Map([...walk(root)].map(({ path, stat }) => [path, stat]));
+  const [left, right] = [entries(a), entries(b)];
+  for (const path of [...new Set([...left.keys(), ...right.keys()])].sort()) {
+    const [x, y] = [left.get(path), right.get(path)];
+    const same =
+      x &&
+      y &&
+      (x.isDirectory()
+        ? y.isDirectory()
+        : x.isFile() && y.isFile() && (x.mode & 0o100) === (y.mode & 0o100) && readFileSync(join(a, path)).equals(readFileSync(join(b, path))));
+    if (!same) return path;
+  }
+  return null;
+}
+
 // An install whose recorded version still has its files: the manifest and
 // each skill's SKILL.md.
 export const pluginIntact = (root, manifest, skills) =>
