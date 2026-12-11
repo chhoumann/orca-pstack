@@ -6,20 +6,22 @@ The skill text is Lauren's. A generated set of substitutions rewrites only what 
 
 ## Install, update, and check
 
+Install Orca and the agent CLIs you use in it first. The installer sets up orca-pstack for each agent CLI it finds on your PATH and skips the others with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
+
 ```shell
 npx -y github:chhoumann/orca-pstack install
 npx -y github:chhoumann/orca-pstack update
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.3 doctor`. `install` and `update` are the same command, and a second run changes nothing. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and installs for each agent CLI it finds:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.3 doctor`. `install` and `update` are the same command, and a second run changes nothing. For each agent CLI it finds, it installs:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's Codex chats run on Orca's own Codex homes in its data folder, which link `~/.codex/plugins` and copy `~/.codex/config.toml` at each launch, except a hook trust they already hold, so the installer trusts the hook in each of them too. It finds them where Orca does, under `$ORCA_USER_DATA_PATH`, which Orca sets in its own terminals, or else the platform's folder for app data, such as `~/Library/Application Support/orca` on macOS. The Orca setting below turns the plugin on for Orca's launches only.
 - **Antigravity**: a copy at `~/.gemini/config/plugins/orca-pstack`, which Orca's agy sessions load. The installer never writes `~/.gemini/config/skills`, which T3 Code's Antigravity profiles link.
-- **OpenCode**: a copy at `~/.config/opencode/orca-pstack` (or under `$XDG_CONFIG_HOME`, or `--opencode-config <dir>`), and a plugin entry, `plugins/orca-pstack.js` there. OpenCode runs the plugin in every session, and it adds the skills and the session-start text only in an Orca session, so OpenCode needs no Orca setting. One plugin file serves OpenCode 1 and OpenCode 2, which Orca runs as `opencode` and `opencode2`. It was measured on OpenCode 1.19.6 and 2.4.5. To remove it, delete those two paths.
+- **OpenCode**: a copy at `~/.config/opencode/orca-pstack` (or under `$XDG_CONFIG_HOME`, or `--opencode-config <dir>`), and a plugin entry, `plugins/orca-pstack.js` there. OpenCode runs the plugin in every session, and it adds the skills and the session-start text only in an Orca session, so OpenCode needs no Orca setting. One plugin file serves OpenCode 1 and OpenCode 2, which Orca runs as `opencode` and `opencode2`. OpenCode 2 is not on npm: `curl -fsSL https://opencode.ai/v2/install | bash` installs it as both `opencode` and `opencode2`, in place of OpenCode 1's `opencode`.
 
-Then add the lines the installer prints to Orca's **Settings > Agents**:
+Then add the lines the installer prints to Orca's agent settings. Open **Settings > Agents** and expand the agent's row to reach its **Environment** and **Arguments**. Keep what a field already holds, such as the flags Orca puts in Arguments, and add the value after it. The `~` can stay as printed, because Orca expands it.
 
 | Agent | Setting | Value |
 | --- | --- | --- |
@@ -27,9 +29,13 @@ Then add the lines the installer prints to Orca's **Settings > Agents**:
 | Claude Code | Arguments, while t3-pstack is installed in `~/.claude` | `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'` |
 | Codex | Arguments | `-c plugins.orca-pstack@orca-pstack.enabled=true`, plus `-c plugins.t3-pstack@t3-pstack.enabled=false` while t3-pstack is on in that home |
 
-Orca keeps its settings where no CLI reads them, so `doctor` checks `CLAUDE_CODE_PLUGIN_DIRS` only when it runs inside an Orca Claude chat, and says so everywhere else. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
+On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the installer on the server. Orca's [settings reference](https://orca.dev/docs/settings#agents) says a remote workspace uses the agent settings of the machine that runs it, so set these lines in the server's agent settings, from a desktop app paired with it.
 
-Then run `/orca-pstack:setup-pstack` in an Orca chat. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. Without a sheet, every role runs on the defaults in its skill's Models section.
+Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `npx -y github:chhoumann/orca-pstack doctor`. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
+
+Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
+
+Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. Without a sheet, every role runs on the defaults in its skill's Models section.
 
 ## Use
 
@@ -43,9 +49,34 @@ A delegated step runs as an Orca worker that `skills/poteto-mode/scripts/fanout`
 
 The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents.
 
+## Uninstall
+
+Remove the lines you added in Orca's **Settings > Agents**, then delete what orca-pstack put in each agent's folders:
+
+```shell
+# Claude Code: the plugin copy, and the data folder Claude Code makes when it loads it
+rm -rf ~/.local/share/orca-pstack ~/.claude/plugins/data/orca-pstack-inline
+# Codex: the plugin, its marketplace, and the staging folder Codex leaves in its cache
+codex plugin remove orca-pstack@orca-pstack
+codex plugin marketplace remove orca-pstack
+rm -rf ~/.codex/plugins/cache/orca-pstack
+# Antigravity
+agy plugin uninstall orca-pstack
+# OpenCode
+rm -rf ~/.config/opencode/orca-pstack ~/.config/opencode/plugins/orca-pstack.js
+# The model sheet, and the dependencies poteto-mode's scripts installed
+rm -rf ~/.config/orca-pstack ~/.cache/orca-pstack
+```
+
+Codex's commands leave the hook trust the installer wrote, so also delete the `[hooks.state."orca-pstack@orca-pstack:hooks/codex-hooks.json:session_start:0:0"]` table from `~/.codex/config.toml`. Repeat the Codex steps for every other Codex home the installer listed, such as Orca's own: put `CODEX_HOME=<home>` before each `codex` command, and read `<home>` for `~/.codex`. Paths under `~/.config` follow `$XDG_CONFIG_HOME`, and `~/.cache` follows `$XDG_CACHE_HOME`.
+
 ## Coexistence
 
 orca-pstack and t3-pstack can both be installed. Each plugin loads only in its own app: t3-pstack from the homes T3 Code runs, and orca-pstack through the Orca settings above. orca-pstack's session-start hook speaks only when Orca's markers (`ORCA_AGENT_SESSION_ID` or `ORCA_PANE_KEY`) are set and none of T3 Code's exact markers are. On OpenCode the same check also decides whether the skills load. [docs/COEXISTENCE.md](docs/COEXISTENCE.md) has the measurements, [docs/SPIKES.md](docs/SPIKES.md) the live checks behind each setting, and [docs/OPENCODE.md](docs/OPENCODE.md) the OpenCode spikes.
+
+## Status
+
+Measured on Linux: install, update, `doctor`, and the uninstall steps above for all four agents, from a clean Ubuntu 24.04, and real Orca chats on Claude Code, Codex, and OpenCode 1 and 2 that load the skills and get the routing text. Antigravity's hook ran only against a stand-in model, never a real Gemini model. No clean macOS or Windows machine has run these steps. On Windows, CI runs the PowerShell hook and the installer's launch of the agent CLIs. The newest versions measured are Orca 1.4.305, Claude Code 2.1.345, Codex 0.177.1, Antigravity 1.5.29, and OpenCode 1.19.6 and 2.5.1.
 
 ## Staying current
 
@@ -71,3 +102,5 @@ orca-pstack is [MIT-licensed](LICENSE). Its Orca modifications and additions are
 - The skills and review agents imported from [thermos](https://github.com/cursor/plugins/tree/main/thermos), MIT, © 2026 Cursor. See [LICENSE-thermos](LICENSE-thermos).
 
 [NOTICE.md](NOTICE.md) lists each upstream component with its source commit and license file.
+
+orca-pstack is an independent project, not affiliated with or endorsed by the makers of Orca, Cursor, T3 Code, or any agent or model it names.
