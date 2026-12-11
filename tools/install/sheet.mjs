@@ -2,7 +2,7 @@
 // only checks it, and orca-pstack never wrote a copy or a link anywhere else.
 import { existsSync, readFileSync } from "node:fs";
 
-import { checkSheet, parseSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { checkSheetFull, parseSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { check } from "./common.mjs";
 
 export { sheetPath } from "../../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
@@ -17,7 +17,7 @@ export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
   } catch (err) {
     return [check("model sheet", false, `unreadable: ${err.message}`, SETUP_HINT)];
   }
-  const problems = checkSheet(parseSheet(text), { roles, defaults: tiers, catalog, retired });
+  const { problems, warnings } = checkSheetFull(parseSheet(text), { roles, defaults: tiers, catalog, retired });
   return [
     check(
       "model sheet",
@@ -25,5 +25,8 @@ export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
       problems.length ? problems.join("; ") : catalog ? "every line parses and dispatches" : "every line parses (no --catalog, so entries were not checked against this machine)",
       SETUP_HINT,
     ),
+    ...(problems.length === 0 && warnings.length
+      ? [check("model sheet entries not checked", false, warnings.join("; "), "nothing to change; these entries may still run", true)]
+      : []),
   ];
 }

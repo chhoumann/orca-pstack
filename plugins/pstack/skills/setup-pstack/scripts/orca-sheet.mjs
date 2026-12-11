@@ -121,8 +121,15 @@ export function roleEntries(sheetText, models, roleName) {
 // families. A role with no line runs on its tier's default, so that default
 // must dispatch here too. A `retired` role's line passes unchecked. With no
 // catalog, as in the installer's doctor, only the grammar is checked.
-export function checkSheet(sheet, { roles, defaults, catalog, retired = [] }) {
+export function checkSheet(sheet, options) {
+  return checkSheetFull(sheet, options).problems;
+}
+
+// The problems, and the warnings: entries that a listing cannot confirm but
+// that may still run, which a sheet keeps.
+export function checkSheetFull(sheet, { roles, defaults, catalog, retired = [] }) {
   const problems = [];
+  const warnings = [];
   const byRole = new Map(roles.flatMap((r) => [[r.role, r], ...(r.alias ? [[r.alias, r]] : [])]));
   const seen = new Set();
   for (const { line, key, value } of sheet) {
@@ -157,8 +164,9 @@ export function checkSheet(sheet, { roles, defaults, catalog, retired = [] }) {
     const runnable = [];
     for (const entry of entries.filter(Boolean)) {
       const found = checkTarget(entry, catalog);
-      problems.push(...found.map((p) => `${key}: ${p}`));
-      if (!found.length) runnable.push(entry);
+      problems.push(...found.problems.map((p) => `${key}: ${p}`));
+      warnings.push(...found.warnings.map((w) => `${key}: ${w}`));
+      if (!found.problems.length) runnable.push({ ...entry, model: found.resolvedModel ?? entry.model });
     }
     const targets = texts.map((t) => t.trim()).filter((t) => !INHERIT.includes(t));
     if (new Set(targets).size < targets.length) problems.push(`${key}: lists the same target twice`);
@@ -173,25 +181,56 @@ export function checkSheet(sheet, { roles, defaults, catalog, retired = [] }) {
   }
   for (const role of roles.filter((r) => !seen.has(r.role))) {
     for (const entry of [defaults[role.tier]].flat()) {
-      problems.push(...checkTarget(parseEntry(entry), catalog).map((p) => `${role.role} (no line, tier default): ${p}`));
+      const found = checkTarget(parseEntry(entry), catalog);
+      problems.push(...found.problems.map((p) => `${role.role} (no line, tier default): ${p}`));
+      warnings.push(...found.warnings.map((w) => `${role.role} (no line, tier default): ${w}`));
     }
   }
-  return problems;
+  return { problems, warnings };
+}
+
+// Claude Code's model list is its model picker's short list, not every model
+// it runs. On Claude Code 2.1.341 it named claude-fable-5-1 and not
+// claude-fable-5-2, and the CLI ran claude-fable-5-2, claude-sonnet-5-5,
+// claude-haiku-5-5, and claude-opus-5, none of them listed. Codex resolves a
+// model from its list: it refused gpt-5.4, gpt-5.5, and gpt-9-nope, which its
+// list leaves out, with "unknown provider for model". So a Claude model the
+// list leaves out is unchecked, not missing.
+export const PARTIAL_LISTINGS = new Map([["claude", "Claude Code"]]);
+
+// The listed model an entry names. Antigravity's entries name the level in
+// the model ID, such as antigravity/gemini-4-neon-xhigh, where Orca lists gemini-4-neon
+// with its levels.
+function listedModel(listed, agent, model) {
+  const exact = listed.models.find((m) => m.id === model);
+  if (exact || !LEVEL_IN_MODEL_ID.has(agent)) return exact;
+  const leveled = model.match(/^(.+)-([a-z]+)$/);
+  const base = leveled && listed.models.find((m) => m.id === leveled[1] && (m.efforts ?? []).includes(leveled[2]));
+  return base ? { id: model, efforts: [] } : undefined;
 }
 
 function checkTarget({ agent, model, effort }, catalog) {
-  if (!catalog) return [];
+  const none = { problems: [], warnings: [] };
+  if (!catalog) return none;
   const at = `${agent}/${model}`;
   const listed = catalog.agents.find((a) => a.id === agent);
-  if (!listed) return [`${at}: Orca has no installed agent "${agent}" (orca agent installed lists ${catalog.agents.map((a) => a.id).join(", ") || "none"})`];
-  // An agent whose CLI has no model listing is checked by worker-start alone.
-  if (!Array.isArray(listed.models)) return [];
-  const found = listed.models.find((m) => m.id === model);
-  if (!found) return [`${at}: "${agent}" does not list model "${model}"`];
-  if (effort && !(found.efforts ?? []).includes(effort)) {
-    return [`${at}: effort=${effort} is not one of ${(found.efforts ?? []).join(", ") || "none"} for this model`];
+  if (!listed) return { ...none, problems: [`${at}: Orca has no installed agent "${agent}" (orca agent installed lists ${catalog.agents.map((a) => a.id).join(", ") || "none"})`] };
+  if (listed.takesModel === false) {
+    return { ...none, problems: [`${at}: Orca starts "${agent}" only on the model in its own config (${listed.reason}), so no sheet entry can name one`] };
   }
-  return [];
+  if (!Array.isArray(listed.models)) {
+    return { ...none, warnings: [`${at}: Orca has no model list for "${agent}"${listed.reason ? ` (${listed.reason})` : ""}, so this entry is not checked here`] };
+  }
+  const found = listedModel(listed, agent, model);
+  if (!found && PARTIAL_LISTINGS.has(agent)) {
+    const name = PARTIAL_LISTINGS.get(agent);
+    return { ...none, warnings: [`${at}: ${name}'s model list does not name "${model}", and that list leaves out models ${name} runs, so this entry is not checked here`] };
+  }
+  if (!found) return { ...none, problems: [`${at}: "${agent}" does not list model "${model}"`] };
+  if (effort && !(found.efforts ?? []).includes(effort)) {
+    return { ...none, problems: [`${at}: effort=${effort} is not one of ${(found.efforts ?? []).join(", ") || "none"} for this model`] };
+  }
+  return { ...none, ...(found.resolvedModel && { resolvedModel: found.resolvedModel }) };
 }
 
 const invoked = process.argv[1] && existsSync(process.argv[1]) ? realpathSync(process.argv[1]) : null;
@@ -202,13 +241,18 @@ if (invoked === fileURLToPath(import.meta.url)) {
     process.exit(2);
   }
   const { roles, tiers, retired } = JSON.parse(readFileSync(new URL("../../../models.json", import.meta.url), "utf8"));
-  const problems = checkSheet(parseSheet(readFileSync(sheetArg, "utf8")), {
+  const { problems, warnings } = checkSheetFull(parseSheet(readFileSync(sheetArg, "utf8")), {
     roles,
     defaults: tiers,
     catalog: JSON.parse(readFileSync(catalogPath, "utf8")),
     retired,
   });
   for (const problem of problems) console.log(problem);
+  for (const warning of warnings) console.log(`warning: ${warning}`);
   if (problems.length) process.exit(1);
-  console.log("ok: every role line parses and dispatches on this Orca");
+  console.log(
+    warnings.length
+      ? "ok: every role line parses and dispatches on this Orca, except that the warnings above could not be checked; keep those entries"
+      : "ok: every role line parses and dispatches on this Orca",
+  );
 }
