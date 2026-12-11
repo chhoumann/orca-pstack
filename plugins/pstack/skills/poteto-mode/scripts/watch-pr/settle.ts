@@ -1,4 +1,4 @@
-import { WatcherQueryError } from "./github.ts";
+import { ChecksUnavailable, WatcherQueryError } from "./github.ts";
 import type { WatchClock } from "./policy.ts";
 import type * as T from "./types.ts";
 
@@ -17,6 +17,8 @@ export interface ReviewActivityItem {
   readonly eyes: boolean;
 }
 export interface ReviewActivity {
+  /** The PR's head when this activity was read. */
+  readonly headRefOid: string;
   readonly authorLogin: string | null;
   readonly viewerLogin: string;
   readonly openedAt: string;
@@ -68,6 +70,7 @@ export const REVIEW_ACTIVITY_QUERY = `query ReviewActivity($owner: String!, $rep
     pullRequest(number: $pr) {
       author { login }
       createdAt
+      headRefOid
       headRefName
       headRepository { name owner { login } }
       timelineItems(last: 1, itemTypes: [READY_FOR_REVIEW_EVENT]) {
@@ -192,6 +195,7 @@ export function parseReviewActivity(value: unknown): ParsedReviewActivity {
       ? null
       : object(pr.headRepository, "headRepository");
   return {
+    headRefOid: text(pr.headRefOid, "pullRequest.headRefOid"),
     authorLogin: login(pr.author, "pullRequest.author"),
     viewerLogin: text(object(data.viewer, "viewer").login, "viewer.login"),
     openedAt: text(pr.createdAt, "pullRequest.createdAt"),
@@ -359,6 +363,13 @@ export function reviewSettler(args: {
   >();
   return async ({ context, headRefOid }) => {
     const activity = await reader.reviewActivity(context, headRefOid);
+    // This is a snapshot's last read. A head that moved since its first read
+    // means the checks and rollups it read in between may be the new head's,
+    // judged against the old head's facts, so the snapshot is read again.
+    if (headRefOid !== null && activity.headRefOid !== headRefOid)
+      throw new ChecksUnavailable(
+        `the head of #${context.number} moved from ${headRefOid} to ${activity.headRefOid} while the watcher read it`
+      );
     // observedAt is the watcher's wall clock; now() is monotonic.
     const observedAt = clock.observedAt();
     const prior = heads.get(context.number);
