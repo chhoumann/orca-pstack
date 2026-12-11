@@ -41,7 +41,7 @@ export function installOpenCode(target, { pluginRoot, version, allowDowngrade })
   const entry = entryPath(target);
   // A folder that is not a copy stays as it is, and the entry never points at
   // it. A foreign entry stays as it is too, and doctor says to move it.
-  if (!ownsCopy(copy, MANIFEST) || ["current", "foreign"].includes(entryState(entry, copy))) return steps;
+  if (!ownsCopy(copy) || ["current", "foreign"].includes(entryState(entry, copy))) return steps;
   mkdirSync(dirname(entry), { recursive: true });
   // A new file renamed over the path, so the write never goes through a link
   // or into a file that another name shares.

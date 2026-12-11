@@ -121,6 +121,26 @@ describe("Claude Code copy", () => {
     ]);
   });
 
+  // Copies from 0.3.4 and earlier carry no record, and a folder given as
+  // --claude-dir can hold a plugin checkout or files of the user's own.
+  test("never replaces a folder without the installer's record, even one whose manifest names orca-pstack, and doctor says what to do", () => {
+    const target = { dir: join(home, "older") };
+    mkdirSync(join(target.dir, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(target.dir, ".claude-plugin/plugin.json"), JSON.stringify({ name: "orca-pstack", version: "0.2.0" }));
+    writeFileSync(join(target.dir, "notes.txt"), "mine\n");
+    expect(installClaude(target, context)).toEqual([]);
+    expect(readFileSync(join(target.dir, "notes.txt"), "utf8")).toBe("mine\n");
+    expect(doctorClaude(target, context)[0]).toEqual({
+      name: "installed",
+      ok: false,
+      detail: `${target.dir} is an orca-pstack copy without the .orca-pstack-install.json the installer writes, as copies from 0.3.4 and earlier are, so the installer leaves it as it is`,
+      fix: "delete that folder or move it aside, then rerun the installer",
+    });
+    rmSync(target.dir, { recursive: true });
+    expect(installClaude(target, context)).toEqual([`installed ${version}`]);
+    expect(doctorClaude(target, context)[0]).toEqual({ name: "installed", ok: true, detail: version });
+  });
+
   test("sees t3-pstack in a Claude Code home's records", () => {
     expect(t3PstackInClaude(home)).toBe(false);
     mkdirSync(join(home, ".claude/plugins"), { recursive: true });
@@ -268,14 +288,25 @@ describe("Antigravity copy", () => {
     expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "hooks.json"));
   });
 
-  // orca-pstack never replaces a folder it cannot tell is its own copy.
-  test("leaves a copy that lost its manifest as it is, and doctor fails it by path", () => {
-    const target = { dir: join(home, ".gemini") };
-    installAntigravity(target, linux);
-    rmSync(join(installedAt(target), ANTIGRAVITY_MANIFEST));
-    expect(installAntigravity(target, linux)).toEqual([]);
-    expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
-    expect(doctorAntigravity(target, linux)[0]).toMatchObject({ name: "installed", ok: false, detail: `${installedAt(target)} is not an orca-pstack copy` });
+  // The record the installer writes into a copy marks it as the installer's,
+  // whatever has become of its manifest.
+  test("repairs a copy whose manifest is gone or does not parse", () => {
+    for (const [how, damage] of [
+      ["gone", (path) => rmSync(path)],
+      ["unparsable", (path) => writeFileSync(path, "{broken")],
+    ]) {
+      const target = { dir: join(home, how) };
+      installAntigravity(target, linux);
+      damage(join(installedAt(target), ANTIGRAVITY_MANIFEST));
+      expect(doctorAntigravity(target, linux)[0], how).toEqual({
+        name: "installed",
+        ok: false,
+        detail: `${join(installedAt(target), ANTIGRAVITY_MANIFEST)} is missing or unreadable`,
+        fix: context.hint,
+      });
+      expect(installAntigravity(target, linux), how).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
+      expect(doctorAntigravity(target, linux)[0], how).toEqual({ name: "installed", ok: true, detail: version });
+    }
   });
 
   test("the installer CLI installs into the Antigravity home, with no claude or codex on PATH, and writes no other home", () => {
