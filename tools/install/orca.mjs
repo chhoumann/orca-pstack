@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, hasCli } from "./common.mjs";
+import { check, expandHome, hasCli } from "./common.mjs";
 import { ENABLE_ARGS } from "./codex.mjs";
 
 // Orca's data folder, found the way Orca 1.4.304's server and its CLI find it:
@@ -46,8 +46,10 @@ export function settingsLines({ claudeDir, t3InClaude, t3InCodex }) {
 }
 
 // From an Orca Claude chat, its environment shows Orca's Claude agent
-// environment. Anywhere else the check can only say where to run it.
-export function sessionChecks({ env, claudeDir }) {
+// environment. Anywhere else the check can only say where to run it. Claude
+// Code expands a leading ~ in each folder of CLAUDE_CODE_PLUGIN_DIRS, and Orca
+// may leave one after a ":" as pasted, so the check expands it too.
+export function sessionChecks({ env, claudeDir, home }) {
   const inOrcaClaude = Boolean(env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY) && env.CLAUDE_CODE_ENTRYPOINT === "orca";
   if (!inOrcaClaude) {
     return [
@@ -64,7 +66,7 @@ export function sessionChecks({ env, claudeDir }) {
   return [
     check(
       "Claude Code environment",
-      dirs.includes(claudeDir),
+      dirs.some((dir) => expandHome(dir, home) === claudeDir),
       dirs.length ? `CLAUDE_CODE_PLUGIN_DIRS=${dirs.join(":")}` : "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat",
       `add CLAUDE_CODE_PLUGIN_DIRS=${claudeDir} to Orca's Claude Code agent environment, then start a new chat`,
     ),
