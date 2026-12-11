@@ -530,13 +530,14 @@ describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
     console.log("orca home after an update of ~/.codex alone:", JSON.stringify(stale));
     expect(stale.routedMessages).toBe(0);
 
+    // With no --codex-home, the run takes ~/.codex and Orca's own homes.
     process.env.ORCA_USER_DATA_PATH = data;
     try {
-      const doctor = installer("doctor", { source }).report;
+      const doctor = installer("doctor", { source, homes: [] }).report;
       expect(doctor.homes.map((h) => h.dir)).toContain(orcaHome);
       expect(failing(doctor.homes.find((h) => h.dir === orcaHome).checks)).toEqual([`session-start hook trusted: ${HOOK} modified`]);
 
-      const { status, report } = installer("update", { source });
+      const { status, report } = installer("update", { source, homes: [] });
       console.log("update:", JSON.stringify(report.homes.map(({ dir, steps }) => ({ dir: relative(root, dir), steps }))));
       expect(report.homes.find((h) => h.dir === orcaHome).steps).toEqual([`trusted hook ${HOOK} (was modified)`]);
       expect(failing(codexChecks(report))).toEqual([]);

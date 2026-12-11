@@ -28,7 +28,7 @@
 //   npx -y github:chhoumann/orca-pstack <install|update|doctor>
 //     --source <owner/repo|git URL|dir>   plugin source: the repo npx ran (the default, else chhoumann/orca-pstack), or a checkout
 //     --claude-dir <dir>                  the Claude Code copy, default ~/.local/share/orca-pstack/plugin
-//     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex
+//     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex, and Orca's own
 //     --gemini-home <dir>                 the Antigravity home, default ~/.gemini
 //     --opencode-config <dir>             OpenCode's config folder, default $XDG_CONFIG_HOME/opencode or ~/.config/opencode
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
@@ -131,11 +131,10 @@ export async function run(argv, env, home) {
   };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
   const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
-  // Orca's Codex chats run on Orca's own Codex homes, after the ones named here.
-  const codexHomes = [
-    ...(values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex")]),
-    ...orcaCodexHomes(env, home),
-  ];
+  // Orca's Codex chats run on Orca's own Codex homes, after the default one.
+  // A --codex-home names every home to use, so a run aimed at a throwaway
+  // home leaves Orca's alone.
+  const codexHomes = values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex"), ...orcaCodexHomes(env, home)];
   const targets = [
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),

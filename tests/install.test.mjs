@@ -993,6 +993,25 @@ describe("Orca's own Codex homes", () => {
       ["codex-accounts/a1/home", "codex-accounts/a2/home", "codex-runtime-home/home"].map((dir) => join(data, dir)),
     );
   });
+
+  // A run aimed at a throwaway home, from an Orca terminal, which sets
+  // ORCA_USER_DATA_PATH.
+  test("are left alone when --codex-home names the homes to use", () => {
+    const data = join(home, "orca-data");
+    const orcaHome = join(data, "codex-runtime-home/home");
+    mkdirSync(orcaHome, { recursive: true });
+    writeFileSync(join(orcaHome, "config.toml"), "");
+    const codexRows = (...args) => {
+      const r = spawnSync(process.execPath, [cli, "doctor", "--source", root, ...args, "--json"], {
+        cwd: home,
+        env: { HOME: home, PATH: fakeBin(join(home, "bin"), "codex"), ORCA_USER_DATA_PATH: data, ORCA_CLI_COMMAND: "/nonexistent/orca" },
+        encoding: "utf8",
+      });
+      return JSON.parse(r.stdout).homes.filter((row) => row.harness === "codex").map((row) => row.dir);
+    };
+    expect(codexRows()).toEqual([join(home, ".codex"), orcaHome]);
+    expect(codexRows("--codex-home", join(home, "throwaway"))).toEqual([join(home, "throwaway")]);
+  });
 });
 
 describe("the CLI", () => {
