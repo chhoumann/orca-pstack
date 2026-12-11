@@ -88,7 +88,10 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     expect(turn.code, turn.out).toBe(0);
     expect(turn.out.match(/.*(?:failed to load plugin|disabled plugin).*/)?.[0] ?? "no plugin failed to load").toBe("no plugin failed to load");
     const system = (body) => body.messages.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n");
-    return { systems: state.requests.filter((body) => body.tools?.length).map(system), requests: state.requests };
+    const systems = state.requests.filter((body) => body.tools?.length).map(system);
+    // Every test reads these in a loop, which would pass on none.
+    expect(systems.length, "requests that offered tools").toBeGreaterThan(0);
+    return { systems, requests: state.requests };
   }
 
   beforeAll(() => {
@@ -123,7 +126,6 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   // OpenCode refuses `orca-pstack:poteto-mode`, so the text names the skill bare.
   test("an Orca session lists poteto-mode, and its system prompt carries the routing text with the skill named bare", async () => {
     const { systems } = await session(ORCA_CHAT);
-    expect(systems.length).toBeGreaterThan(0);
     for (const system of systems) {
       expect(system).toContain(ROUTING);
       expect(system).toContain("Invoke the `poteto-mode` skill");
@@ -166,7 +168,6 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     writeFileSync(junk, "");
     try {
       const { systems } = await session(ORCA_CHAT);
-      expect(systems.length).toBeGreaterThan(0);
       for (const system of systems) {
         expect(system).toContain(ROUTING);
         expect(listed(system, "poteto-mode")).toBe(true);
