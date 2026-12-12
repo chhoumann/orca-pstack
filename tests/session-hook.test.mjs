@@ -101,6 +101,8 @@ const T3_MARKERS = [
   ["CLAUDE_CODE_ENTRYPOINT=t3-code", { CLAUDE_CODE_ENTRYPOINT: "t3-code" }],
   ['CODEX_INTERNAL_ORIGINATOR_OVERRIDE="T3 Code"', { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "T3 Code" }],
   ["a T3 Antigravity profile as GEMINI_HOME", { GEMINI_HOME: "/Users/x/.t3/userdata/providers/antigravity/ac0a3dfd" }],
+  // Git Bash runs the hook on Windows and passes a Windows path as it is.
+  ["a T3 Antigravity profile as a Windows GEMINI_HOME", { GEMINI_HOME: "C:\\Users\\x\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd" }],
 ];
 
 const ROLE_SHEET = "# defaults: 1\n# a comment\nbug-fix: codex/gpt-6.2-sol effort=high\nsession hook: on\n";

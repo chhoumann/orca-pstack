@@ -47,7 +47,8 @@ in_t3() {
   [ -n "${T3_ACP_MCP_ENDPOINT:-}" ] && return 0
   [ "${CLAUDE_CODE_ENTRYPOINT:-}" = t3-code ] && return 0
   [ "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" = "T3 Code" ] && return 0
-  case "${GEMINI_HOME:-}" in
+  # A Windows path, as Git Bash passes it, separates with backslashes.
+  case "$(printf '%s' "${GEMINI_HOME:-}" | tr "\\\\" /)" in
     */userdata/providers/antigravity/*) return 0 ;;
   esac
   return 1
