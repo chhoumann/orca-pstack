@@ -58,7 +58,7 @@ session hook: on
 
 ### 6. Confirm
 
-Tell the user the sheet was written and that it applies to new sessions. Re-running this skill updates it.
+Tell the user the sheet was written. Role changes apply to the next dispatch. The session hook setting applies to new sessions. Re-running this skill updates it.
 
 ### 7. Offer a verification skill (optional)
 

@@ -24,18 +24,21 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
-import { parseEntry, readSheet, roleEntries, sheetPath, workerArgs } from "../../setup-pstack/scripts/orca-sheet.mjs";
+import { parseEntry, readSheet, roleEntries, sheetPath, withEffort, workerArgs } from "../../setup-pstack/scripts/orca-sheet.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const models = JSON.parse(readFileSync(join(here, "../../../models.json"), "utf8"));
 const USAGE = `usage:
-  fanout start --role <role> --spec <file> [--spec <file>...] [--entry <entry>...]
+  fanout start --role <role> --spec <file> [--spec <file>...] [--effort <level> | --entry <entry>...]
                [--placement current|new-child|new-top-level|path:<abs>] [--base <ref>]
                [--run <runId>] [--name <prefix>] [--self <agent>/<model>]
                [--sheet <models.md>] [--title <text>] [--setup run|skip|inherit]
   fanout ledger <dispatchId>... [--json]
   fanout cleanup <dispatchId>...
+--role reads the current sheet. Use --effort to adjust a single model's level,
+or --entry to select exact entries from the role. Without --role, --entry sets an explicit target.
 roles: ${models.roles.map((r) => `"${r.role}"`).join(", ")}`;
 const MAX_PARALLEL = 4; // Orca's parallel-start guide: start up to about four at once.
 const NEW_WORKTREE = new Set(["new-child", "new-top-level"]);
@@ -82,7 +85,7 @@ export function parseArgs(argv) {
   const [command, ...rest] = argv;
   const opts = { spec: [], entry: [], ids: [] };
   const many = new Set(["spec", "entry"]);
-  const valued = new Set(["role", "placement", "base", "run", "name", "self", "sheet", "title", "setup", "spec", "entry"]);
+  const valued = new Set(["role", "effort", "placement", "base", "run", "name", "self", "sheet", "title", "setup", "spec", "entry"]);
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (arg === "--json") {
@@ -101,12 +104,35 @@ export function parseArgs(argv) {
   return { command, opts };
 }
 
+// A chat may remember an earlier sheet. Only a start without a role can
+// supply its own targets. For a role, --entry selects from the live list.
+function targets({ role, entry, effort, sheet }) {
+  if (role === undefined) {
+    if (effort !== undefined) throw new Error("--effort needs --role");
+    if (!entry.length) throw new Error("start needs --role <role> or --entry <entry>");
+    return entry.map((text) => ({ text, entry: parseEntry(text) }));
+  }
+  const current = roleEntries(sheet, models, role);
+  if (effort !== undefined) {
+    if (entry.length || current.length !== 1) throw new Error("--effort needs a single-model role without --entry");
+    return [withEffort(current[0].entry, effort)];
+  }
+  if (!entry.length) return current;
+  return entry.map((text) => {
+    const wanted = parseEntry(text);
+    const found = current.find((item) => isDeepStrictEqual(item.entry, wanted));
+    if (!found) {
+      throw new Error(`"${text}" is not a current entry for "${role}". Reread the sheet and choose again with --role. Current choices: ${current.map((item) => item.text).join(", ")}`);
+    }
+    return found;
+  });
+}
+
 // What each seat runs: spec i on entry i mod the entry count.
-export function planSeats({ role, entry, spec, sheet }) {
+export function planSeats(opts) {
+  const { spec } = opts;
   if (!spec.length) throw new Error("start needs at least one --spec <file>");
-  const entries = entry.length
-    ? entry.map((text) => ({ text, entry: parseEntry(text) }))
-    : roleEntries(sheet, models, role ?? (() => { throw new Error("start needs --role <role> or --entry <entry>"); })());
+  const entries = targets(opts);
   return spec.map((file, i) => ({ seat: i + 1, spec: resolve(file), ...entries[i % entries.length] }));
 }
 
