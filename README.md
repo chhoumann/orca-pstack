@@ -6,7 +6,7 @@ The skill text is Lauren's. A generated set of substitutions rewrites only what 
 
 ## Install, update, and check
 
-Install Orca and the agent CLIs you use in it first. The installer sets up orca-pstack for each agent CLI it finds on your PATH and skips the others with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
+Install Orca and the agent CLIs you use in it first. The installer looks for the four supported CLIs on your PATH. It ignores relative paths and `node_modules/.bin` folders. It skips missing CLIs with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
 
 ```shell
 npx -y github:chhoumann/orca-pstack install
@@ -35,7 +35,11 @@ On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the install
 
 Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `cd ~ && npx -y github:chhoumann/orca-pstack doctor`, since a chat runs in a project's folder. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
 
-Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash. An installer older than what it finds, such as a pinned release's, keeps the newer install and says so; `--allow-downgrade` replaces it.
+Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
+
+If you installed with 0.3.4 or earlier, the Claude Code, Antigravity, and OpenCode copies have no `.orca-pstack-install.json` ownership record. On the first update, move aside each folder flagged as missing that record and run `update` again. Leave the Codex home and OpenCode's `plugins/orca-pstack.js` in place. Keep your own files outside the new copies. An update replaces a copy in full if any file differs.
+
+Starting with 0.4.0, an installer that finds a newer copy or a newer Codex release tag keeps it and says so. Use `--allow-downgrade` to replace it. Older installers lack this check.
 
 Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. OpenCode 2 cannot be named on the sheet: Orca starts `opencode2` only on the model in its own config and refuses any `--model` for it, while every entry names a model. An OpenCode 2 chat can still coordinate, and a role on an `opencode/<provider>/<model>` entry runs on OpenCode 1. Without a sheet, every role runs on the defaults in its skill's Models section.
 
@@ -57,7 +61,7 @@ Remove the lines you added in Orca's **Settings > Agents**, then delete what orc
 
 ```shell
 # Claude Code: the plugin copy, and the data folder Claude Code makes when it loads it
-rm -rf ~/.local/share/orca-pstack ~/.claude/plugins/data/orca-pstack-inline
+rm -rf ~/.local/share/orca-pstack/plugin ~/.claude/plugins/data/orca-pstack-inline
 # Codex: the plugin, its marketplace, and the staging folder Codex leaves in its cache
 codex plugin remove orca-pstack@orca-pstack
 codex plugin marketplace remove orca-pstack
