@@ -14,9 +14,9 @@ npx -y github:chhoumann/orca-pstack enable
 npx -y github:chhoumann/orca-pstack status
 ```
 
-Leave the Orca settings in place. Restart agent servers and open new chats after switching. Existing chats keep their history. `disable` removes the active Claude Code and Antigravity copies, disconnects OpenCode, and removes the Codex plugin and its single-plugin Git marketplace. A marketplace refresh could otherwise bring it back. `enable` reinstalls for the CLIs on PATH and may need network access.
+Leave the Orca settings in place. Restart agent servers and open new chats after switching. Existing chats keep their history. `disable` removes the active Claude Code and Antigravity copies, removes its entry from OpenCode's private config, and removes the Codex plugin and its trusted Git marketplace. Claude Code keeps the copy's ownership record so the configured path stays valid and 0.4.0 can reinstall. A marketplace refresh could otherwise bring it back. `enable` reinstalls for the CLIs on PATH and may need network access.
 
-`install` and `update` respect the empty `~/.local/share/orca-pstack/off` file that `disable` creates. `status` checks the files and reports incomplete changes. Run `doctor` for details. Repeat any custom paths on every command, including `--claude-dir`, `--codex-home`, `--gemini-home`, `--opencode-config` and a local `--source`. The installer keeps no list of past locations.
+`install` and `update` respect the empty `~/.local/share/orca-pstack/off` file that `disable` creates. `status` checks the files and reports incomplete changes. Run `doctor` for details. Repeat custom home flags on every command, including `--claude-dir`, `--codex-home`, `--gemini-home` and `--opencode-config`. Repeat a local `--source` when turning pstack on or updating it. Disable works even if the checkout is gone. The installer keeps no list of past locations. If you need to switch off offline, run `node tools/install.mjs disable` from an available copy of this release. Fetching the installer through npx can require network access.
 
 To silence automatic routing while keeping the skills, use `session hook: off` in the [model sheet](#use).
 
