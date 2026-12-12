@@ -74,6 +74,21 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
     expect(runHook("antigravity", ORCA).stdout).toBe(json());
   });
 
+  // Written here rather than read from session-start-context.md, which the
+  // other cases compare the hook with, so an emptied or cut routing text fails.
+  test("an Orca session is told to enter poteto-mode and to delegate to Orca workers with fanout", () => {
+    const routing = ["runs as an Orca worker on that role's sheet entry, started with poteto-mode's `scripts/fanout`", "An Orca worker is a leaf instead."];
+    const texts = {
+      codex: runHook("codex", ORCA).stdout,
+      antigravity: JSON.parse(runHook("antigravity", ORCA).stdout).injectSteps[0].systemMessage.systemMessage,
+      opencode: runHook("opencode", ORCA).stdout,
+    };
+    for (const [runtime, text] of Object.entries(texts)) {
+      expect(text).toContain(runtime === "opencode" ? "Invoke the `poteto-mode` skill" : "Invoke the `orca-pstack:poteto-mode` skill");
+      for (const line of routing) expect(text).toContain(line);
+    }
+  });
+
   test("outside Orca it stays silent", () => {
     expect(runHook("codex", {}).stdout).toBe("");
     expect(runHook("antigravity", {}).stdout).toBe("{}\n");

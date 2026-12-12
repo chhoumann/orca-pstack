@@ -95,6 +95,23 @@ const spoken = (runtime, text = context) =>
         : text;
 const silent = (runtime) => (runtime === "antigravity" || runtime === "devin" ? "{}\n" : "");
 
+// The text a runtime's reply carries.
+const textOf = (runtime, stdout) =>
+  runtime === "antigravity"
+    ? JSON.parse(stdout).injectSteps[0].systemMessage.systemMessage
+    : runtime === "devin"
+      ? JSON.parse(stdout).hookSpecificOutput.additionalContext
+      : stdout;
+
+// What the routing text must tell a chat, written here rather than read from
+// session-start-context.md, which every other case compares the hook with, so
+// an emptied or cut routing text fails.
+const ROUTING = (runtime) => [
+  runtime in OPENCODE_MAJORS ? "Invoke the `poteto-mode` skill" : "Invoke the `orca-pstack:poteto-mode` skill",
+  "runs as an Orca worker on that role's sheet entry, started with poteto-mode's `scripts/fanout`",
+  "An Orca worker is a leaf instead.",
+];
+
 const T3_MARKERS = [
   ["T3CODE_THREAD_ID", { T3CODE_THREAD_ID: "thread-1" }],
   ["T3_ACP_MCP_ENDPOINT", { T3_ACP_MCP_ENDPOINT: "http://127.0.0.1:1/mcp" }],
@@ -113,6 +130,11 @@ describe.each([...Object.keys(COMMANDS), ...Object.keys(OPENCODE_MAJORS)])("%s",
     const r = runHook(runtime, ORCA_CHAT);
     expect(r.status).toBe(0);
     expect(r.stdout).toBe(spoken(runtime));
+  });
+
+  test("an Orca chat is told to enter poteto-mode and to delegate to Orca workers with fanout", () => {
+    const text = textOf(runtime, runHook(runtime, ORCA_CHAT).stdout);
+    for (const line of ROUTING(runtime)) expect(text).toContain(line);
   });
 
   test("an Orca chat gets the routing text and the sheet's role lines", () => {
