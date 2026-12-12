@@ -6,14 +6,10 @@ import { installedCheck, NAME, retireCopy, writeCopy } from "./copy.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
 
-// --add-dir grants access to the whole directory. Give it only this plugin.
 function installPath(data) {
   let path = join(data, "agy");
   for (const child of [".agents", "plugins", NAME]) {
-    const stat = lstatSync(path, { throwIfNoEntry: false });
-    if (stat && (!stat.isDirectory() || readdirSync(path).some((entry) => entry !== child))) {
-      throw new Error(`keep ${path} private to Antigravity, with only ${child} inside`);
-    }
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`review the link at ${path} before changing its plugins`);
     path = join(path, child);
   }
   return path;
@@ -23,13 +19,16 @@ function installPath(data) {
 export function retireAntigravity({ dir }, context, steps) {
   const plugins = join(dir, "config/plugins");
   if (!existsSync(plugins)) return [];
-  return readdirSync(plugins)
-    .filter((name) => name === NAME || (name.startsWith(`.${NAME}.`) && name.endsWith(".orca-pstack.tmp")))
-    .flatMap((name) => retireCopy(join(plugins, name), context, steps));
+  const copies = readdirSync(plugins).filter((name) => name === NAME || (name.startsWith(`.${NAME}.`) && name.endsWith(".orca-pstack.tmp")));
+  if (copies.length && [join(dir, "config"), plugins].some((path) => lstatSync(path).isSymbolicLink())) {
+    return [check("global plugin", false, `${plugins} leads to a linked profile`, `review the copies in ${plugins} and move them aside`)];
+  }
+  return copies.flatMap((name) => retireCopy(join(plugins, name), context, steps));
 }
 
 export function offAntigravity(target, context, steps) {
-  return [...retireCopy(installPath(context.data), context, steps), ...plainSkills(target, context)];
+  const checks = existsSync(join(context.data, "agy")) ? retireCopy(installPath(context.data), context, steps) : [];
+  return [...checks, ...plainSkills(target, context)];
 }
 
 // agy loads a plugin's hooks only from hooks.json at its root, and runs each

@@ -1,24 +1,26 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { check, sameNameChecks, sameNameSkills, tempBeside } from "./common.mjs";
+import { check, readJson, sameNameChecks, sameNameSkills, tempBeside } from "./common.mjs";
 import { installedCheck, NAME, ownsCopy, retireCopy, writeCopy } from "./copy.mjs";
 
 export function retireOpenCode({ dir }, context, steps) {
   const copy = join(dir, NAME);
   const entry = join(dir, "plugins", `${NAME}.js`);
+  const checks = [];
   const stat = lstatSync(entry, { throwIfNoEntry: false });
   if (stat) {
     const expected = `export { default } from ${JSON.stringify(pathToFileURL(join(copy, "hooks/opencode.mjs")).href)};\n`;
     if (!stat.isFile() || readFileSync(entry, "utf8") !== expected) {
       return [check("global plugin", false, `${entry} is unrecognized`, `review and move ${entry} aside`)];
     }
-    if (!context.write) return [check("global plugin", false, `${entry} loads in every session`, context.hint)];
-    unlinkSync(entry);
-    steps.push(`removed ${entry}`);
+    if (context.write) {
+      unlinkSync(entry);
+      steps.push(`removed ${entry}`);
+    } else checks.push(check("global plugin", false, `${entry} loads in every session`, context.hint));
   }
-  return retireCopy(copy, context, steps);
+  return [...checks, ...retireCopy(copy, context, steps)];
 }
 
 // OpenCode 2 requires a package directory. Both majors accept the same
@@ -32,19 +34,24 @@ const layout = ({ pluginRoot, version, allowDowngrade }) => {
 
 function overlay({ data, hint }, on, steps) {
   const path = join(data, "opencode.json");
-  // OpenCode 1 rewrites documents without a schema, including an empty {}.
-  const schema = { $schema: "https://opencode.ai/config.json" };
-  const active = JSON.stringify({ ...schema, plugin: [pathToFileURL(copyPath(data)).href] }) + "\n";
-  const inactive = JSON.stringify(schema) + "\n";
-  const wanted = on ? active : inactive;
+  if (!on && !existsSync(path)) return check("plugin entry", true, "absent");
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  const old = stat?.isFile() && readFileSync(path, "utf8");
-  if (stat && old !== active && old !== inactive) return check("plugin entry", false, `${path} is unrecognized`, `review and move ${path} aside`);
-  if (old !== wanted) {
+  const uri = pathToFileURL(copyPath(data)).href;
+  // OpenCode 1 rewrites documents without a schema, including an empty {}.
+  const schema = "https://opencode.ai/config.json";
+  const config = !stat ? { $schema: schema } : stat.isFile() && readJson(path);
+  const plugins = config?.plugin ?? [];
+  if (!Array.isArray(plugins) || (config?.$schema !== schema && !plugins.includes(uri))) {
+    return check("plugin entry", false, `${path} is unrecognized`, `review and move ${path} aside`);
+  }
+  if (plugins.includes(uri) !== on) {
     if (!steps) return check("plugin entry", false, `${path} needs update`, hint);
+    config.$schema ??= schema;
+    config.plugin = on ? [...plugins, uri] : plugins.filter((p) => p !== uri);
+    if (!config.plugin.length) delete config.plugin;
     mkdirSync(data, { recursive: true });
     const fresh = tempBeside(path);
-    writeFileSync(fresh, wanted, { flag: "wx" });
+    writeFileSync(fresh, JSON.stringify(config) + "\n", { flag: "wx" });
     renameSync(fresh, path);
     steps.push(`wrote ${path}`);
   }

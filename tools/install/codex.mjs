@@ -164,7 +164,7 @@ async function withServer(home, use, args = []) {
 
 // Codex keeps one cache directory per installed version and removes the old
 // one when it installs another.
-const cacheDir = (dir) => join(dir, "plugins/cache", MARKETPLACE, PLUGIN_ID.split("@")[0]);
+export const cacheDir = (dir) => join(dir, "plugins/cache", MARKETPLACE, PLUGIN_ID.split("@")[0]);
 function installedVersions(dir) {
   const cache = cacheDir(dir);
   return existsSync(cache) ? readdirSync(cache).filter((name) => !name.startsWith(".")) : [];
@@ -275,20 +275,19 @@ function releaseTree(marketplace, tag, pluginRoot) {
 
 // Codex always enables a plugin it adds. Stage on the cache filesystem so
 // even an interrupted add cannot enable the user's standalone sessions.
-function stage(home, marketplace, tag, release) {
+function stage(home, tag, release) {
   const cache = cacheDir(home.dir);
   mkdirSync(dirname(cache), { recursive: true });
   const dir = mkdtempSync(join(dirname(cache), ".install-"));
   const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: dir });
   try {
-    const ref = marketplace.source_type === "git" ? ["--ref", tag] : [];
-    plugin("marketplace", "add", marketplace.source, ...ref);
+    plugin("marketplace", "add", dirname(dirname(release)));
     plugin("add", PLUGIN_ID);
     const version = tag.slice(1);
     if (installedVersions(dir).join() !== version || treeDiff(join(cacheDir(dir), version), release)) {
       throw new Error(`staged Codex plugin differs from ${tag}`);
     }
-    if (existsSync(cache)) renameSync(cache, join(dir, "previous"));
+    if (lstatSync(cache, { throwIfNoEntry: false })) renameSync(cache, join(dir, "previous"));
     renameSync(cacheDir(dir), cache);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -336,9 +335,7 @@ async function converge(home, { source, trusted, version, skills, codexHook, plu
   steps.push(...(await withServer(home, (server) => turnOff(server, trusted))));
   const step = codexStep(before, version);
   if (step) {
-    // A local marketplace is read in place; a Git one is a snapshot to refresh.
-    if (git) plugin("marketplace", "upgrade", MARKETPLACE);
-    stage(home, before.marketplace, tag, releaseTree(before.marketplace, tag, pluginRoot));
+    stage(home, tag, releaseTree(before.marketplace, tag, pluginRoot));
     const after = installedVersions(home.dir).join(", ");
     steps.push(
       {
@@ -539,26 +536,21 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
   }, ENABLE_ARGS);
 }
 
-// A Git marketplace refresh with Orca's override can restore even a removed
-// plugin. Remove only a verified marketplace whose sole entry is ours.
+// A Git refresh can restore the plugin under Orca's override. Remove the
+// trusted registration by source. Listing a missing snapshot needs a network.
 export async function offCodex(home, { trusted, write, hint, skills }, steps) {
   if (!existsSync(home.dir)) return [];
   const registered = (config) => config.plugins?.[PLUGIN_ID] || existsSync(cacheDir(home.dir));
   const git = (config) => config.marketplaces?.[MARKETPLACE]?.source_type === "git";
   if (write) {
     const { config } = await withServer(home, (server) => server.request("config/read", {}));
-    if ((registered(config) || git(config)) && !trustedOnly(marketplaceSources(config), trusted)) {
-      throw new Error(`unverified marketplace for ${PLUGIN_ID} in ${home.dir}, check --source`);
-    }
     const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: home.dir });
     if (registered(config)) {
       plugin("remove", PLUGIN_ID);
       steps.push(`removed ${PLUGIN_ID}`);
     }
     if (git(config)) {
-      const { marketplaces } = await withServer(home, (server) => server.request("plugin/list", { marketplaceKinds: ["local"] }));
-      const entries = marketplaces.find((m) => m.name === MARKETPLACE)?.plugins;
-      if (entries?.length !== 1 || entries[0].id !== PLUGIN_ID) throw new Error(`check the plugins in the ${MARKETPLACE} marketplace before removing it`);
+      if (!trustedOnly(marketplaceSources(config), trusted)) throw new Error(`unverified marketplace in ${home.dir}, check its source before removing it`);
       plugin("marketplace", "remove", MARKETPLACE);
       steps.push(`removed the ${MARKETPLACE} marketplace`);
     }

@@ -41,7 +41,7 @@ import { parseArgs } from "node:util";
 
 import { doctorAntigravity, installAntigravity, offAntigravity, retireAntigravity } from "./install/antigravity.mjs";
 import { doctorClaude, installClaude, offClaude, t3PstackInClaude } from "./install/claude.mjs";
-import { doctorCodex, installCodex, offCodex, t3PstackInCodex } from "./install/codex.mjs";
+import { cacheDir, doctorCodex, installCodex, offCodex, t3PstackInCodex } from "./install/codex.mjs";
 import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, walk } from "./install/common.mjs";
 import { doctorOpenCode, installOpenCode, offOpenCode, retireOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
@@ -104,9 +104,11 @@ export async function run(argv, env, home) {
   const [command] = positionals;
   if (positionals.length !== 1 || !["install", "update", "doctor", "disable", "enable", "status"].includes(command)) return { usage: true };
 
+  const data = join(home, ".local/share/orca-pstack");
+  const { on, write, checks } = control(command, data);
   const packageRoot = fileURLToPath(new URL("..", import.meta.url));
   const origin = npxOrigin(packageRoot) ?? HOME_REPO;
-  const source = parseSource(values.source ?? origin, home);
+  const source = parseSource(on && values.source ? values.source : origin, home);
   // Claude Code, Antigravity, and OpenCode get this package's plugin unless
   // --source is a folder, so a remote --source must name this package's own
   // repository, or the copies and Codex would hold different plugins.
@@ -116,9 +118,7 @@ export async function run(argv, env, home) {
   }
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
-  const catalog = values.catalog ? readJson(values.catalog) : null;
-  const data = join(home, ".local/share/orca-pstack");
-  const { on, write } = control(command, data);
+  const catalog = on && values.catalog ? readJson(values.catalog) : null;
   const hint = installHint(source, on ? "install" : "disable");
   const context = {
     data,
@@ -157,7 +157,8 @@ export async function run(argv, env, home) {
     try {
       if (harness.retire) row.checks.push(...harness.retire(target, context, row.steps));
       if ((on || target.harness === "codex") && !bins.some(hasCli)) {
-        const needsCodex = target.harness === "codex" && existsSync(join(target.dir, "plugins/cache/orca-pstack"));
+        row.skipped = true;
+        const needsCodex = target.harness === "codex" && existsSync(cacheDir(target.dir));
         row.checks.push(check("CLI", false, `${bins.join(" or ")} not found, so this was skipped`, `install ${harness.name} if Orca runs it`, !needsCodex));
         continue;
       }
@@ -178,7 +179,7 @@ export async function run(argv, env, home) {
   report.sheet = on ? doctorSheet(sheet, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired }) : { path: sheet, checks: [] };
   report.orca = {
     settings: on ? settingsLines({ data, claudeDir, t3InClaude: t3PstackInClaude(home), t3InCodex }) : [],
-    checks: on ? [orcaCheck(env), ...sessionChecks({ env, claudeDir, home, data })] : [],
+    checks: on ? [orcaCheck(env), ...sessionChecks({ env, claudeDir, home, data })] : checks,
   };
   const all = [...report.homes.flatMap((row) => row.checks), ...report.sheet.checks, ...report.orca.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;
@@ -215,6 +216,7 @@ export function render({ command, on, summary, version, source, homes, sheet, or
   if (on) {
     lines.push("", "Orca settings that scope orca-pstack to Orca (Settings > Agents):");
     for (const line of orca.settings) lines.push(`  ${line}`);
+    lines.push("", "Antigravity and OpenCode have no pstack in Orca until you add the --add-dir and OPENCODE_CONFIG settings above and restart the agents.");
   }
   if (command === "disable" || command === "enable") lines.push("", "Restart agent servers and open new chats.");
   const changed = homes.flatMap((row) => row.steps).length;
@@ -222,7 +224,7 @@ export function render({ command, on, summary, version, source, homes, sheet, or
   lines.push(
     "",
     `${command === "doctor" ? "" : changed ? `${count(changed, "change")}. ` : "Nothing to change. "}` +
-      (failed ? `${count(failed, "check")} failed` : "Every check passes") +
+      (failed ? `${count(failed, "check")} failed` : warnings ? "No checks failed" : "Every check passes") +
       (warnings ? `, ${count(warnings, "warning")}.` : "."),
   );
   return lines.join("\n").replace(homePath(home), "~");

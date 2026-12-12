@@ -63,7 +63,7 @@ export function installedCheck(path, { version, hint, ...layout }) {
   return check(
     "installed",
     installed === version && !diff,
-    !existsSync(path)
+    !existsSync(path) || (!installed && readdirSync(path).length === 1)
       ? "not installed"
       : !installed
         ? `${join(path, layout.manifest)} is missing or unreadable`
@@ -98,14 +98,18 @@ export function writeCopy(path, { pluginRoot, version, manifest, extra = {}, all
   return [before === undefined || before === version ? `reinstalled ${version}, whose files were missing or changed` : `updated ${before} to ${version}`];
 }
 
-// Claude reports a missing inline plugin path even when pstack is off.
-export const emptySlot = (path) => lstatSync(path, { throwIfNoEntry: false })?.isDirectory() && !readdirSync(path).length;
-
-export function retireCopy(path, { write, hint }, steps) {
-  if (!lstatSync(path, { throwIfNoEntry: false })) return [];
-  if (!existsSync(path) || !ownsCopy(path)) return [check("ownership", false, `${path} lacks the installer's ${INSTALL_RECORD}`, `review and move ${path} aside`)];
+// Claude reports a missing inline path. Keep just the existing ownership
+// record there so even the 0.4.0 installer can replace the disabled copy.
+export function retireCopy(path, { write, hint }, steps, keepSlot = false) {
+  if (!existsSync(path)) return [];
+  if (!ownsCopy(path)) return [check("ownership", false, `${path} lacks the installer's ${INSTALL_RECORD}`, `review and move ${path} aside`)];
+  if (keepSlot && readdirSync(path).length === 1) return [];
   if (!write) return [check("discovery", false, `${path} still present`, hint)];
   rmSync(path, { recursive: true });
+  if (keepSlot) {
+    mkdirSync(path);
+    writeFileSync(join(path, INSTALL_RECORD), RECORD);
+  }
   steps.push(`removed ${path}`);
   return [];
 }

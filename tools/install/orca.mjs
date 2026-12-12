@@ -83,15 +83,17 @@ export function sessionChecks({ env, claudeDir, home, data, platform = process.p
   const inOpenCode = orca && env.OPENCODE_CLIENT === "acp";
   if (inOpenCode || env.OPENCODE_CONFIG) {
     const matches = samePath(env.OPENCODE_CONFIG, overlay, home);
-    const ok = Boolean(orca && matches);
-    const fix = !orca && matches ? "remove OPENCODE_CONFIG from the shell environment" : `keep existing options in OpenCode's normal config and set OPENCODE_CONFIG=${overlay} only in Orca`;
+    const ok = Boolean(inOpenCode && matches);
+    const fix = !inOpenCode && matches ? "remove OPENCODE_CONFIG from the shell environment" : `keep existing options in OpenCode's normal config and set OPENCODE_CONFIG=${overlay} only in Orca`;
     checks.push(check("OpenCode environment", ok, ok ? overlay : "OPENCODE_CONFIG is missing, in use or set outside Orca", fix));
   } else {
     checks.push(check("OpenCode environment", false, "not checked here", "run doctor in an Orca OpenCode chat", true));
   }
   const dir = join(data, "agy");
-  const args = orca ? agyArgs() : undefined;
-  const found = args?.some((arg, i) => (arg === "--add-dir" && args[i + 1] === dir) || arg === `--add-dir=${dir}`);
+  const args = orca && env.ANTIGRAVITY_CONVERSATION_ID ? agyArgs() : undefined;
+  const found = args?.some((arg, i) =>
+    arg === "--add-dir" ? samePath(args[i + 1], dir, home) : arg.startsWith("--add-dir=") && samePath(arg.slice("--add-dir=".length), dir, home),
+  );
   checks.push(check("Antigravity arguments", !!found, found ? dir : args ? "missing extra directory" : "not checked here", `check --add-dir ${dir} in Orca's Antigravity arguments`, !args));
   return checks;
 }
@@ -117,7 +119,7 @@ function claudeChecks({ env, claudeDir, home, platform = process.platform }) {
   return [
     check(
       "Claude Code environment",
-      dirs.some((dir) => expandHome(dir, home) === claudeDir),
+      dirs.some((dir) => samePath(dir, claudeDir, home)),
       dirs.length ? `CLAUDE_CODE_PLUGIN_DIRS=${env.CLAUDE_CODE_PLUGIN_DIRS}` : "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat",
       `add CLAUDE_CODE_PLUGIN_DIRS=${claudeDir} to Orca's Claude Code agent environment, then start a new chat`,
     ),

@@ -3,23 +3,20 @@
 // Claude agent environment to chats and terminals alike, so the copy never
 // enters ~/.claude, where T3 Code and plain terminals would load it too
 // (docs/COEXISTENCE.md 4, docs/SPIKES.md C1).
-import { existsSync, mkdirSync, rmdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { readJson, sameNameChecks, sameNameSkills } from "./common.mjs";
-import { emptySlot, installedCheck, retireCopy, writeCopy } from "./copy.mjs";
+import { installedCheck, retireCopy, writeCopy } from "./copy.mjs";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 
 export const installClaude = (target, { pluginRoot, version, allowDowngrade }) => {
-  if (emptySlot(target.dir)) rmdirSync(target.dir);
   return writeCopy(target.dir, { pluginRoot, version, manifest: MANIFEST, allowDowngrade });
 };
 
 export function offClaude({ dir }, context, steps) {
-  const checks = emptySlot(dir) ? [] : retireCopy(dir, context, steps);
-  if (!checks.length && context.write) mkdirSync(dir, { recursive: true });
-  return [...checks, ...plainSkills(context)];
+  return [...retireCopy(dir, context, steps, true), ...plainSkills(context)];
 }
 
 // Whether t3-pstack is installed in a Claude Code home, so Orca's Claude
