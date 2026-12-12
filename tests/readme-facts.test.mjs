@@ -37,7 +37,9 @@ describe("README facts match the tree", () => {
   test("CI runs the installer on the Node floor package.json's engines names", () => {
     const { engines } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
     const ci = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
-    const job = ci.slice(ci.indexOf("\n  installer-node:\n"), ci.indexOf("\n  forks:\n"));
+    const start = ci.indexOf("\n  installer-node:\n") + 1;
+    const next = ci.slice(start + 1).search(/\n  [\w-]+:\n/);
+    const job = ci.slice(start, next === -1 ? undefined : start + 1 + next);
     expect([...job.matchAll(/node-version: "([^"]+)"/g)].map((m) => `>=${m[1]}`)).toEqual([engines?.node]);
   });
 
