@@ -1,8 +1,8 @@
 # Changes
 
-## Unreleased - Load pstack only inside Orca
+## 1.0.0 - Load pstack only inside Orca
 
-**Upgrading requires a one-time change to Orca settings for Antigravity and OpenCode.** Proposed version **1.0.0**.
+**Upgrading requires a one-time change to Orca settings for Antigravity and OpenCode.**
 
 1. Move any notes or other files you want to keep out of the installed plugin copies. From your home folder run `npx -y github:chhoumann/orca-pstack update`. It retires marked global copies and the old OpenCode loader. Review and move aside any unrecognized files it names, then rerun the command.
 2. In **Settings > Agents**, add `--add-dir ~/.local/share/orca-pstack/agy` to Antigravity's Arguments. Add `OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json` to Environment for each OpenCode major you use. Keep the existing Claude Code and Codex settings. Repeat on each machine that runs agents.
