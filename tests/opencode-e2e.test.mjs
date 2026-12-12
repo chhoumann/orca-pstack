@@ -10,7 +10,7 @@
 //   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/opencode-e2e.test.mjs
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -200,5 +200,19 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     } finally {
       state.toolCall = null;
     }
+  });
+
+  test("disable removes the skills and keeps the user's extra instructions", async () => {
+    const file = orca().OPENCODE_CONFIG;
+    const note = join(home, "notes.md");
+    writeFileSync(note, "Keep this instruction when pstack is off.");
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), instructions: [note] }));
+    const result = spawnSync("node", [join(repoRoot, "tools/install.mjs"), "disable"], { cwd: root, env });
+    for (const system of (await session(orca())).systems) {
+      expect(listed(system, "poteto-mode"), "OpenCode still offers pstack after disable").toBe(false);
+      expect(system).not.toContain(ROUTING);
+      expect(system).toContain("Keep this instruction when pstack is off.");
+    }
+    expect(result.status).toBe(0);
   });
 });

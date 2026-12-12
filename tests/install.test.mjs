@@ -450,7 +450,7 @@ describe("OpenCode copy", () => {
     mkdirSync(copy(), { recursive: true });
     writeFileSync(join(copy(), "notes.md"), "mine\n");
     installOpenCode(target(), context);
-    expect(JSON.parse(readFileSync(entry())).plugin).toBeUndefined();
+    expect(existsSync(entry())).toBe(false);
     expect(doctorOpenCode(target(), context)[0]).toMatchObject({ ok: false, detail: `${copy()} is not an orca-pstack copy`, fix: `move it, then ${context.hint}` });
   });
 
@@ -1272,10 +1272,11 @@ describe("Orca launch settings and the installer switch", () => {
     installClaude({ dir: copy }, context);
     mkdirSync(dirname(legacy()), { recursive: true });
     writeFileSync(legacy(), `export { default } from "${pathToFileURL(join(copy, "hooks/opencode.mjs")).href}";\n`);
+    return copy;
   }
 
   test("update retires the marked global copies and exact loader even after the CLIs leave PATH", () => {
-    legacyCopies();
+    const copy = legacyCopies();
     expect(run("status", {}, []).status, "status must flag global discovery even with no CLI").toBe(1);
     expect(existsSync(globalPlugin())).toBe(true);
     expect(run("update", {}, []).status).toBe(0);
@@ -1388,8 +1389,8 @@ describe("Orca launch settings and the installer switch", () => {
     run("install");
     run("disable");
     run("enable", {}, []);
-    const result = run("doctor");
-    expect(result.stdout, "the installer created the disabled slot").not.toContain("is not an orca-pstack copy");
+    const result = run("doctor", {}, ["claude"]);
+    expect(result.stdout, "the disabled Claude slot is not a foreign plugin").toContain("FAIL  installed: not installed");
     expect(result.status).toBe(1);
     expect(run("install").status).toBe(0);
   });
@@ -1411,13 +1412,17 @@ describe("Orca launch settings and the installer switch", () => {
   });
 
   test("migration never deletes a global Antigravity copy through a linked plugins directory", () => {
+    run("install");
     const outside = join(home, "outside");
     mkdirSync(dirname(dirname(globalPlugin())), { recursive: true });
     installClaude({ dir: join(outside, "orca-pstack") }, context);
     symlinkSync(outside, dirname(globalPlugin()));
-    const result = run("update");
-    expect(existsSync(join(outside, "orca-pstack")), "the link target belongs to another profile").toBe(true);
-    expect(result.status).toBe(1);
+    for (const verb of ["update", "disable"]) {
+      const result = run(verb);
+      expect(existsSync(join(outside, "orca-pstack")), "the link target belongs to another profile").toBe(true);
+      expect(result.status).toBe(1);
+    }
+    expect(existsSync(join(data(), "agy/.agents/plugins/orca-pstack")), "a legacy link must not block private removal").toBe(false);
   });
 
   test("doctor accepts the Claude plugin directory with a trailing slash", () => {
