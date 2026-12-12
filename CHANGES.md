@@ -1,5 +1,60 @@
 # Changes
 
+## 0.4.0 - Safer updates and consistent model sheet handling
+
+### Upgrading from 0.3.4 or earlier
+
+**Run `npx -y github:chhoumann/orca-pstack update` from your home folder.** The session-start hook text changed. Codex hashes every file in the plugin, so it needs `update` to trust the hook again (#59, #60, #62, #63).
+
+A copy installed by 0.3.4 or earlier has no `.orca-pstack-install.json` ownership record. The installer refuses to replace it and names the folder (#81). Move each flagged folder aside once. These are the default locations.
+
+- `~/.local/share/orca-pstack/plugin` for Claude Code
+- `~/.gemini/config/plugins/orca-pstack` for Antigravity
+- `~/.config/opencode/orca-pstack` for OpenCode
+
+Leave Codex's home and OpenCode's `plugins/orca-pstack.js` in place. Run `npx -y github:chhoumann/orca-pstack update` again, then `npx -y github:chhoumann/orca-pstack doctor`. Keep your own files outside the new copies. An update replaces a damaged copy in full.
+
+If `doctor` names a problem in your sheet, fix the line or run `setup-pstack` as it suggests. `fanout start --role` now stops on a bad sheet. It used to run a default model when it could not read your choice (#59, #65).
+
+### Security and file safety
+
+- If the installer is older than your install, it now keeps the newer copy or Codex release pin. Pass `--allow-downgrade` to replace it. This protection starts with the 0.4.0 installer. Update any job pinned to an earlier one (#46).
+- Before trusting a Codex hook, the installer checks every plugin file against a fresh copy of the release tag or your local source. If it cannot fetch the tag, it leaves the old pin in place and installs nothing there. A failed trust leaves the plugin off and preserves other approvals (#75, #79).
+- A remote `--source` must name the installer's own repository. A cleartext HTTP URL no longer counts as a trusted GitHub source. Use a fork's own installer or pass a local checkout (#73, #78, #86).
+- The installer refuses plugins containing symlinks or special files. It leaves a symlink or an unrelated file at the OpenCode entry path alone (#74, #76).
+- The installer skips relative paths and `node_modules/.bin` when looking for CLIs. It starts them in an empty folder. Run `npx` from home because npm reads a project's `.npmrc` before the installer starts (#82).
+- With `--codex-home`, the installer touches only the Codex homes you name. Text and JSON reports strip credentials from URLs (#77, #83).
+- The hooks show the chat only current role lines whose entries parse, plus the `# defaults:` and `# budget:` lines in setup-pstack's format. With no such role line, they show nothing from the sheet. Free text, retired roles, and other comments stay out (#60).
+- `fanout` uses the local Orca for every command. Cleanup checks the worktree against Orca's record of the start, reports files it would lose, and deletes the worker's branch only once this checkout holds its commits (#53).
+
+### Behaviour fixes
+
+- `doctor` checks every file of a Claude Code, Antigravity, or OpenCode copy, including execute bits. It names the first difference and `update` repairs it (#80).
+- The sheet checker, `doctor`, and `fanout` read UTF-16 LE sheets with a byte-order mark as the hooks do. A missing explicit `--sheet` fails. With no machine sheet, defaults still apply (#59).
+- `setup-pstack` asks Orca for models and effort levels. It warns when it cannot check an entry and keeps Claude models missing from the picker's short list. Thanks to the newcomer whose first setup exposed the swap of Fable 5.2 for 5.1 (#45).
+- An OpenCode 2 chat can coordinate, but Orca refuses a model at launch for an `opencode2` worker. The checker and `fanout` explain why. Use an `opencode/<provider>/<model>` entry for OpenCode 1 (#51).
+- OpenCode subagents no longer get routing text that could send them into `poteto-mode` and start workers of their own (#90).
+- The hooks now return valid JSON to Antigravity and Devin even with BusyBox awk or control characters in the text. The shell hook stays silent on a Windows-style T3 Antigravity profile path (#62, #63).
+- `fanout start` checks every seat's arguments before starting any worker and prints each receipt as it arrives. `--help` shows the commands and quotes each role name (#49, #52).
+- `doctor` expands `~` in each Claude Code plugin folder and splits the list on `;` on Windows. Suggested shell commands quote paths, and Codex can trust a hook under a path containing `$'` (#56, #84, #85).
+- With settling on, `watch-pr` retries a snapshot if the head changes while it reads the PR (#58).
+
+### Skills and tooling
+
+- `poteto-mode` treats a first-turn failure that names the worker's model as a refused entry (#47).
+- Skills that search sessions check whether Orca's Agent Session History is on first (#48).
+- `no-comments` lets Comment Sicko edit comments in the coordinator's checkout (#55).
+- The worktree audit drops the transcript column it could never fill on Orca (#57).
+- Help covers automatic routing and OpenCode, and workers know where to find OpenCode's copy (#67).
+- `interrogate` snapshots uncommitted changes before reviewers start, `reflect` avoids installed copies, and `recall` cites Orca session IDs (#70).
+- The watcher drops a redundant status timeout and documents its remaining limits (#68).
+- Sync fails on symlinks, and the generator checks the Codex marketplace name and plugin path (#50, #88).
+- Tests check the routing instructions, the files Bun loads, and the requests OpenCode sends when it offers tools (#64, #66).
+- CI checks the installer on Node 18.11 and verifies actionlint and lychee downloads by SHA-256 (#71, #72).
+- The contributor guide records the release checks, and test time limits now cite their measurements (#69, #89).
+
+All three upstream components stay at cursor/plugins `aa9d1df`. `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` are unchanged.
+
 ## 0.3.4 - Fixes from running every skill path live on Orca 1.4.304
 
 This release collects the fixes found while running orca-pstack's skills live on Orca 1.4.304 and installing it on clean machines. It syncs nothing from Lauren's pstack, so all three components stay pinned at cursor/plugins `aa9d1df`. It is a patch release: it fixes scripts, the installer, the OpenCode plugin, and one sentence of skill text, and adds no skill, capability, or harness. `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` do not change. **Rerun the installer after it**, as after every release. This time it also trusts the session-start hook in Orca's own Codex home, which fixes Codex chats that lost the routing text after an update.
