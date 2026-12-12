@@ -1342,10 +1342,11 @@ describe("Orca launch settings and the installer switch", () => {
     run("install");
     const config = () => JSON.parse(readFileSync(overlay()));
     const ours = config().plugin[0];
-    writeFileSync(overlay(), JSON.stringify({ ...config(), theme: "system", plugin: ["other", ours] }));
+    writeFileSync(overlay(), JSON.stringify({ theme: "system", plugin: ["other", ours] }));
     const result = run("disable");
     expect(config().plugin, "OpenCode still imports pstack").toEqual(["other"]);
     expect(config().theme).toBe("system");
+    expect(run("status").status, "the edited overlay must stay off on the next run").toBe(0);
     expect(result.status).toBe(0);
     expect(run("enable").status).toBe(0);
     expect(config()).toMatchObject({ theme: "system", plugin: ["other", ours] });
