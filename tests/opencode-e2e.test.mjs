@@ -71,7 +71,8 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   let env;
   let server;
   const state = { requests: [], toolCall: null };
-  const copy = () => join(home, ".config/opencode/orca-pstack");
+  const copy = () => join(home, ".local/share/orca-pstack/opencode");
+  const orca = () => ({ ...ORCA_CHAT, OPENCODE_CONFIG: join(home, ".local/share/orca-pstack/opencode.json") });
   const sheet = () => join(home, ".config/orca-pstack/models.md");
 
   function run(args, extra = {}) {
@@ -137,7 +138,7 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
 
   // OpenCode refuses `orca-pstack:poteto-mode`, so the text names the skill bare.
   test("an Orca session lists poteto-mode, and its system prompt carries the routing text with the skill named bare", async () => {
-    const { systems } = await session(ORCA_CHAT);
+    const { systems } = await session(orca());
     for (const system of systems) {
       expect(system).toContain(ROUTING);
       expect(system).toContain("Invoke the `poteto-mode` skill");
@@ -150,11 +151,11 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   // disable-model-invocation, and the plugin hands its skills over the same
   // way. OpenCode 1 lists every skill.
   test(`a skill marked disable-model-invocation is ${cli.major >= 2 ? "hidden from" : "listed for"} the model`, async () => {
-    for (const system of (await session(ORCA_CHAT)).systems) expect(listed(system, "principle-prove-it-works")).toBe(cli.major < 2);
+    for (const system of (await session(orca())).systems) expect(listed(system, "principle-prove-it-works")).toBe(cli.major < 2);
   });
 
   test("a plain session and an Orca session a T3 marker claims get neither the skills nor the text", async () => {
-    for (const extra of [{}, { ...ORCA_CHAT, T3CODE_THREAD_ID: "thread-1" }]) {
+    for (const extra of [{}, { ...orca(), T3CODE_THREAD_ID: "thread-1" }]) {
       for (const system of (await session(extra)).systems) {
         expect(system).not.toContain(ROUTING);
         expect(listed(system, "poteto-mode")).toBe(false);
@@ -165,9 +166,9 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   test("the sheet's role lines follow the text, and an off sheet keeps only the skills", async () => {
     mkdirSync(join(home, ".config/orca-pstack"), { recursive: true });
     writeFileSync(sheet(), "# defaults: 1\nbug-fix: opencode/opencode/big-pickle\n");
-    for (const system of (await session(ORCA_CHAT)).systems) expect(system).toContain(`Model sheet (${sheet()}):\n# defaults: 1\nbug-fix: opencode/opencode/big-pickle\n`);
+    for (const system of (await session(orca())).systems) expect(system).toContain(`Model sheet (${sheet()}):\n# defaults: 1\nbug-fix: opencode/opencode/big-pickle\n`);
     writeFileSync(sheet(), "session hook: off\n");
-    for (const system of (await session(ORCA_CHAT)).systems) {
+    for (const system of (await session(orca())).systems) {
       expect(system).not.toContain(ROUTING);
       expect(listed(system, "poteto-mode")).toBe(true);
     }
@@ -179,7 +180,7 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
     const junk = join(copy(), "skills/.DS_Store");
     writeFileSync(junk, "");
     try {
-      const { systems } = await session(ORCA_CHAT);
+      const { systems } = await session(orca());
       for (const system of systems) {
         expect(system).toContain(ROUTING);
         expect(listed(system, "poteto-mode")).toBe(true);
@@ -193,7 +194,7 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   test("the skill tool loads poteto-mode from the copy and names the copy as its base directory", async () => {
     state.toolCall = { name: "skill", arguments: cli.major >= 2 ? { id: "poteto-mode" } : { name: "poteto-mode" } };
     try {
-      const { requests } = await session(ORCA_CHAT);
+      const { requests } = await session(orca());
       const result = requests.flatMap((body) => body.messages).find((m) => m.role === "tool");
       expect(text(result.content)).toContain(`Base directory for this skill: ${join(copy(), "skills/poteto-mode")}`);
     } finally {

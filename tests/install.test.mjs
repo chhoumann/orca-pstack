@@ -4,7 +4,7 @@
 // tests/install-e2e.test.mjs drives the real Codex CLI.
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -29,6 +29,7 @@ const context = {
   version,
   skills,
   hint: "rerun the installer",
+  get data() { return home && join(home, ".local/share/orca-pstack"); },
   get home() {
     return home;
   },
@@ -152,11 +153,11 @@ describe("Claude Code copy", () => {
 // Doctor vouches for a copy only when every file of it is this release's,
 // such as fanout, which every fan-out runs.
 describe("every copy", () => {
-  const linux = { ...context, platform: "linux", get home() { return home; } };
+  const linux = { ...context, platform: "linux", get home() { return home; }, get data() { return context.data; } };
   const harnesses = [
     ["Claude Code", installClaude, doctorClaude, (target) => target.dir],
-    ["Antigravity", installAntigravity, doctorAntigravity, (target) => join(target.dir, "config/plugins/orca-pstack")],
-    ["OpenCode", installOpenCode, doctorOpenCode, (target) => join(target.dir, "orca-pstack")],
+    ["Antigravity", installAntigravity, doctorAntigravity, () => join(context.data, "agy/.agents/plugins/orca-pstack")],
+    ["OpenCode", installOpenCode, doctorOpenCode, () => join(context.data, "opencode")],
   ];
   const damages = [
     ["missing", "skills/poteto-mode/scripts/fanout", (path) => rmSync(path)],
@@ -187,21 +188,21 @@ describe("every copy", () => {
 
 describe("Antigravity copy", () => {
   // Spread before any test runs, so each reads the test's home itself.
-  const linux = { ...context, platform: "linux", get home() { return home; } };
-  const windows = { ...context, platform: "win32", get home() { return home; } };
-  const installedAt = (target) => join(target.dir, "config/plugins/orca-pstack");
+  const linux = { ...context, platform: "linux", get home() { return home; }, get data() { return context.data; } };
+  const windows = { ...context, platform: "win32", get home() { return home; }, get data() { return context.data; } };
+  const installedAt = () => join(context.data, "agy/.agents/plugins/orca-pstack");
   // The hooks file agy reads from the copy, which runs its command in the copy
   // with `sh -c` on Unix and `cmd /c` on Windows.
-  const agyHooks = (target) => JSON.parse(readFileSync(join(installedAt(target), "hooks.json"), "utf8"));
+  const agyHooks = () => JSON.parse(readFileSync(join(installedAt(), "hooks.json"), "utf8"));
   const agyHook = (command) => ({ "orca-pstack": { SessionStart: [{ type: "command", command }] } });
   const SH_HOOK = agyHook("sh ./hooks/session-start.sh antigravity");
   const POWERSHELL_HOOK = agyHook("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/session-start.ps1 antigravity");
-  const damaged = (target, file) => ({ name: "installed", ok: false, detail: `${version}, but ${join(installedAt(target), file)} is not this release's`, fix: context.hint });
+  const damaged = (file) => ({ name: "installed", ok: false, detail: `${version}, but ${join(installedAt(), file)} is not this release's`, fix: context.hint });
 
-  test("installs under config/plugins with the platform's hooks file, and never writes config/skills", () => {
+  test("installs in the private workspace with the platform's hooks file, and never writes config/skills", () => {
     const target = { dir: join(home, ".gemini") };
     expect(installAntigravity(target, { ...context, platform: "darwin" })).toEqual([`installed ${version}`]);
-    expect(readFileSync(join(target.dir, "config/plugins/orca-pstack/hooks.json"), "utf8")).toBe(hooksFile("darwin"));
+    expect(readFileSync(join(installedAt(), "hooks.json"), "utf8")).toBe(hooksFile("darwin"));
     expect(existsSync(join(target.dir, "config/skills"))).toBe(false);
     expect(doctorAntigravity(target, { ...context, platform: "darwin" }).every((c) => c.ok)).toBe(true);
   });
@@ -210,11 +211,11 @@ describe("Antigravity copy", () => {
     const target = { dir: join(home, ".gemini") };
     expect(installAntigravity(target, linux)).toEqual([`installed ${version}`]);
     for (const file of [ANTIGRAVITY_MANIFEST, "hooks/session-start.sh", "hooks/session-start.ps1", "skills/poteto-mode/SKILL.md"]) {
-      expect(readFileSync(join(installedAt(target), file))).toEqual(readFileSync(join(pluginRoot, file)));
+      expect(readFileSync(join(installedAt(), file))).toEqual(readFileSync(join(pluginRoot, file)));
     }
-    expect(agyHooks(target)).toEqual(SH_HOOK);
+    expect(agyHooks()).toEqual(SH_HOOK);
     expect(installAntigravity(target, linux)).toEqual([]);
-    expect(readdirSync(join(target.dir, "config/plugins"))).toEqual(["orca-pstack"]);
+    expect(readdirSync(dirname(installedAt()))).toEqual(["orca-pstack"]);
     expect(doctorAntigravity(target, linux)).toEqual([
       { name: "installed", ok: true, detail: version },
       { name: "enabled", ok: true, detail: "yes" },
@@ -226,21 +227,21 @@ describe("Antigravity copy", () => {
   test("replaces an older copy whole, so a file the release dropped goes with it", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
-    writeFileSync(join(installedAt(target), ANTIGRAVITY_MANIFEST), JSON.stringify({ name: "orca-pstack", version: "0.0.9" }));
-    writeFileSync(join(installedAt(target), "dropped.md"), "gone in this release\n");
+    writeFileSync(join(installedAt(), ANTIGRAVITY_MANIFEST), JSON.stringify({ name: "orca-pstack", version: "0.0.9" }));
+    writeFileSync(join(installedAt(), "dropped.md"), "gone in this release\n");
     expect(doctorAntigravity(target, linux)[0]).toEqual({ name: "installed", ok: false, detail: `0.0.9, expected ${version}`, fix: context.hint });
     expect(installAntigravity(target, linux)).toEqual([`updated 0.0.9 to ${version}`]);
-    expect(existsSync(join(installedAt(target), "dropped.md"))).toBe(false);
-    expect(readdirSync(join(target.dir, "config/plugins"))).toEqual(["orca-pstack"]);
+    expect(existsSync(join(installedAt(), "dropped.md"))).toBe(false);
+    expect(readdirSync(dirname(installedAt()))).toEqual(["orca-pstack"]);
   });
 
   test("reinstalls a copy whose skills are missing", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
-    rmSync(join(installedAt(target), "skills/how"), { recursive: true });
-    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "skills/how"));
+    rmSync(join(installedAt(), "skills/how"), { recursive: true });
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged("skills/how"));
     expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
-    expect(existsSync(join(installedAt(target), "skills/how/SKILL.md"))).toBe(true);
+    expect(existsSync(join(installedAt(), "skills/how/SKILL.md"))).toBe(true);
   });
 
   test("reinstalls a copy whose session-start hook files are missing or changed", () => {
@@ -254,10 +255,10 @@ describe("Antigravity copy", () => {
     ]) {
       const target = { dir: join(home, file.replaceAll("/", "-")) };
       installAntigravity(target, linux);
-      damage(join(installedAt(target), file));
-      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, file));
+      damage(join(installedAt(), file));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(file));
       expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
-      expect(readFileSync(join(installedAt(target), file))).toEqual(readFileSync(join(pluginRoot, file)));
+      expect(readFileSync(join(installedAt(), file))).toEqual(readFileSync(join(pluginRoot, file)));
     }
   });
 
@@ -270,10 +271,10 @@ describe("Antigravity copy", () => {
     ]) {
       const target = { dir: join(home, name) };
       installAntigravity(target, linux);
-      damage(join(installedAt(target), "hooks.json"));
-      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "hooks.json"));
+      damage(join(installedAt(), "hooks.json"));
+      expect(doctorAntigravity(target, linux)[0]).toEqual(damaged("hooks.json"));
       expect(installAntigravity(target, linux)).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
-      expect(agyHooks(target)).toEqual(SH_HOOK);
+      expect(agyHooks()).toEqual(SH_HOOK);
       expect(doctorAntigravity(target, linux)[0]).toEqual({ name: "installed", ok: true, detail: version });
     }
   });
@@ -282,10 +283,10 @@ describe("Antigravity copy", () => {
   test("on Windows, writes a hooks.json that runs the PowerShell hook, and a second run changes nothing", () => {
     const target = { dir: join(home, ".gemini") };
     expect(installAntigravity(target, windows)).toEqual([`installed ${version}`]);
-    expect(agyHooks(target)).toEqual(POWERSHELL_HOOK);
+    expect(agyHooks()).toEqual(POWERSHELL_HOOK);
     expect(installAntigravity(target, windows)).toEqual([]);
     expect(doctorAntigravity(target, windows).every((c) => c.ok)).toBe(true);
-    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged(target, "hooks.json"));
+    expect(doctorAntigravity(target, linux)[0]).toEqual(damaged("hooks.json"));
   });
 
   // The record the installer writes into a copy marks it as the installer's,
@@ -297,11 +298,11 @@ describe("Antigravity copy", () => {
     ]) {
       const target = { dir: join(home, how) };
       installAntigravity(target, linux);
-      damage(join(installedAt(target), ANTIGRAVITY_MANIFEST));
+      damage(join(installedAt(), ANTIGRAVITY_MANIFEST));
       expect(doctorAntigravity(target, linux)[0], how).toEqual({
         name: "installed",
         ok: false,
-        detail: `${join(installedAt(target), ANTIGRAVITY_MANIFEST)} is missing or unreadable`,
+        detail: `${join(installedAt(), ANTIGRAVITY_MANIFEST)} is missing or unreadable`,
         fix: context.hint,
       });
       expect(installAntigravity(target, linux), how).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
@@ -309,7 +310,7 @@ describe("Antigravity copy", () => {
     }
   });
 
-  test("the installer CLI installs into the Antigravity home, with no claude or codex on PATH, and writes no other home", () => {
+  test("the CLI installs only the private workspace when just agy is available", () => {
     const bin = fakeBin(join(home, "bin"), "agy");
     const run = (command) => {
       const r = spawnSync(process.execPath, [cli, command, "--source", root, "--json"], {
@@ -322,12 +323,12 @@ describe("Antigravity copy", () => {
     const first = run("install");
     expect(first).toMatchObject({ dir: join(home, ".gemini"), steps: [`installed ${version}`] });
     expect(first.checks.every((c) => c.ok)).toBe(true);
-    expect(JSON.parse(readFileSync(join(home, ".gemini/config/plugins/orca-pstack/hooks.json"), "utf8"))).toEqual(
+    expect(JSON.parse(readFileSync(join(home, ".local/share/orca-pstack/agy/.agents/plugins/orca-pstack/hooks.json"), "utf8"))).toEqual(
       process.platform === "win32" ? POWERSHELL_HOOK : SH_HOOK,
     );
     expect(run("update").steps).toEqual([]);
     expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "enabled", "no t3-pstack copy here", NO_COPIES.name]);
-    for (const dir of [".local", ".codex", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
+    for (const dir of [".gemini", ".codex", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 
   test("warns of a t3-pstack copy that Orca's and plain agy sessions would load", () => {
@@ -343,6 +344,7 @@ describe("Antigravity copy", () => {
     const target = { dir: join(home, ".gemini") };
     installAntigravity(target, linux);
     const config = join(target.dir, "config/config.json");
+    mkdirSync(dirname(config), { recursive: true });
     writeFileSync(config, JSON.stringify({ plugins: { "orca-pstack": { enabled: false } } }));
     expect(installAntigravity(target, linux)).toEqual([]);
     expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ plugins: { "orca-pstack": { enabled: false } } });
@@ -386,8 +388,8 @@ describe("Antigravity copy", () => {
 
 describe("OpenCode copy", () => {
   const config = () => join(home, ".config/opencode");
-  const copy = () => join(config(), "orca-pstack");
-  const entry = () => join(config(), "plugins/orca-pstack.js");
+  const copy = () => join(context.data, "opencode");
+  const entry = () => join(context.data, "opencode.json");
   const target = () => ({ dir: config() });
   const ok = () => [
     { name: "installed", ok: true, detail: version },
@@ -399,15 +401,15 @@ describe("OpenCode copy", () => {
   // config or the skills.
   const loadEntry = (major, env) => {
     const session = join(root, "tests/fixtures/opencode-session.mjs");
-    const r = spawnSync(process.execPath, [session, entry(), String(major), "{}", "[]"], { env: { PATH: process.env.PATH, HOME: home, ...env }, encoding: "utf8" });
+    const r = spawnSync(process.execPath, [session, join(copy(), "hooks/opencode.mjs"), String(major), "{}", "[]"], { env: { PATH: process.env.PATH, HOME: home, ...env }, encoding: "utf8" });
     return JSON.parse(r.stdout);
   };
 
   test("installs a copy beside OpenCode's scanned folders, and an entry that loads its skills into an Orca session only, on OpenCode 1 and 2", () => {
     expect(installOpenCode(target(), context)).toEqual([`installed ${version}`, `wrote ${entry()}`]);
     expect(readFileSync(join(copy(), "hooks/opencode.mjs"))).toEqual(readFileSync(join(pluginRoot, "hooks/opencode.mjs")));
-    expect(readdirSync(config()).sort()).toEqual(["orca-pstack", "plugins"]);
-    expect(readdirSync(join(config(), "plugins"))).toEqual(["orca-pstack.js"]);
+    expect(JSON.parse(readFileSync(entry())).plugin).toEqual([pathToFileURL(copy()).href]);
+    expect(existsSync(config())).toBe(false);
     expect(loadEntry(1, { ORCA_AGENT_SESSION_ID: "id" }).skillPaths).toEqual([join(copy(), "skills")]);
     expect(loadEntry(1, {}).skillPaths).toBeNull();
     expect(loadEntry(2, { ORCA_AGENT_SESSION_ID: "id" }).skills.find((skill) => skill.id === "poteto-mode").path).toBe(join(copy(), "skills/poteto-mode/SKILL.md"));
@@ -416,56 +418,19 @@ describe("OpenCode copy", () => {
     expect(installOpenCode(target(), context)).toEqual([]);
   });
 
-  test("rewrites an entry that is missing or loads something else, and doctor fails it until then", () => {
-    for (const [damage, detail] of [
-      [() => rmSync(entry()), () => `${entry()} is missing`],
-      [() => writeFileSync(entry(), 'export { default } from "file:///elsewhere/hooks/opencode.mjs";\n'), () => `${entry()} does not load ${copy()}`],
-    ]) {
-      installOpenCode(target(), context);
-      damage();
-      expect(doctorOpenCode(target(), context)[1]).toEqual({ name: "plugin entry", ok: false, detail: detail(), fix: context.hint });
-      expect(installOpenCode(target(), context)).toEqual([`wrote ${entry()}`]);
-      expect(doctorOpenCode(target(), context)).toEqual(ok());
-    }
-  });
-
-  // OpenCode runs every file in its plugins folder, so the user's own file,
-  // or a link there, can share the entry's name.
-  test("never writes through a link at the entry or over a file the installer did not write, and doctor says to move it", () => {
-    const outside = join(home, "outside.js");
-    const others = [
-      ["a symlink", () => symlinkSync(outside, entry())],
-      ["the user's own plugin", () => writeFileSync(entry(), "export default async () => ({});\n")],
-      ["a hard link to the user's own plugin", () => linkSync(outside, entry())],
-      ["a folder", () => mkdirSync(entry())],
-    ];
-    for (const [what, place] of others) {
-      rmSync(config(), { recursive: true, force: true });
-      writeFileSync(outside, "export default async () => ({});\n");
-      mkdirSync(join(config(), "plugins"), { recursive: true });
-      place();
-      expect(installOpenCode(target(), context), what).toEqual([`installed ${version}`]);
-      expect(readFileSync(outside, "utf8"), what).toBe("export default async () => ({});\n");
-      expect(doctorOpenCode(target(), context)[1], what).toEqual({
-        name: "plugin entry",
-        ok: false,
-        detail: `${entry()} is not the file orca-pstack writes there`,
-        fix: `move it, then ${context.hint}`,
-      });
-    }
-  });
-
-  // A hard link shares the file, so an entry written in place would change both names.
-  test("replaces an entry it wrote for another copy with a new file, and leaves another name for the old one as it was", () => {
-    const old = 'export { default } from "file:///elsewhere/orca-pstack/hooks/opencode.mjs";\n';
-    const other = join(home, "other.js");
-    writeFileSync(other, old);
-    mkdirSync(join(config(), "plugins"), { recursive: true });
-    linkSync(other, entry());
-    expect(installOpenCode(target(), context)).toEqual([`installed ${version}`, `wrote ${entry()}`]);
-    expect(readFileSync(other, "utf8")).toBe(old);
-    expect(doctorOpenCode(target(), context)).toEqual(ok());
-    expect(readdirSync(join(config(), "plugins"))).toEqual(["orca-pstack.js"]);
+  test("restores a missing overlay and leaves a linked overlay alone", () => {
+    installOpenCode(target(), context);
+    rmSync(entry());
+    expect(doctorOpenCode(target(), context)[1].ok).toBe(false);
+    expect(installOpenCode(target(), context)).toEqual([`wrote ${entry()}`]);
+    const other = join(home, "other.json");
+    renameSync(entry(), other);
+    const before = readFileSync(other, "utf8");
+    symlinkSync(other, entry());
+    expect(installOpenCode(target(), context)).toEqual([]);
+    expect(doctorOpenCode(target(), context)[1].ok).toBe(false);
+    expect(lstatSync(entry()).isSymbolicLink()).toBe(true);
+    expect(readFileSync(other, "utf8")).toBe(before);
   });
 
   test("replaces an older copy whole and reinstalls a copy whose plugin module changed", () => {
@@ -484,12 +449,12 @@ describe("OpenCode copy", () => {
   test("leaves a folder that is not an orca-pstack copy, and points no entry at it", () => {
     mkdirSync(copy(), { recursive: true });
     writeFileSync(join(copy(), "notes.md"), "mine\n");
-    expect(installOpenCode(target(), context)).toEqual([]);
-    expect(existsSync(entry())).toBe(false);
+    installOpenCode(target(), context);
+    expect(JSON.parse(readFileSync(entry())).plugin).toBeUndefined();
     expect(doctorOpenCode(target(), context)[0]).toMatchObject({ ok: false, detail: `${copy()} is not an orca-pstack copy`, fix: `move it, then ${context.hint}` });
   });
 
-  test("the installer CLI installs into $XDG_CONFIG_HOME/opencode, with only opencode on PATH, and writes no other home", () => {
+  test("the installer checks $XDG_CONFIG_HOME/opencode and writes only the private package and overlay", () => {
     const xdg = join(home, "xdg");
     const run = (command) => {
       const r = spawnSync(process.execPath, [cli, command, "--source", root, "--json"], {
@@ -500,11 +465,11 @@ describe("OpenCode copy", () => {
       return JSON.parse(r.stdout).homes.find((h) => h.harness === "opencode");
     };
     const first = run("install");
-    expect(first).toMatchObject({ dir: join(xdg, "opencode"), steps: [`installed ${version}`, `wrote ${join(xdg, "opencode/plugins/orca-pstack.js")}`] });
+    expect(first).toMatchObject({ dir: join(xdg, "opencode"), steps: [`installed ${version}`, `wrote ${entry()}`] });
     expect(first.checks.every((c) => c.ok)).toBe(true);
     expect(run("update").steps).toEqual([]);
     expect(run("doctor").checks.map((c) => c.name)).toEqual(["installed", "plugin entry", NO_COPIES.name]);
-    for (const dir of [".local", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
+    for (const dir of ["xdg", ".codex", ".gemini", ".config"]) expect(existsSync(join(home, dir))).toBe(false);
   });
 
   // Orca runs OpenCode 2 as `opencode2`, so a machine can have only that name.
@@ -587,39 +552,41 @@ describe("doctor's check of skills outside the plugin that share a plugin skill'
 
 describe("Orca settings", () => {
   test("names the plugin folder, and turns t3-pstack off only where it is installed", () => {
-    expect(settingsLines({ claudeDir: "/p", t3InClaude: false, t3InCodex: false })).toEqual([
+    expect(settingsLines({ data: "/data", claudeDir: "/p", t3InClaude: false, t3InCodex: false })).toEqual([
       'Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=/p  (join with ":" if it already holds a folder)',
       "Codex, Arguments: -c plugins.orca-pstack@orca-pstack.enabled=true",
+      "Antigravity, Arguments: --add-dir /data/agy",
+      "OpenCode and OpenCode 2, Environment: OPENCODE_CONFIG=/data/opencode.json",
     ]);
-    const both = settingsLines({ claudeDir: "/p", t3InClaude: true, t3InCodex: true });
+    const both = settingsLines({ data: "/data", claudeDir: "/p", t3InClaude: true, t3InCodex: true });
     expect(both).toContain(`Claude Code, Arguments: --settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'  (t3-pstack is installed in ~/.claude)`);
     expect(both).toContain("Codex, Arguments: -c plugins.orca-pstack@orca-pstack.enabled=true -c plugins.t3-pstack@t3-pstack.enabled=false  (t3-pstack is on in a Codex home)");
   });
 
   test("checks CLAUDE_CODE_PLUGIN_DIRS from an Orca Claude chat, and only says where to check elsewhere", () => {
     const chat = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca" };
-    expect(sessionChecks({ env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: "/other:/p" }, claudeDir: "/p" })[0].ok).toBe(true);
-    expect(sessionChecks({ env: chat, claudeDir: "/p" })[0]).toMatchObject({ ok: false, detail: "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat" });
-    expect(sessionChecks({ env: {}, claudeDir: "/p" })[0]).toMatchObject({ ok: false, warn: true });
-    expect(sessionChecks({ env: { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "t3-code" }, claudeDir: "/p" })[0].warn).toBe(true);
+    expect(sessionChecks({ data: "/data", env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: "/other:/p" }, claudeDir: "/p" })[0].ok).toBe(true);
+    expect(sessionChecks({ data: "/data", env: chat, claudeDir: "/p" })[0]).toMatchObject({ ok: false, detail: "CLAUDE_CODE_PLUGIN_DIRS is unset in this Orca chat" });
+    expect(sessionChecks({ data: "/data", env: {}, claudeDir: "/p" })[0]).toMatchObject({ ok: false, warn: true });
+    expect(sessionChecks({ data: "/data", env: { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "t3-code" }, claudeDir: "/p" })[0].warn).toBe(true);
   });
 
   test("counts the printed ~ folder joined after another, which Claude Code expands", () => {
     const env = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca", CLAUDE_CODE_PLUGIN_DIRS: "/other:~/.local/share/orca-pstack/plugin" };
-    expect(sessionChecks({ env, claudeDir: "/home/u/.local/share/orca-pstack/plugin", home: "/home/u" })[0].ok).toBe(true);
+    expect(sessionChecks({ data: "/data", env, claudeDir: "/fixture/.local/share/orca-pstack/plugin", home: "/fixture" })[0].ok).toBe(true);
   });
 
   // A Windows path holds a colon after its drive letter.
   test("on Windows, joins and splits CLAUDE_CODE_PLUGIN_DIRS on a semicolon", () => {
     const claudeDir = "C:\\Users\\u\\.local\\share\\orca-pstack\\plugin";
     const chat = { ORCA_AGENT_SESSION_ID: "id", CLAUDE_CODE_ENTRYPOINT: "orca" };
-    expect(sessionChecks({ env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: claudeDir }, claudeDir, platform: "win32" })[0]).toEqual({
+    expect(sessionChecks({ data: "/data", env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: claudeDir }, claudeDir, platform: "win32" })[0]).toEqual({
       name: "Claude Code environment",
       ok: true,
       detail: `CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}`,
     });
-    expect(sessionChecks({ env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: `D:\\other;${claudeDir}` }, claudeDir, platform: "win32" })[0].ok).toBe(true);
-    expect(settingsLines({ claudeDir, t3InClaude: false, t3InCodex: false, platform: "win32" })[0]).toBe(
+    expect(sessionChecks({ data: "/data", env: { ...chat, CLAUDE_CODE_PLUGIN_DIRS: `D:\\other;${claudeDir}` }, claudeDir, platform: "win32" })[0].ok).toBe(true);
+    expect(settingsLines({ data: "/data", claudeDir, t3InClaude: false, t3InCodex: false, platform: "win32" })[0]).toBe(
       `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with ";" if it already holds a folder)`,
     );
   });
@@ -629,20 +596,20 @@ describe("model sheet", () => {
   const opts = { catalog: null, roles: models.roles, tiers: models.tiers, retired: models.retired };
 
   test("no sheet passes, since every role runs on its default", () => {
-    expect(doctorSheet(join(home, "none.md"), opts)).toEqual([{ name: "model sheet", ok: true, detail: "none, so every role runs on its default" }]);
+    expect(doctorSheet(join(home, "none.md"), opts).checks).toEqual([{ name: "model sheet", ok: true, detail: "none, so every role runs on its default" }]);
   });
 
   // Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark.
   test("a sheet in UTF-16 LE after a byte-order mark passes as its text", () => {
     writeFileSync(join(home, "models.md"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("# defaults: 1\r\nbug-fix: codex/gpt-6.2-sol effort=high\r\n", "utf16le")]));
-    expect(doctorSheet(join(home, "models.md"), opts)).toEqual([
+    expect(doctorSheet(join(home, "models.md"), opts).checks).toEqual([
       { name: "model sheet", ok: true, detail: "every line parses (no --catalog, so entries were not checked against this machine)" },
     ]);
   });
 
   test("a T3 entry fails naming the line", () => {
     writeFileSync(join(home, "models.md"), "bug-fix: claudeAgent/claude-opus-5-5 effort=xhigh\n");
-    const [c] = doctorSheet(join(home, "models.md"), opts);
+    const [c] = doctorSheet(join(home, "models.md"), opts).checks;
     expect(c.ok).toBe(false);
     expect(c.detail).toContain("does not start with <agentId>/<modelId>");
   });
@@ -650,7 +617,7 @@ describe("model sheet", () => {
   test("with a catalog whose Claude list leaves out a model, the sheet passes and doctor warns", () => {
     writeFileSync(join(home, "models.md"), "bug-fix: claude/claude-fable-5-2 effort=high\n");
     const catalog = { agents: [{ id: "claude", models: [{ id: "claude-opus-5-5", efforts: ["high", "xhigh"] }] }, { id: "antigravity", models: [{ id: "gemini-4-neon-xhigh", efforts: [] }] }] };
-    const [sheet, unchecked] = doctorSheet(join(home, "models.md"), { ...opts, catalog });
+    const [sheet, unchecked] = doctorSheet(join(home, "models.md"), { ...opts, catalog }).checks;
     expect(sheet).toEqual({ name: "model sheet", ok: true, detail: "every line parses and dispatches" });
     expect(unchecked).toMatchObject({ name: "model sheet entries not checked", ok: false, warn: true });
     expect(unchecked.detail).toContain(`bug-fix: claude/claude-fable-5-2: Claude Code's model list does not name "claude-fable-5-2"`);
@@ -659,7 +626,7 @@ describe("model sheet", () => {
   // Codex names a plugin's skill with `$`, and OpenCode names it bare.
   test("a failing sheet's fix names setup-pstack as each agent invokes it", () => {
     writeFileSync(join(home, "models.md"), "bug-fix: claudeAgent/claude-opus-5-5 effort=xhigh\n");
-    const [c] = doctorSheet(join(home, "models.md"), opts);
+    const [c] = doctorSheet(join(home, "models.md"), opts).checks;
     expect(c.fix).toContain("/orca-pstack:setup-pstack on Claude Code and Antigravity");
     expect(c.fix).toContain("$orca-pstack:setup-pstack on Codex");
     expect(c.fix).toContain("setup-pstack on OpenCode");
@@ -828,7 +795,7 @@ describe("--source", () => {
     });
     const failed = JSON.parse(r.stdout).homes.flatMap((row) => row.checks.filter((c) => !c.ok && !c.warn).map((c) => `${row.harness} ${c.name}: ${c.detail}`));
     expect(failed).toEqual([]);
-    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".gemini/config/plugins/orca-pstack"), join(home, ".config/opencode/orca-pstack")];
+    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".local/share/orca-pstack/agy/.agents/plugins/orca-pstack"), join(home, ".local/share/orca-pstack/opencode")];
     expect(copies.filter((path) => lstatSync(path).isSymbolicLink())).toEqual([]);
     expect(readFileSync(join(plugin, "hooks.json"), "utf8")).toBe(devinHooks);
   });
@@ -844,7 +811,7 @@ describe("--source", () => {
         encoding: "utf8",
       });
     expect(run(root).status).toBe(0);
-    const copy = join(home, ".gemini/config/plugins/orca-pstack");
+    const copy = join(home, ".local/share/orca-pstack/agy/.agents/plugins/orca-pstack");
     const installed = readFileSync(join(copy, "hooks.json"), "utf8");
 
     const source = join(home, "source");
@@ -1179,7 +1146,7 @@ describe("the CLI", () => {
   // and doctor must say to move one, and install must succeed once the user has.
   test("install's and doctor's fix for a folder that is not an orca-pstack copy is to move it, which lets install succeed", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy");
-    const folders = { claude: join(home, ".local/share/orca-pstack/plugin"), antigravity: join(home, ".gemini/config/plugins/orca-pstack") };
+    const folders = { claude: join(home, ".local/share/orca-pstack/plugin"), antigravity: join(home, ".local/share/orca-pstack/agy/.agents/plugins/orca-pstack") };
     for (const dir of Object.values(folders)) {
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "notes.md"), "mine\n");
@@ -1201,9 +1168,9 @@ describe("the CLI", () => {
         expect(checks(homes, harness).filter((c) => !c.ok).map((c) => c.fix), `${command}, ${harness}`).toEqual([move]);
       }
     }
-    for (const dir of Object.values(folders)) {
+    for (const [name, dir] of Object.entries(folders)) {
       expect(readFileSync(join(dir, "notes.md"), "utf8")).toBe("mine\n");
-      renameSync(dir, `${dir}.mine`);
+      renameSync(dir, join(home, `${name}.mine`));
     }
     run("install");
     const after = run("doctor");
@@ -1228,14 +1195,14 @@ describe("the CLI", () => {
   test("a bad command prints the usage and exits 2", () => {
     const r = spawnSync(process.execPath, [join(root, "tools/install.mjs"), "uninstall"], { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } });
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain("usage: orca-pstack <install|update|doctor>");
+    expect(r.stderr).toContain("usage: orca-pstack <install|update|doctor|disable|enable|status>");
   });
 
   // A link at a copy's path to a folder that is gone, such as a checkout the
   // user linked there and later deleted.
   test("install replaces a link at a copy's path whose target is gone, and leaves no temp copy beside it", () => {
     const bin = fakeBin(join(home, "bin"), "claude", "agy", "opencode");
-    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".gemini/config/plugins/orca-pstack"), join(home, ".config/opencode/orca-pstack")];
+    const copies = [join(home, ".local/share/orca-pstack/plugin"), join(home, ".local/share/orca-pstack/agy/.agents/plugins/orca-pstack"), join(home, ".local/share/orca-pstack/opencode")];
     for (const path of copies) {
       mkdirSync(dirname(path), { recursive: true });
       symlinkSync(join(home, "gone"), path);
@@ -1272,6 +1239,26 @@ describe("Orca launch settings and the installer switch", () => {
     expect(lstatSync(join(data(), "agy")).mode & 0o077).toBe(0);
   });
 
+  test("disable retires marked remnants of an interrupted global agy swap", () => {
+    const temp = join(dirname(globalPlugin()), ".orca-pstack.interrupted.orca-pstack.tmp");
+    installClaude({ dir: temp }, context);
+    const result = run("disable");
+    expect(existsSync(temp), "plain agy discovers even hidden staging folders").toBe(false);
+    expect(result.status).toBe(0);
+  });
+
+  test("Antigravity never follows a linked workspace into another directory", () => {
+    const dir = join(data(), "agy");
+    const other = join(home, "unrelated");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    mkdirSync(other);
+    symlinkSync(other, join(dir, ".agents"));
+    for (const verb of ["install", "doctor", "disable"]) {
+      expect(run(verb).status, `${verb} must refuse the workspace link`).toBe(1);
+      expect(readdirSync(other)).toEqual([]);
+    }
+  });
+
   test("no global OpenCode loader remains, and both majors get the package through OPENCODE_CONFIG", () => {
     const result = run("install");
     expect(existsSync(legacy()), "OpenCode imports the global loader even with a silent hook").toBe(false);
@@ -1285,7 +1272,7 @@ describe("Orca launch settings and the installer switch", () => {
     installClaude({ dir: copy }, context);
     mkdirSync(dirname(legacy()), { recursive: true });
     writeFileSync(legacy(), `export { default } from "${pathToFileURL(join(copy, "hooks/opencode.mjs")).href}";\n`);
-    expect(run("status", {}, []).status).toBe(1);
+    expect(run("status", {}, []).status, "status must flag global discovery even with no CLI").toBe(1);
     expect(existsSync(globalPlugin())).toBe(true);
     expect(run("update", {}, []).status).toBe(0);
     for (const path of [globalPlugin(), legacy(), copy]) expect(existsSync(path), path).toBe(false);

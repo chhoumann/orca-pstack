@@ -12,15 +12,16 @@ const SETUP_HINT =
   "run setup-pstack in an Orca chat: /orca-pstack:setup-pstack on Claude Code and Antigravity, $orca-pstack:setup-pstack on Codex, setup-pstack on OpenCode";
 
 export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
-  if (!existsSync(path)) return [check("model sheet", true, "none, so every role runs on its default")];
+  if (!existsSync(path)) return { path, hook: "on", checks: [check("model sheet", true, "none, so every role runs on its default")] };
   let text;
   try {
     text = readSheet(path);
   } catch (err) {
-    return [check("model sheet", false, `unreadable: ${err.message}`, SETUP_HINT)];
+    return { path, hook: "unchecked", checks: [check("model sheet", false, `unreadable: ${err.message}`, SETUP_HINT)] };
   }
+  const hook = text.split(/\r?\n/).includes("session hook: off") ? "off" : "on";
   const { problems, warnings } = checkSheetFull(parseSheet(text), { roles, defaults: tiers, catalog, retired });
-  return [
+  const checks = [
     check(
       "model sheet",
       problems.length === 0,
@@ -31,4 +32,5 @@ export function doctorSheet(path, { catalog, roles, tiers, retired = [] }) {
       ? [check("model sheet entries not checked", false, warnings.join("; "), "nothing to change; these entries may still run", true)]
       : []),
   ];
+  return { path, hook, checks };
 }

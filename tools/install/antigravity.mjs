@@ -1,18 +1,36 @@
-// Antigravity: Orca runs agy on ~/.gemini for a Google sign-in (Orca's
-// antigravity-agy-orca-home.ts), and agy discovers a plugin at
-// <home>/config/plugins/<dir>. T3 Code runs agy on a private profile per
-// instance whose plugins never come from ~/.gemini, so a copy here reaches
-// Orca and plain agy only. The installer never writes <home>/config/skills:
-// T3's profiles link that folder (docs/COEXISTENCE.md 1.2).
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { check, readJson, sameNameChecks, sameNameSkills } from "./common.mjs";
-import { installedCheck, NAME, writeCopy } from "./copy.mjs";
+import { installedCheck, NAME, retireCopy, writeCopy } from "./copy.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
 
-const installPath = (target) => join(target.dir, "config", "plugins", NAME);
+// --add-dir grants access to the whole directory. Give it only this plugin.
+function installPath(data) {
+  let path = join(data, "agy");
+  for (const child of [".agents", "plugins", NAME]) {
+    const stat = lstatSync(path, { throwIfNoEntry: false });
+    if (stat && (!stat.isDirectory() || readdirSync(path).some((entry) => entry !== child))) {
+      throw new Error(`keep ${path} private to Antigravity, with only ${child} inside`);
+    }
+    path = join(path, child);
+  }
+  return path;
+}
+
+// agy also loads hidden directories left by an interrupted global swap.
+export function retireAntigravity({ dir }, context, steps) {
+  const plugins = join(dir, "config/plugins");
+  if (!existsSync(plugins)) return [];
+  return readdirSync(plugins)
+    .filter((name) => name === NAME || (name.startsWith(`.${NAME}.`) && name.endsWith(".orca-pstack.tmp")))
+    .flatMap((name) => retireCopy(join(plugins, name), context, steps));
+}
+
+export function offAntigravity(target, context, steps) {
+  return [...retireCopy(installPath(context.data), context, steps), ...plainSkills(target, context)];
+}
 
 // agy loads a plugin's hooks only from hooks.json at its root, and runs each
 // command in that directory with `sh -c` on Unix and `cmd /c` on Windows. Its
@@ -33,18 +51,24 @@ const enabled = (target) => {
   return !existsSync(config) || readJson(config).plugins?.[NAME]?.enabled !== false;
 };
 
-export function installAntigravity(target, { pluginRoot, version, allowDowngrade, platform = process.platform }) {
-  return writeCopy(installPath(target), { version, allowDowngrade, ...layout(pluginRoot, platform) });
+export function installAntigravity(target, { data, pluginRoot, version, allowDowngrade, platform = process.platform }) {
+  const workspace = join(data, "agy");
+  mkdirSync(workspace, { recursive: true, mode: 0o700 });
+  return writeCopy(installPath(data), { stageBeside: workspace, version, allowDowngrade, ...layout(pluginRoot, platform) });
 }
 
 // agy reads plain skills from <home>/config/skills and ~/.agents/skills, the
 // first winning a name both hold (agy 1.5.29's changelog).
-export function doctorAntigravity(target, { pluginRoot, version, skills, hint, home, platform = process.platform }) {
+function plainSkills(target, { home, skills }) {
+  const folders = [join(target.dir, "config", "skills"), join(home, ".agents", "skills")];
+  return sameNameChecks(sameNameSkills(folders, skills), "Antigravity loads them beside the plugin's");
+}
+
+export function doctorAntigravity(target, { data, pluginRoot, version, skills, hint, home, platform = process.platform }) {
   const on = enabled(target);
   const stray = join(target.dir, "config", "plugins", "t3-pstack");
-  const folders = [join(target.dir, "config", "skills"), join(home, ".agents", "skills")];
   return [
-    installedCheck(installPath(target), { version, hint, ...layout(pluginRoot, platform) }),
+    installedCheck(installPath(data), { version, hint, ...layout(pluginRoot, platform) }),
     check("enabled", on, on ? "yes" : `no, ${join(target.dir, "config", "config.json")} turns it off`, `turn ${NAME} on in that file's "plugins" map`),
     check(
       "no t3-pstack copy here",
@@ -53,6 +77,6 @@ export function doctorAntigravity(target, { pluginRoot, version, skills, hint, h
       "remove it with `agy plugin uninstall t3-pstack`; T3 Code keeps its own copy in each instance's private profile",
       true,
     ),
-    ...sameNameChecks(sameNameSkills(folders, skills), "Antigravity loads them beside the plugin's"),
+    ...plainSkills(target, { home, skills }),
   ];
 }

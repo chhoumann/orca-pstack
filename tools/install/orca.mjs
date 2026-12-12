@@ -2,10 +2,9 @@
 // Orca's sessions (docs/COEXISTENCE.md 4), and whether Orca itself answers.
 // Orca keeps its settings in a private SQLite profile with no CLI to read
 // them, so the installer prints the lines to add in Settings > Agents and
-// checks them only where it can measure the result: from inside an Orca Claude
-// chat, whose own environment carries Orca's Claude agent environment.
+// checks each setting where a running agent exposes it.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import { check, childEnv, expandHome, hasCli, launch, neutralCwd } from "./common.mjs";
@@ -42,19 +41,66 @@ export const T3_OFF_CODEX = "-c plugins.t3-pstack@t3-pstack.enabled=false";
 const pathDelimiter = (platform) => (platform === "win32" ? ";" : ":");
 
 // The lines to add, as Settings > Agents names them.
-export function settingsLines({ claudeDir, t3InClaude, t3InCodex, platform = process.platform }) {
+export function settingsLines({ data, claudeDir, t3InClaude, t3InCodex, platform = process.platform }) {
   return [
     `Claude Code, Environment: CLAUDE_CODE_PLUGIN_DIRS=${claudeDir}  (join with "${pathDelimiter(platform)}" if it already holds a folder)`,
     ...(t3InClaude ? [`Claude Code, Arguments: ${T3_OFF_SETTINGS}  (t3-pstack is installed in ~/.claude)`] : []),
     `Codex, Arguments: ${ENABLE_ARGS.join(" ")}${t3InCodex ? ` ${T3_OFF_CODEX}  (t3-pstack is on in a Codex home)` : ""}`,
+    `Antigravity, Arguments: --add-dir ${join(data, "agy")}`,
+    `OpenCode and OpenCode 2, Environment: OPENCODE_CONFIG=${join(data, "opencode.json")}`,
   ];
+}
+
+function samePath(path, target, home) {
+  if (!path) return false;
+  const expanded = expandHome(path, home);
+  return expanded === target || (existsSync(expanded) && existsSync(target) && realpathSync(expanded) === realpathSync(target));
+}
+
+// Orca has no settings CLI. On Linux an agy chat can inspect the arguments
+// of its own ACP process. Never include a command line in doctor output.
+function agyArgs() {
+  if (process.platform !== "linux") return;
+  try {
+    let pid = process.ppid;
+    while (pid > 1) {
+      const status = readFileSync(`/proc/${pid}/status`, "utf8");
+      if (/^Name:\s+agy$/m.test(status)) return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+      pid = Number(status.match(/^PPid:\s+(\d+)/m)?.[1]);
+    }
+  } catch {
+    // The parent exited or this session cannot inspect it.
+  }
+}
+
+export function sessionChecks({ env, claudeDir, home, data, platform = process.platform }) {
+  const checks = claudeChecks({ env, claudeDir, home, platform });
+  const orca = env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY;
+  if (!orca && env.CLAUDE_CODE_PLUGIN_DIRS?.split(pathDelimiter(platform)).some((p) => samePath(p, claudeDir, home))) {
+    checks.push(check("standalone", false, "CLAUDE_CODE_PLUGIN_DIRS loads orca-pstack", "remove the plugin from the shell environment"));
+  }
+  const overlay = join(data, "opencode.json");
+  const inOpenCode = orca && env.OPENCODE_CLIENT === "acp";
+  if (inOpenCode || env.OPENCODE_CONFIG) {
+    const matches = samePath(env.OPENCODE_CONFIG, overlay, home);
+    const ok = Boolean(orca && matches);
+    const fix = !orca && matches ? "remove OPENCODE_CONFIG from the shell environment" : `keep existing options in OpenCode's normal config and set OPENCODE_CONFIG=${overlay} only in Orca`;
+    checks.push(check("OpenCode environment", ok, ok ? overlay : "OPENCODE_CONFIG is missing, in use or set outside Orca", fix));
+  } else {
+    checks.push(check("OpenCode environment", false, "not checked here", "run doctor in an Orca OpenCode chat", true));
+  }
+  const dir = join(data, "agy");
+  const args = orca ? agyArgs() : undefined;
+  const found = args?.some((arg, i) => (arg === "--add-dir" && args[i + 1] === dir) || arg === `--add-dir=${dir}`);
+  checks.push(check("Antigravity arguments", !!found, found ? dir : args ? "missing extra directory" : "not checked here", `check --add-dir ${dir} in Orca's Antigravity arguments`, !args));
+  return checks;
 }
 
 // From an Orca Claude chat, its environment shows Orca's Claude agent
 // environment. Anywhere else the check can only say where to run it. Claude
 // Code expands a leading ~ in each folder of CLAUDE_CODE_PLUGIN_DIRS, and Orca
 // may leave one after a separator as pasted, so the check expands it too.
-export function sessionChecks({ env, claudeDir, home, platform = process.platform }) {
+function claudeChecks({ env, claudeDir, home, platform = process.platform }) {
   const inOrcaClaude = Boolean(env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY) && env.CLAUDE_CODE_ENTRYPOINT === "orca";
   if (!inOrcaClaude) {
     return [

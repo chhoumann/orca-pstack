@@ -8,10 +8,8 @@
 //   Codex        the orca-pstack marketplace in each Codex home, pinned to this
 //                release's tag, with its session-start hook trusted, and off in
 //                config.toml, so Orca's Codex arguments turn it on with -c
-//   Antigravity  a copy at ~/.gemini/config/plugins/orca-pstack
-//   OpenCode     a copy at ~/.config/opencode/orca-pstack, and a plugin entry
-//                in plugins/ there that loads the skills and the session-start
-//                text only into Orca's sessions, so it needs no Orca setting
+//   Antigravity  an extra workspace with a plugin under .agents/plugins
+//   OpenCode     a package that only Orca's OPENCODE_CONFIG names
 //
 // It then prints the Orca agent settings that finish the scoping. Each step
 // converges, so a second run changes nothing. `doctor` checks the same places
@@ -25,7 +23,7 @@
 // another source gets nothing installed and no hook trusted, and doctor fails
 // it with that source.
 //
-//   npx -y github:chhoumann/orca-pstack <install|update|doctor>
+//   npx -y github:chhoumann/orca-pstack <install|update|doctor|disable|enable|status>
 //     --source <owner/repo|git URL|dir>   plugin source: the repo npx ran (the default, else chhoumann/orca-pstack), or a checkout
 //     --claude-dir <dir>                  the Claude Code copy, default ~/.local/share/orca-pstack/plugin
 //     --codex-home <dir>                  a Codex home, repeatable, default $CODEX_HOME or ~/.codex, and Orca's own
@@ -41,24 +39,25 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { doctorAntigravity, installAntigravity } from "./install/antigravity.mjs";
-import { doctorClaude, installClaude, t3PstackInClaude } from "./install/claude.mjs";
-import { doctorCodex, installCodex, t3PstackInCodex } from "./install/codex.mjs";
+import { doctorAntigravity, installAntigravity, offAntigravity, retireAntigravity } from "./install/antigravity.mjs";
+import { doctorClaude, installClaude, offClaude, t3PstackInClaude } from "./install/claude.mjs";
+import { doctorCodex, installCodex, offCodex, t3PstackInCodex } from "./install/codex.mjs";
 import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, walk } from "./install/common.mjs";
-import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
+import { doctorOpenCode, installOpenCode, offOpenCode, retireOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
+import { control, summary } from "./install/control.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
 
 const HARNESSES = {
-  claude: { name: "Claude Code", install: installClaude, doctor: doctorClaude },
-  codex: { name: "Codex", install: installCodex, doctor: doctorCodex },
-  antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity },
-  opencode: { name: "OpenCode", install: installOpenCode, doctor: doctorOpenCode },
+  claude: { name: "Claude Code", install: installClaude, doctor: doctorClaude, off: offClaude },
+  codex: { name: "Codex", install: installCodex, doctor: doctorCodex, off: offCodex },
+  antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity, off: offAntigravity, retire: retireAntigravity },
+  opencode: { name: "OpenCode", install: installOpenCode, doctor: doctorOpenCode, off: offOpenCode, retire: retireOpenCode },
 };
 
 const USAGE =
-  "usage: orca-pstack <install|update|doctor> [--source <owner/repo|git URL|dir>] [--claude-dir <dir>] " +
+  "usage: orca-pstack <install|update|doctor|disable|enable|status> [--source <owner/repo|git URL|dir>] [--claude-dir <dir>] " +
   "[--codex-home <dir>]... [--gemini-home <dir>] [--opencode-config <dir>] [--catalog <file>] [--allow-downgrade] [--json]";
 
 // What to converge on comes from the plugin this run installs: the local
@@ -103,7 +102,7 @@ export async function run(argv, env, home) {
     },
   });
   const [command] = positionals;
-  if (positionals.length !== 1 || !["install", "update", "doctor"].includes(command)) return { usage: true };
+  if (positionals.length !== 1 || !["install", "update", "doctor", "disable", "enable", "status"].includes(command)) return { usage: true };
 
   const packageRoot = fileURLToPath(new URL("..", import.meta.url));
   const origin = npxOrigin(packageRoot) ?? HOME_REPO;
@@ -117,8 +116,13 @@ export async function run(argv, env, home) {
   }
   const facts = pluginFacts(source.local ?? packageRoot);
   const trusted = new Set([parseSource(HOME_REPO, home).key, source.key]);
-  const hint = installHint(source);
+  const catalog = values.catalog ? readJson(values.catalog) : null;
+  const data = join(home, ".local/share/orca-pstack");
+  const { on, write } = control(command, data);
+  const hint = installHint(source, on ? "install" : "disable");
   const context = {
+    data,
+    write,
     source,
     trusted,
     hint,
@@ -130,7 +134,7 @@ export async function run(argv, env, home) {
     allowDowngrade: values["allow-downgrade"],
   };
   const dir = (value, fallback) => resolve(expandHome(value ?? fallback, home));
-  const claudeDir = dir(values["claude-dir"], join(home, ".local", "share", "orca-pstack", "plugin"));
+  const claudeDir = dir(values["claude-dir"], join(data, "plugin"));
   // Orca's Codex chats run on Orca's own Codex homes, after the default one.
   // A --codex-home names every home to use, so a run aimed at a throwaway
   // home leaves Orca's alone.
@@ -142,38 +146,44 @@ export async function run(argv, env, home) {
     // Orca runs OpenCode 2 as `opencode2`, and this target only copies files, so either name will do.
     { harness: "opencode", dir: dir(values["opencode-config"], join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")), bin: ["opencode", "opencode2"] },
   ];
-  const catalog = values.catalog ? readJson(values.catalog) : null;
 
-  const report = { command, version: facts.version, source: source.arg, homes: [] };
+  const report = { command, on, version: facts.version, source: source.arg, homes: [] };
   let t3InCodex = false;
   for (const target of targets) {
     const harness = HARNESSES[target.harness];
     const row = { harness: target.harness, dir: target.dir, steps: [], checks: [] };
     report.homes.push(row);
     const bins = [target.bin].flat();
-    if (!bins.some(hasCli)) {
-      row.checks.push(check("CLI", false, `${bins.join(" or ")} not found, so this was skipped`, `install ${harness.name} if Orca runs it`, true));
-      continue;
-    }
     try {
-      if (command !== "doctor") row.steps = await harness.install(target, context);
+      if (harness.retire) row.checks.push(...harness.retire(target, context, row.steps));
+      if ((on || target.harness === "codex") && !bins.some(hasCli)) {
+        const needsCodex = target.harness === "codex" && existsSync(join(target.dir, "plugins/cache/orca-pstack"));
+        row.checks.push(check("CLI", false, `${bins.join(" or ")} not found, so this was skipped`, `install ${harness.name} if Orca runs it`, !needsCodex));
+        continue;
+      }
+      if (!on) {
+        row.checks.push(...(await harness.off(target, context, row.steps)));
+        continue;
+      }
+      if (write) row.steps.push(...(await harness.install(target, context)));
       row.checks.push(...(await harness.doctor(target, context)));
       if (target.harness === "codex") t3InCodex ||= await t3PstackInCodex(target);
     } catch (err) {
       row.steps = err.steps ?? row.steps;
       // Rerunning alone repeats an error such as a config file that does not parse.
-      row.checks.push(check(command === "doctor" ? "doctor" : "install", false, err.message, `${hint} once the cause above is fixed`));
+      row.checks.push(check(write ? "install" : "doctor", false, err.message, `${hint} once the cause above is fixed`));
     }
   }
   const sheet = sheetPath(env, home);
-  report.sheet = { path: sheet, checks: doctorSheet(sheet, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired }) };
+  report.sheet = on ? doctorSheet(sheet, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired }) : { path: sheet, checks: [] };
   report.orca = {
-    settings: settingsLines({ claudeDir, t3InClaude: t3PstackInClaude(home), t3InCodex }),
-    checks: [orcaCheck(env), ...sessionChecks({ env, claudeDir, home })],
+    settings: on ? settingsLines({ data, claudeDir, t3InClaude: t3PstackInClaude(home), t3InCodex }) : [],
+    checks: on ? [orcaCheck(env), ...sessionChecks({ env, claudeDir, home, data })] : [],
   };
   const all = [...report.homes.flatMap((row) => row.checks), ...report.sheet.checks, ...report.orca.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;
   report.warnings = all.filter((c) => !c.ok && c.warn).length;
+  report.summary = summary(report);
   return { report, json: values.json };
 }
 
@@ -185,9 +195,12 @@ const URL_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)(?:([^\s/?#@"'`]*)@)?([^\s?#"'`]*)(?
 export const redact = (text) =>
   text.replace(URL_TEXT, (_, scheme, user, rest) => scheme + (user && /^ssh:/i.test(scheme) && !user.includes(":") ? `${user}@` : "") + rest);
 
-export function render({ command, version, source, homes, sheet, orca, failed, warnings }, home) {
-  const lines = [`orca-pstack ${version} from ${source}`];
+export function render({ command, on, summary, version, source, homes, sheet, orca, failed, warnings }, home) {
+  const brief = command === "status";
+  const lines = brief ? [summary] : [`orca-pstack ${version} from ${source}`, summary];
   const section = (title, steps, checks) => {
+    if (brief) checks = checks.filter((c) => !c.ok && !c.warn);
+    if (!checks.length && !steps.length) return;
     lines.push("", title);
     for (const step of steps) lines.push(`  - ${step}`);
     for (const c of checks) {
@@ -198,8 +211,12 @@ export function render({ command, version, source, homes, sheet, orca, failed, w
   for (const row of homes) section(`${HARNESSES[row.harness].name}  ${row.dir}`, row.steps, row.checks);
   section(`Model sheet  ${sheet.path}`, [], sheet.checks);
   section("Orca", [], orca.checks);
-  lines.push("", "Orca settings that scope orca-pstack to Orca (Settings > Agents):");
-  for (const line of orca.settings) lines.push(`  ${line}`);
+  if (brief) return lines.join("\n").replace(homePath(home), "~");
+  if (on) {
+    lines.push("", "Orca settings that scope orca-pstack to Orca (Settings > Agents):");
+    for (const line of orca.settings) lines.push(`  ${line}`);
+  }
+  if (command === "disable" || command === "enable") lines.push("", "Restart agent servers and open new chats.");
   const changed = homes.flatMap((row) => row.steps).length;
   const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   lines.push(

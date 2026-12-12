@@ -73,9 +73,9 @@ export const shellWord = (text) => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${t
 
 // The command that reruns this install from `source`. A GitHub source is a
 // copy of this repository, so its own installer converges on its version.
-export function installHint(source) {
-  if (source.key === github(HOME_REPO).key) return "rerun `npx -y github:chhoumann/orca-pstack install`";
-  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} install --source ${shellWord(source.arg)}\``;
+export function installHint(source, command = "install") {
+  if (source.key === github(HOME_REPO).key) return `rerun \`npx -y github:${HOME_REPO} ${command}\``;
+  return `rerun \`npx -y github:${source.repo ?? HOME_REPO} ${command} --source ${shellWord(source.arg)}\``;
 }
 
 // The source a Codex home records for a marketplace. A kind the installer
