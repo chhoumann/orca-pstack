@@ -13,6 +13,8 @@ Evidence labels, as in [COEXISTENCE.md](COEXISTENCE.md):
 - **source**: read in code, in Orca's server bundle, or in OpenCode's built-in documentation.
 - **inferred**: follows from the above.
 
+The measurements below describe the original global loader. See [the current design](#6-the-design) for the private launch setting.
+
 ## Method
 
 Every spike ran in a throwaway home, with none of the spiking worker's own markers:
@@ -166,19 +168,13 @@ One OpenCode plugin, `plugins/pstack/hooks/opencode.mjs`, carries both halves, a
 - **Skills.** On 1.x its `config` hook appends the copy's `skills` folder to `skills.paths`. On 2.x `setup` hands each skill to `ctx.skill.transform` as OpenCode 2 reads a SKILL.md.
 - **Session start.** It appends `session-start.sh opencode` (`session-start.ps1 opencode` on Windows) to each new session's system prompt, through `experimental.chat.system.transform` on 1.x and the `context` session hook on 2.x. A session with a parent, which the 1.x `task` and 2.x `subagent` tools start, gets none, as a Claude Code subagent gets no SessionStart text. The plugin reads the parent with `client.session.get` on 1.x and `ctx.session.get({ sessionID })` on 2.x, which return `parentID` for such a session on 1.19.6 and 2.5.1 (measured).
 
-Both act only in an Orca session that no T3 Code marker claims, with the gate `session-start.sh` uses, which a test keeps identical. The plugin loads in every OpenCode session from `<opencode-config>/plugins/`, as Orca's own status plugin does, so it needs no Orca setting. The `opencode` case of the hook prints the routing text with every `orca-pstack:` namespace removed, so it says "Invoke the `poteto-mode` skill" and "still enter through `poteto-mode`" (K5).
+Both act only in an Orca session that no T3 Code marker claims, with the gate `session-start.sh` uses, which a test keeps identical. The hook prints bare skill names because OpenCode has no plugin namespace.
 
-| Installer | What |
-| --- | --- |
-| Installs | A copy of the plugin at `<opencode-config>/orca-pstack` and `<opencode-config>/plugins/orca-pstack.js`, one line that re-exports the copy's plugin. The installer replaces only copies with its `.orca-pstack-install.json` record and entries in its re-export form. `<opencode-config>` is `--opencode-config`, else `$XDG_CONFIG_HOME/opencode` or `~/.config/opencode`. It installs when `opencode` or `opencode2` is on `PATH`, since Orca runs OpenCode 2 by the second name |
-| Checks | `installed`: the copy is orca-pstack's, at this version, with every skill and plugin file intact. `plugin entry`: the entry loads this copy |
-| Removes | Nothing in other folders. Uninstalling is deleting those two paths |
+Set `OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json` in each Orca OpenCode agent's Environment. Keep the normal provider settings in OpenCode's own config. If another file already uses this variable, merge the options you want in every session into the normal config. Keep any private settings private. If that would share options with other clients, use a dedicated server and resolve the conflict before switching. The installer owns the extra file and refuses to replace unknown content.
 
-It changes none of the files the owner reserves: `hooks/hooks.json`, `hooks/codex-hooks.json`, `tools/frozen-hooks.json`, and `models.json` are untouched.
+On 1.19.6 and 2.5.1, the old global loader opened `hooks/opencode.mjs` even outside Orca. Version 2 reported `No plugins found` in that case. The installer removes the exact old loader at `plugins/orca-pstack.js` and the marked copy under the OpenCode config folder. Pass `--opencode-config` if you used a custom folder.
 
-### The option not taken
-
-Orca's agent settings could scope the plugin instead, as they do for Claude Code: `OPENCODE_CONFIG=<copy>/opencode.json` in Settings > Agents > OpenCode, with the file naming `skills.paths` and the plugin. T3 Code and plain sessions would then never load orca-pstack's code. It needs a manual setting, `doctor` could check it only from inside an Orca OpenCode chat, and whether Orca passes a user's `OPENCODE_CONFIG` to `opencode acp` is unverified without changing Orca's global settings. The self-gated plugin gives the same result in every session: a plain or T3 Code session gets no skill and no text, measured. And it has a precedent in Orca's own status plugin.
+Both versions accept a file URI for a package directory. The private copy at `~/.local/share/orca-pstack/opencode` has a generated `package.json` whose `main` and `exports` point at `./hooks/opencode.mjs`. The extra config names that directory in `plugin` while enabled. While disabled it contains only `$schema`, which prevents OpenCode 1 from rewriting the file. In loopback tests both versions loaded the package only on enabled launches with the extra config.
 
 ## 7. Not checked
 

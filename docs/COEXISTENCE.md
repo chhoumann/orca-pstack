@@ -1,5 +1,7 @@
 # Running t3-pstack and orca-pstack side by side
 
+For current installs use the [Orca settings](../README.md#install-update-and-check) and t3-pstack 3.0.0 or later. Each app supplies its own private plugin paths. Orca now passes Antigravity an extra workspace and both OpenCode majors an extra config file. The earlier global installs in this study are historical.
+
 Question: can t3-pstack, in T3 Code, and orca-pstack, in Orca, both live on one Mac without interfering?
 
 Yes. Keep two plugins, and have each app load only its own plugin at launch time. Both apps already have the per-agent settings this needs, and every agent CLI involved can scope plugins per launch:
@@ -112,7 +114,7 @@ Its main benefit is no duplicate listings, and Option 3 gets the same result wit
 
 Each plugin keeps one mechanism per host, which matches pstack's own "one name per thing" writing rule. T3 needs no change except the hook gate. Orca carries all of its own scoping in Settings. Gated hooks alone, with duplicates left in place, are not enough: Codex would still carry 134 skills, and Claude would still offer `t3-pstack:poteto-mode` inside Orca.
 
-## 4. Recommendation for this Mac
+## 4. Original recommendation for this Mac
 
 | Agent CLI | T3 Code | Orca | Plain terminal |
 |---|---|---|---|

@@ -1,5 +1,7 @@
 # orca-pstack feasibility study
 
+This study predates the private Antigravity and OpenCode installs. Use the [current settings](../README.md#install-update-and-check) for setup.
+
 Goal: decide whether `t3-pstack` (pstack rewritten for T3 Code) can be ported to Orca as `chhoumann/orca-pstack`, by mapping every T3 tool it depends on against what Orca ships today.
 
 Written 2026-11-28 against:

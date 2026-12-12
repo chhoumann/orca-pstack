@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased - Load pstack only inside Orca
+
+**Upgrading requires a one-time change to Orca settings for Antigravity and OpenCode.** Proposed version **1.0.0**.
+
+1. From your home folder run `npx -y github:chhoumann/orca-pstack update`. It retires marked global copies and the old OpenCode loader. Review and move aside any unrecognized files it names, then rerun the command.
+2. In **Settings > Agents**, add `--add-dir ~/.local/share/orca-pstack/agy` to Antigravity's Arguments. Add `OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json` to Environment for each OpenCode major you use. Keep the existing Claude Code and Codex settings. Repeat on each machine that runs agents.
+3. Restart agent servers and open new chats. Until you add the settings, Antigravity and OpenCode will start without pstack in Orca.
+
+Use `npx -y github:chhoumann/orca-pstack disable`, `enable` or `status` from your home folder. Updates respect the switch. Repeat custom home flags each time. The model sheet still controls routing independently. Codex stages plugin installation in an empty home so an interrupted add cannot enable the standalone plugin.
+
 ## 0.4.0 - Safer updates and consistent model sheet handling
 
 ### Upgrading from 0.3.4 or earlier
