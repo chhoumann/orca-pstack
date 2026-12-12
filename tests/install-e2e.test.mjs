@@ -811,6 +811,29 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(failing(row(report, ".codex").checks)[0]).toStartWith(`install: ${extra} is not the ${tag} release's, so the installer trusts no hook in this plugin; `);
   });
 
+  test("offline disable removes Git registrations even without marketplace snapshots", () => {
+    const homes = [".offline", ".config/orca/codex-runtime-home/home"];
+    const options = { source: null, homes };
+    expect(installer("enable", { ...options, homes: [homes[0]] }).status).toBe(0);
+    const [main, managed] = homes.map((dir) => join(home, dir));
+    mkdirSync(managed, { recursive: true });
+    symlinkSync(join(main, "plugins"), join(managed, "plugins"));
+    cpSync(join(main, "config.toml"), join(managed, "config.toml"));
+    rmSync(join(main, ".tmp"), { recursive: true });
+    const config = process.env.GIT_CONFIG_GLOBAL;
+    try {
+      const offline = join(root, "offline");
+      writeFileSync(offline, `[url "file://${root}/gone"]\n\tinsteadOf = https://github.com/${HOME_REPO}.git\n`);
+      process.env.GIT_CONFIG_GLOBAL = offline;
+      const result = installer("disable", options);
+      for (const dir of homes) expect(marketplace(dir), "offline disable left a Git registration in " + dir).toBeUndefined();
+      expect(result.status).toBe(0);
+    } finally {
+      process.env.GIT_CONFIG_GLOBAL = config;
+      expect(installer("enable", options).status).toBe(0);
+    }
+  });
+
   test("a Git marketplace refresh cannot restore a disabled plugin", async () => {
     const options = { source: null, homes: [".codex-switch"] };
     expect(installer("install", options).status).toBe(0);
@@ -998,6 +1021,58 @@ if [ "$1 $2" = "plugin add" ]; then exit 1; fi
 `, { mode: 0o755 });
     expect(installer("install").status).toBe(1);
     expect(sh("codex", ["plugin", "list"]), "interrupted install left the standalone plugin enabled").not.toContain("installed, enabled");
+  });
+});
+
+describe.skipIf(!enabled)("Codex emergency disable", () => {
+  isolate([".codex"]);
+  test.each(["missing marketplace", "deleted source", "bare disable", "blocked data path"])("%s cannot leave Codex active", async (damage) => {
+    const dir = join(home, damage);
+    const source = pluginCopy(join(root, damage + "-source"));
+    const options = { source, homes: [damage] };
+    expect(installer("enable", options).status).toBe(0);
+    if (damage === "missing marketplace") edit(join(dir, "config.toml"), /^\[marketplaces\.orca-pstack\]\n[^[]*/m, "");
+    if (damage === "deleted source") rmSync(source, { recursive: true });
+    if (damage === "bare disable") options.source = null;
+    if (damage === "blocked data path") {
+      const data = join(home, ".local/share/orca-pstack");
+      mkdirSync(join(home, ".local/share"), { recursive: true });
+      rmSync(data, { force: true, recursive: true });
+      writeFileSync(data, "unrelated");
+    }
+    const result = installer("disable", options);
+    const server = await AppServer.start({ dir, bin: "codex" }, ENABLE_ARGS);
+    try {
+      const skills = (await server.request("skills/list", { cwds: [root] })).data.flatMap((e) => e.skills);
+      expect(skills.some((s) => s.name.startsWith("orca-pstack:")), "Orca still loads Codex skills after " + damage).toBe(false);
+      const hooks = (await server.request("hooks/list", {})).data.flatMap((e) => e.hooks);
+      expect(hooks.some((h) => h.pluginId === PLUGIN_ID)).toBe(false);
+    } finally {
+      server.close();
+    }
+    expect(result.status).toBe(damage === "blocked data path" ? 1 : 0);
+  });
+});
+
+describe.skipIf(!enabled)("Codex cache and status", () => {
+  isolate([".codex"]);
+  test("install replaces a dangling cache link", () => {
+    const parent = join(home, ".codex/plugins/cache/orca-pstack");
+    mkdirSync(parent, { recursive: true });
+    symlinkSync(join(root, "gone"), join(parent, "orca-pstack"));
+    expect(installer("install").status, "a missing link target is not a cache").toBe(0);
+    expect(sh("codex", ["plugin", "list"])).toContain("installed, disabled");
+  });
+
+  test("a different skill with the same name is checked", () => {
+    for (const cli of ["claude", "agy", "opencode"]) writeFileSync(join(root, "bin", cli), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const skill = join(home, ".claude/skills/poteto-mode");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), "mine");
+    expect(installer("install", { homes: [".clean"] }).status).toBe(0);
+    const { report } = installer("status", { homes: [".clean"] });
+    expect(report.summary, "doctor checked the user's skill").not.toContain("unchecked");
+    expect(report.homes[0].checks.some((c) => c.name === "same-name skills" && c.warn)).toBe(true);
   });
 });
 

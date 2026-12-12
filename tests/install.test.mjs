@@ -1266,19 +1266,23 @@ describe("Orca launch settings and the installer switch", () => {
     expect(JSON.parse(readFileSync(overlay())).plugin).toHaveLength(1);
   });
 
-  test("update retires the marked global copies and exact loader even after the CLIs leave PATH", () => {
+  function legacyCopies() {
     installClaude({ dir: globalPlugin() }, context);
     const copy = join(home, ".config/opencode/orca-pstack");
     installClaude({ dir: copy }, context);
     mkdirSync(dirname(legacy()), { recursive: true });
     writeFileSync(legacy(), `export { default } from "${pathToFileURL(join(copy, "hooks/opencode.mjs")).href}";\n`);
+  }
+
+  test("update retires the marked global copies and exact loader even after the CLIs leave PATH", () => {
+    legacyCopies();
     expect(run("status", {}, []).status, "status must flag global discovery even with no CLI").toBe(1);
     expect(existsSync(globalPlugin())).toBe(true);
     expect(run("update", {}, []).status).toBe(0);
     for (const path of [globalPlugin(), legacy(), copy]) expect(existsSync(path), path).toBe(false);
   });
 
-  test("disable and update leave empty launch paths, enable restores the skills, and the sheet is independent", () => {
+  test("disable and update leave inactive launch paths, enable restores the skills, and the sheet is independent", () => {
     const sheet = join(home, ".config/orca-pstack/models.md");
     mkdirSync(dirname(sheet), { recursive: true });
     writeFileSync(sheet, "session hook: off\n");
@@ -1287,7 +1291,7 @@ describe("Orca launch settings and the installer switch", () => {
       const result = run(verb);
       expect(result.status, verb + " keeps Orca off").toBe(0);
       expect(result.stdout).toContain("Orca off");
-      expect(readdirSync(join(data(), "plugin"))).toEqual([]);
+      expect(readdirSync(join(data(), "plugin")), "0.4.0 must recognize the disabled slot").toEqual([".orca-pstack-install.json"]);
       expect(existsSync(join(data(), "agy/.agents/plugins/orca-pstack"))).toBe(false);
       expect(JSON.parse(readFileSync(overlay())).plugin).toBeUndefined();
       expect(readFileSync(sheet, "utf8")).toBe("session hook: off\n");
@@ -1308,9 +1312,6 @@ describe("Orca launch settings and the installer switch", () => {
     expect(run("status", {}, []).status, "partial disable is incomplete").toBe(1);
     expect(run("disable", {}, []).status).toBe(0);
     expect(run("status").status).toBe(0);
-    writeFileSync(join(data(), "off"), "mine");
-    expect(run("enable").status).not.toBe(0);
-    expect(readFileSync(join(data(), "off"), "utf8")).toBe("mine");
   });
 
   test("foreign loaders, global copies and overlays are reported and left alone", () => {
@@ -1323,6 +1324,126 @@ describe("Orca launch settings and the installer switch", () => {
       expect(existsSync(globalPlugin())).toBe(true);
       for (const path of [legacy(), overlay()]) expect(readFileSync(path, "utf8")).toBe("mine");
     }
+  });
+
+  test("disable ignores extra files in the Antigravity workspace and preserves them", () => {
+    run("install");
+    const dir = join(data(), "agy");
+    writeFileSync(join(dir, ".DS_Store"), "metadata");
+    const result = run("disable");
+    expect(existsSync(join(dir, ".agents/plugins/orca-pstack")), "agy still loads its extra plugin").toBe(false);
+    expect(readFileSync(join(dir, ".DS_Store"), "utf8")).toBe("metadata");
+    expect(result.status).toBe(0);
+    expect(run("enable").status).toBe(0);
+  });
+
+  test("the switch edits only pstack's entry in a changed OpenCode config", () => {
+    run("install");
+    const config = () => JSON.parse(readFileSync(overlay()));
+    const ours = config().plugin[0];
+    writeFileSync(overlay(), JSON.stringify({ ...config(), theme: "system", plugin: ["other", ours] }));
+    const result = run("disable");
+    expect(config().plugin, "OpenCode still imports pstack").toEqual(["other"]);
+    expect(config().theme).toBe("system");
+    expect(result.status).toBe(0);
+    expect(run("enable").status).toBe(0);
+    expect(config()).toMatchObject({ theme: "system", plugin: ["other", ours] });
+  });
+
+  test("a linked data directory works through the switch", () => {
+    run("install");
+    const actual = join(home, "dotfiles");
+    renameSync(data(), actual);
+    symlinkSync(actual, data());
+    expect(run("disable").status, "a data link must not block disable").toBe(0);
+    expect(existsSync(join(actual, "plugin/skills"))).toBe(false);
+    expect(run("enable").status).toBe(0);
+    expect(lstatSync(data()).isSymbolicLink()).toBe(true);
+  });
+
+  test("a marker written with a newline still disables every target", () => {
+    run("install");
+    writeFileSync(join(data(), "off"), "\n");
+    expect(run("disable").status, "off is a presence marker").toBe(0);
+    expect(existsSync(join(data(), "plugin/skills"))).toBe(false);
+    expect(run("status").stdout).toContain("Orca off");
+    expect(run("enable").status).toBe(0);
+  });
+
+  test("disable leaves unused targets absent, and a missing overlay is already off", () => {
+    run("disable", {}, []);
+    expect(readdirSync(data()), "unused targets need no plugin folders or overlay").toEqual(["off"]);
+    expect(run("status", {}, []).status).toBe(0);
+  });
+
+  test("a clean Codex uninstall leaves an empty marketplace parent, not an installed plugin", () => {
+    mkdirSync(join(home, ".codex/plugins/cache/orca-pstack"), { recursive: true });
+    expect(run("disable").status, "an empty cache parent does not require Codex").toBe(0);
+    for (const verb of ["status", "doctor"]) expect(run(verb).status).toBe(0);
+    mkdirSync(join(home, ".codex/plugins/cache/orca-pstack/orca-pstack"));
+    expect(run("status").status).toBe(1);
+  });
+
+  test("doctor does not mistake a disabled Claude folder for a foreign plugin", () => {
+    run("install");
+    run("disable");
+    run("enable", {}, []);
+    const result = run("doctor");
+    expect(result.stdout, "the installer created the disabled slot").not.toContain("is not an orca-pstack copy");
+    expect(result.status).toBe(1);
+    expect(run("install").status).toBe(0);
+  });
+
+  test("update tells users which settings restore the two retired global plugins", () => {
+    legacyCopies();
+    const result = run("update");
+    expect(result.stdout, "an upgrade removes two working integrations").toContain("Antigravity and OpenCode have no pstack in Orca until");
+    expect(result.stdout).toContain("--add-dir ~/.local/share/orca-pstack/agy");
+    expect(result.stdout).toContain("OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json");
+    expect(result.stdout).not.toContain("Every check passes");
+  });
+
+  test("doctor names both legacy OpenCode paths in one pass", () => {
+    legacyCopies();
+    const out = run("doctor").stdout;
+    expect(out).toContain("~/.config/opencode/plugins/orca-pstack.js");
+    expect(out, "report the old copy too").toContain("~/.config/opencode/orca-pstack still present");
+  });
+
+  test("migration never deletes a global Antigravity copy through a linked plugins directory", () => {
+    const outside = join(home, "outside");
+    mkdirSync(dirname(dirname(globalPlugin())), { recursive: true });
+    installClaude({ dir: join(outside, "orca-pstack") }, context);
+    symlinkSync(outside, dirname(globalPlugin()));
+    const result = run("update");
+    expect(existsSync(join(outside, "orca-pstack")), "the link target belongs to another profile").toBe(true);
+    expect(result.status).toBe(1);
+  });
+
+  test("doctor accepts the Claude plugin directory with a trailing slash", () => {
+    run("install");
+    const chat = { ORCA_AGENT_SESSION_ID: "test", CLAUDE_CODE_ENTRYPOINT: "orca", CLAUDE_CODE_PLUGIN_DIRS: join(data(), "plugin") + "/" };
+    expect(run("doctor", chat).status, "Claude loads the same folder with a slash").toBe(0);
+  });
+
+  test("doctor flags OpenCode exports in Claude", () => {
+    run("install");
+    const chat = { ORCA_AGENT_SESSION_ID: "test", CLAUDE_CODE_ENTRYPOINT: "orca", CLAUDE_CODE_PLUGIN_DIRS: join(data(), "plugin") };
+    expect(run("doctor", { ...chat, OPENCODE_CONFIG: overlay() }).status, "OpenCode config leaked into Claude").toBe(1);
+  });
+
+  test.skipIf(process.platform !== "linux")("doctor checks only its own agy launch and accepts a trailing slash", () => {
+    run("install");
+    const agy = join(home, "agy");
+    symlinkSync("/bin/sh", agy);
+    const doctor = (env, args = []) => spawnSync(agy, ["-c", '"$NODE" "$CLI" doctor --source "$SOURCE"; exit $?', "acp", ...args], {
+      env: { HOME: home, PATH: fakeBin(join(home, "clients"), "agy"), NODE: process.execPath, CLI: cli, SOURCE: root, ORCA_AGENT_SESSION_ID: "test", ...env },
+      encoding: "utf8",
+    });
+    const chat = { ANTIGRAVITY_CONVERSATION_ID: "fixture" };
+    expect(doctor(chat).status).toBe(1);
+    expect(doctor(chat, ["--add-dir", join(data(), "agy") + "/"]).status, "agy accepts a trailing slash").toBe(0);
+    expect(doctor({ OPENCODE_CLIENT: "acp", OPENCODE_CONFIG: overlay() }).status).toBe(0);
   });
 
   test("doctor flags shell exports and existing OpenCode config without printing its value", () => {
