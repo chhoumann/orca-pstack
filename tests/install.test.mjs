@@ -632,6 +632,14 @@ describe("model sheet", () => {
     expect(doctorSheet(join(home, "none.md"), opts)).toEqual([{ name: "model sheet", ok: true, detail: "none, so every role runs on its default" }]);
   });
 
+  // Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark.
+  test("a sheet in UTF-16 LE after a byte-order mark passes as its text", () => {
+    writeFileSync(join(home, "models.md"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("# defaults: 1\r\nbug-fix: codex/gpt-6.2-sol effort=high\r\n", "utf16le")]));
+    expect(doctorSheet(join(home, "models.md"), opts)).toEqual([
+      { name: "model sheet", ok: true, detail: "every line parses (no --catalog, so entries were not checked against this machine)" },
+    ]);
+  });
+
   test("a T3 entry fails naming the line", () => {
     writeFileSync(join(home, "models.md"), "bug-fix: claudeAgent/claude-opus-5-5 effort=xhigh\n");
     const [c] = doctorSheet(join(home, "models.md"), opts);

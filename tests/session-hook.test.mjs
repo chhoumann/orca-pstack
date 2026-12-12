@@ -101,9 +101,8 @@ const T3_MARKERS = [
   ["a T3 Antigravity profile as GEMINI_HOME", { GEMINI_HOME: "/Users/x/.t3/userdata/providers/antigravity/ac0a3dfd" }],
 ];
 
-// A sheet whose role line needs escaping in a JSON reply.
-const ROLE_SHEET = '# defaults: 1\n# a comment\nbug-fix: "a\\b"\tcafé 中文\nsession hook: on\n';
-const ROLE_LINES = ["# defaults: 1", 'bug-fix: "a\\b"\tcafé 中文'];
+const ROLE_SHEET = "# defaults: 1\n# a comment\nbug-fix: codex/gpt-6.2-sol effort=high\nsession hook: on\n";
+const ROLE_LINES = ["# defaults: 1", "bug-fix: codex/gpt-6.2-sol effort=high"];
 
 describe.each([...Object.keys(COMMANDS), ...Object.keys(OPENCODE_MAJORS)])("%s", (runtime) => {
   test("an Orca chat gets the routing text", () => {
@@ -150,7 +149,7 @@ describe("the machine's sheet", () => {
   });
 
   test("an off sheet keeps a JSON runtime's reply valid", () => {
-    expect(runHook("antigravity", ORCA_CHAT, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("{}\n");
+    expect(runHook("antigravity", ORCA_CHAT, { sheet: "bug-fix: codex/gpt-6.2-sol effort=high\nsession hook: off\n" }).stdout).toBe("{}\n");
   });
 });
 
@@ -217,7 +216,7 @@ describe("OpenCode's plugin", () => {
   });
 
   test.each([1, 2])("on OpenCode %i, an off sheet silences the text and keeps the skills", (major) => {
-    writeSheet(files.sheetPath, "bug-fix: configured-model\nsession hook: off\n");
+    writeSheet(files.sheetPath, "bug-fix: codex/gpt-6.2-sol effort=high\nsession hook: off\n");
     const result = run(major, ORCA_CHAT);
     expect(result.systems).toEqual([[]]);
     expect(loaded(major, result).sort()).toEqual(expected(major));
@@ -234,12 +233,12 @@ describe("OpenCode's plugin", () => {
 
   // OpenCode rebuilds the system prompt for every request.
   test.each([1, 2])("on OpenCode %i, a session keeps the text it started with, and a new session reads the sheet again", (major) => {
-    const steps = [{ session: "ses_1" }, { sheet: "bug-fix: configured-model\n" }, { session: "ses_1" }, { session: "ses_2" }];
+    const steps = [{ session: "ses_1" }, { sheet: "bug-fix: codex/gpt-6.2-sol effort=high\n" }, { session: "ses_1" }, { session: "ses_2" }];
     const { systems } = run(major, ORCA_CHAT, { steps });
     expect(systems.map((texts) => texts.map((text) => naming(text, files.sheetPath)))).toEqual([
       [spoken("opencode")],
       [spoken("opencode")],
-      [spoken("opencode", withSheet(context, ["bug-fix: configured-model"]))],
+      [spoken("opencode", withSheet(context, ["bug-fix: codex/gpt-6.2-sol effort=high"]))],
     ]);
   });
 

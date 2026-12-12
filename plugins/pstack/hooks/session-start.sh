@@ -77,12 +77,22 @@ fi
 
 # The sheet's role lines follow the context, with its defaults and budget, so
 # a chat has each role's agent and model before it starts its first worker.
-# Other comments, blank lines, and the `session hook:` line stay out, and a
-# sheet with no role line adds nothing.
+# A line shows only when orca-sheet.mjs reads it as a pstack role's entries,
+# so no other text in the sheet reaches the chat's context: not a retired
+# role, a line the checker refuses, other comments, or the `session hook:`
+# line. session-start.ps1 has the same patterns. A sheet with no role line
+# adds nothing.
 sheet_lines() {
-  printf '%s\n' "$normalized" | sheet=$sheet awk '
-    /^# (defaults|budget):/ { lines = lines $0 "\n" }
-    !/^(#|session hook:|[ \t]*$)/ { lines = lines $0 "\n"; roles++ }
+  printf '%s\n' "$normalized" | sheet=$sheet LC_ALL=C awk '
+    BEGIN {
+      id = "[A-Za-z0-9][A-Za-z0-9._@:-]*"
+      entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/" id "(/" id ")*([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
+      role = "^(feature, refactoring|bug-fix|perf-issue|hillclimb|judgment and prose|arena runners|arena cross-judge pool|swarm workers|interrogate reviewers): " entry "([ \t]*,[ \t]*" entry ")*$"
+      # Antigravity takes the level in the model ID, never as effort=.
+      agy_effort = "(: |,)[ \t]*antigravity/[^,]*[ \t]effort="
+    }
+    /^# defaults: [0-9]+$/ || /^# budget: (large [(]xhigh[)]|medium [(]high[)]|small [(]medium[)])$/ { lines = lines $0 "\n" }
+    $0 ~ role && $0 !~ agy_effort { lines = lines $0 "\n"; roles++ }
     END { if (roles) printf "\nModel sheet (%s):\n%s", ENVIRON["sheet"], lines }'
 }
 

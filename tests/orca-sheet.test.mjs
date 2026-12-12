@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import { detect, parseInstalled, parseOrcaModels } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
 import * as orcaSheet from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
-import { checkSheet, family, parseEntry, parseSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { checkSheet, family, parseEntry, parseSheet, readSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { sheetCases } from "./session-hook-sheets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const models = JSON.parse(readFileSync(join(root, "plugins/pstack/models.json"), "utf8"));
@@ -41,6 +42,12 @@ describe("parseEntry", () => {
     expect(() => parseEntry("codex/gpt-6.2-sol effort=max")).toThrow("no role runs above xhigh");
     expect(() => parseEntry("antigravity/gemini-4-neon effort=xhigh")).toThrow("takes the level in the model ID");
     expect(() => parseEntry("auto effort=high")).toThrow("takes no options");
+  });
+
+  // fanout passes the model ID to worker-start as the value after --model.
+  test("a model ID part that starts with a dash is no model ID, so it never reaches worker-start as a flag", () => {
+    expect(() => parseEntry("claude/--worktree")).toThrow("does not start with <agentId>/<modelId>");
+    expect(() => parseEntry("pi/anthropic/-x")).toThrow("does not start with <agentId>/<modelId>");
   });
 
   test("worker-start flags carry --effort only when the entry has one, and inherit runs on --self", () => {
@@ -78,6 +85,11 @@ describe("checkSheet", () => {
     expect(checkSheet(parseSheet("bug-fix: grok/grok-4.7 effort=high\n"), opts(CATALOG))).toEqual([]);
   });
 
+  test("the same target twice is a duplicate however the entries are spaced", () => {
+    const sheet = "arena runners: claude/claude-opus-5-5 effort=high, claude/claude-opus-5-5  effort=high, antigravity/gemini-4-neon-xhigh\n";
+    expect(checkSheet(parseSheet(sheet), opts(CATALOG))).toEqual(["arena runners: lists the same target twice"]);
+  });
+
   test("a panel needs two families, and one family twice is still one", () => {
     const problems = checkSheet(parseSheet("arena runners: claude/claude-opus-5-5 effort=high, claude/claude-opus-5-5 effort=low\n"), opts(CATALOG));
     expect(problems.some((p) => p.includes("a panel needs at least two model families"))).toBe(true);
@@ -102,14 +114,38 @@ describe("checkSheet", () => {
     expect(() => roleEntries(null, models, "feature")).toThrow('"feature" is not a pstack role; the roles are "feature, refactoring", "bug-fix",');
   });
 
-  // The checker names a line that is not `<role>: <value>`; until the user
-  // fixes it, every role still resolves from the lines that parse.
-  test("a line that does not parse is no role's line", () => {
-    const sheet = "Feature, refactoring: claude/claude-opus-5-5\nbug-fix:claude/claude-opus-5-5\nswarm workers: codex/gpt-6.2-sol effort=high\n";
-    const resolve = (role) => roleEntries(sheet, models, role).map((e) => e.text);
-    expect(() => resolve("swarm workers")).not.toThrow();
-    expect(resolve("swarm workers")).toEqual(["codex/gpt-6.2-sol effort=high"]);
-    expect(resolve("feature, refactoring")).toEqual([models.tiers.default]);
+  // A line the checker cannot read may be the one the user meant for any role,
+  // so the default would run a model they did not choose. One bad line used to
+  // stop every role with a TypeError (#28); now it stops them naming the line.
+  test("a sheet the checker refuses resolves no role, and the error names each problem", () => {
+    const sheet = "Feature, refactoring: codex/gpt-6.2-sol\nbug-fix: codex/gpt-6.2-sol effort=high \nswarm workers: codex/gpt-6.2-sol effort=high\n";
+    for (const role of ["feature, refactoring", "bug-fix", "swarm workers"]) {
+      expect(() => roleEntries(sheet, models, role)).toThrow('line 1: not a "<role>: <value>" line');
+      expect(() => roleEntries(sheet, models, role)).toThrow('line 2: not a "<role>: <value>" line');
+    }
+    expect(() => roleEntries("bug-fix: codex/gpt-6.2-sol\nhillclimb: claude/--x\n", models, "bug-fix")).toThrow("hillclimb:");
+  });
+
+  test("a retired role's line leaves the sheet's other lines in force", () => {
+    const sheet = `${models.retired[0]}: claude/claude-opus-5-5\nbug-fix: codex/gpt-6.2-sol effort=high\n`;
+    expect(roleEntries(sheet, models, "bug-fix").map((e) => e.text)).toEqual(["codex/gpt-6.2-sol effort=high"]);
+  });
+
+  // Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark, and
+  // the session-start hooks read such a sheet.
+  test("a sheet in UTF-16 LE after a byte-order mark reads as its text", () => {
+    const dir = mkdtempSync(join(tmpdir(), "orca-sheet-"));
+    try {
+      const text = "# defaults: 1\r\nbug-fix: codex/gpt-6.2-sol effort=high\r\n";
+      writeFileSync(join(dir, "utf16.md"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]));
+      writeFileSync(join(dir, "utf8.md"), `\uFEFF${text}`);
+      for (const file of ["utf16.md", "utf8.md"]) {
+        expect(readSheet(join(dir, file))).toBe(text);
+        expect(roleEntries(readSheet(join(dir, file)), models, "bug-fix").map((e) => e.text)).toEqual(["codex/gpt-6.2-sol effort=high"]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("the sheet lives at one path per machine", () => {
@@ -149,6 +185,35 @@ describe("a model the agent's own list leaves out", () => {
   });
 });
 
+// The session-start hooks show the chat a sheet's role lines by patterns of
+// their own, in sh and PowerShell, and tests/session-hook*.test.mjs hold each
+// hook to these cases. The parser must take exactly the same lines, so the
+// chat never reads a line fanout would not run, and never misses one it would.
+describe("the hooks' sheet cases", () => {
+  const keys = new Set(models.roles.flatMap((r) => [r.role, r.alias].filter(Boolean)));
+  const parses = (text) => {
+    try {
+      parseEntry(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const cases = sheetCases.filter((c) => !c.off && (typeof c.sheet === "string" || Buffer.isBuffer(c.sheet)));
+  test.each(cases.map((c) => [c.name, c]))("%s: the parser takes exactly the role lines the hooks show", (_, { sheet, shown }) => {
+    const dir = mkdtempSync(join(tmpdir(), "orca-sheet-"));
+    try {
+      writeFileSync(join(dir, "models.md"), sheet);
+      const taken = parseSheet(readSheet(join(dir, "models.md")))
+        .filter((l) => keys.has(l.key) && l.value.split(",").every(parses))
+        .map((l) => `${l.key}: ${l.value}`);
+      expect(taken).toEqual(shown.filter((line) => !line.startsWith("#")));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("orca-sheet.mjs CLI", () => {
   test("exits 0 on a good sheet, 0 with a warning for a model Claude Code's list leaves out, and 1 naming each problem", () => {
     const dir = mkdtempSync(join(tmpdir(), "orca-sheet-"));
@@ -166,6 +231,10 @@ describe("orca-sheet.mjs CLI", () => {
       const unlisted = spawnSync("node", [script, join(dir, "unlisted.md"), join(dir, "catalog.json")], { encoding: "utf8" });
       expect(unlisted.status).toBe(0);
       expect(unlisted.stdout).toContain(`warning: bug-fix: claude/claude-opus-9: Claude Code's model list does not name "claude-opus-9"`);
+      writeFileSync(join(dir, "utf16.md"), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("bug-fix: claude/claude-opus-5-5 effort=high\r\n", "utf16le")]));
+      const utf16 = spawnSync("node", [script, join(dir, "utf16.md"), join(dir, "catalog.json")], { encoding: "utf8" });
+      expect(utf16.stdout).toBe("ok: every role line parses and dispatches on this Orca\n");
+      expect(utf16.status).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -96,7 +96,7 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   });
 
   test("Antigravity's reply carries the sheet's role lines in its one JSON string", () => {
-    const shown = ['bug-fix: "a\\b"\tcafé 中文'];
+    const shown = ["bug-fix: codex/gpt-6.2-sol effort=high"];
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\n` }).stdout).toBe(json(withSheet(context, shown)));
     expect(runHook("antigravity", ORCA, { sheet: `${shown[0]}\nsession hook: off\n` }).stdout).toBe("{}\n");
   });
@@ -104,7 +104,7 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   test("OpenCode's runtime prints plain text, with each skill named bare", () => {
     expect(runHook("opencode", ORCA).stdout).toBe(openCodeContext);
     expect(runHook("opencode", {}).stdout).toBe("");
-    expect(runHook("opencode", ORCA, { sheet: "bug-fix: configured-model\nsession hook: off\n" }).stdout).toBe("");
+    expect(runHook("opencode", ORCA, { sheet: "bug-fix: codex/gpt-6.2-sol effort=high\nsession hook: off\n" }).stdout).toBe("");
   });
 
   // hooks/opencode.mjs runs the PowerShell hook on Windows, where `sh` is missing.
@@ -138,8 +138,8 @@ describe.skipIf(!powershell)("session-start.ps1 under PowerShell", () => {
   });
 
   test("outside Orca a sheet with role lines adds nothing", () => {
-    expect(runHook("codex", {}, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
-    expect(runHook("codex", { ...ORCA, T3CODE_THREAD_ID: "t" }, { sheet: "bug-fix: configured-model\n" }).stdout).toBe("");
+    expect(runHook("codex", {}, { sheet: "bug-fix: codex/gpt-6.2-sol effort=high\n" }).stdout).toBe("");
+    expect(runHook("codex", { ...ORCA, T3CODE_THREAD_ID: "t" }, { sheet: "bug-fix: codex/gpt-6.2-sol effort=high\n" }).stdout).toBe("");
   });
 });
 

@@ -34,11 +34,11 @@ function repo() {
 
 // With `out`, fanout's stdout goes to that file, which the fake orca can read
 // while fanout runs.
-function run(args, { cwd = dir, sheet, env = {}, out } = {}) {
+function run(args, { cwd = dir, sheet = "", env = {}, out } = {}) {
   const sheetFile = join(dir, "models.md");
-  if (sheet !== undefined) writeFileSync(sheetFile, sheet);
+  writeFileSync(sheetFile, sheet);
   const fd = out && openSync(out, "w");
-  const r = spawnSync(fanout, [...args, ...(args[0] === "start" ? ["--sheet", sheetFile] : [])], {
+  const r = spawnSync(fanout, [...args, ...(args[0] === "start" && !args.includes("--sheet") ? ["--sheet", sheetFile] : [])], {
     cwd,
     encoding: "utf8",
     env: { ...process.env, ORCA_CLI_COMMAND: fake, FAKE_ORCA_DIR: dir, FAKE_ORCA_OUT: out, GIT_CONFIG_GLOBAL: "/dev/null", ...env },
@@ -95,6 +95,32 @@ describe("start", () => {
   test("the sheet's line overrides the role's default", () => {
     run(["start", "--role", "swarm workers", "--spec", spec("a.md")], { sheet: "swarm workers: codex/gpt-6.2-sol effort=medium\n" });
     expect(starts()[0]).toContain("gpt-6.2-sol");
+  });
+
+  // The session-start hooks read this sheet too, so the chat sees the line it names.
+  test("a sheet in UTF-16 LE, as Windows PowerShell 5.1 writes it, selects its line", () => {
+    const sheet = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("bug-fix: codex/gpt-6.2-sol effort=high\r\n", "utf16le")]);
+    const r = run(["start", "--role", "bug-fix", "--spec", spec("a.md")], { sheet });
+    expect(r.status).toBe(0);
+    const c = starts()[0];
+    expect(c.slice(c.indexOf("--agent"), c.indexOf("--json"))).toEqual(["--agent", "codex", "--model", "gpt-6.2-sol", "--effort", "high"]);
+  });
+
+  // A role whose line does not parse ran on its default while the chat read the
+  // user's line from the session-start hook.
+  test("a sheet line that does not parse stops the start before any call, naming the line", () => {
+    const r = run(["start", "--role", "bug-fix", "--spec", spec("a.md")], { sheet: "bug-fix: codex/gpt-6.2-sol effort=high \n" });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('line 1: not a "<role>: <value>" line');
+    expect(r.lines).toEqual([]);
+    expect(calls()).toEqual([]);
+  });
+
+  test("a --sheet that names no file stops the start before any call", () => {
+    const r = run(["start", "--role", "bug-fix", "--sheet", join(dir, "missing.md"), "--spec", spec("a.md")]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("missing.md");
+    expect(calls()).toEqual([]);
   });
 
   test("an explicit --run joins it and creates no Run", () => {
