@@ -23,9 +23,9 @@
 // marketplace, and for a Git one the release's tag, which the installer
 // fetches itself, outside every Codex home.
 import { spawn } from "node:child_process";
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { hookDigest, PLUGIN } from "../plugin.mjs";
 import {
@@ -63,9 +63,10 @@ async function configured(server) {
 }
 
 // Off in config.toml, so plain Codex and T3 Code never load it.
-async function turnOff(server) {
+async function turnOff(server, trusted) {
   const { user, enabled } = await configured(server);
   if (enabled === false) return [];
+  if (!trustedOnly(marketplaceSources(user.config), trusted)) throw new Error("unverified Codex marketplace");
   await server.request("config/value/write", {
     keyPath: "plugins",
     mergeStrategy: "upsert",
@@ -80,15 +81,15 @@ export const t3PstackInCodex = (home) => existsSync(home.dir) && withServer(home
 
 // A JSON-RPC client over `codex app-server` stdio.
 export class AppServer {
-  static async start(home) {
-    const server = new AppServer(home);
+  static async start(home, args = []) {
+    const server = new AppServer(home, args);
     await server.request("initialize", { clientInfo: { name: "orca-pstack-installer", version: "1" } });
     server.proc.stdin.write(JSON.stringify({ method: "initialized" }) + "\n");
     return server;
   }
 
-  constructor(home) {
-    const run = launch(home.bin, [...ENABLE_ARGS, "app-server"]);
+  constructor(home, args) {
+    const run = launch(home.bin, [...args, "app-server"]);
     this.proc = spawn(run.file, run.args, {
       ...run.options,
       cwd: neutralCwd(),
@@ -152,8 +153,8 @@ export class AppServer {
   }
 }
 
-async function withServer(home, use) {
-  const server = await AppServer.start(home);
+async function withServer(home, use, args = []) {
+  const server = await AppServer.start(home, args);
   try {
     return await use(server);
   } finally {
@@ -163,7 +164,7 @@ async function withServer(home, use) {
 
 // Codex keeps one cache directory per installed version and removes the old
 // one when it installs another.
-const cacheDir = (dir) => join(dir, "plugins/cache", MARKETPLACE, PLUGIN_ID.split("@")[0]);
+export const cacheDir = (dir) => join(dir, "plugins/cache", MARKETPLACE, PLUGIN_ID.split("@")[0]);
 function installedVersions(dir) {
   const cache = cacheDir(dir);
   return existsSync(cache) ? readdirSync(cache).filter((name) => !name.startsWith(".")) : [];
@@ -272,6 +273,27 @@ function releaseTree(marketplace, tag, pluginRoot) {
   return fetched.trees.get(key);
 }
 
+// Codex always enables a plugin it adds. Stage on the cache filesystem so
+// even an interrupted add cannot enable the user's standalone sessions.
+function stage(home, tag, release) {
+  const cache = cacheDir(home.dir);
+  mkdirSync(dirname(cache), { recursive: true });
+  const dir = mkdtempSync(join(dirname(cache), ".install-"));
+  const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: dir });
+  try {
+    plugin("marketplace", "add", dirname(dirname(release)));
+    plugin("add", PLUGIN_ID);
+    const version = tag.slice(1);
+    if (installedVersions(dir).join() !== version || treeDiff(join(cacheDir(dir), version), release)) {
+      throw new Error(`staged Codex plugin differs from ${tag}`);
+    }
+    if (lstatSync(cache, { throwIfNoEntry: false })) renameSync(cache, join(dir, "previous"));
+    renameSync(cacheDir(dir), cache);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export async function installCodex(home, context) {
   const steps = [];
   try {
@@ -310,11 +332,10 @@ async function converge(home, { source, trusted, version, skills, codexHook, plu
     // Without its tag there is no release to install, nor to bind a trust to.
     if (!pin.held) return;
   }
+  steps.push(...(await withServer(home, (server) => turnOff(server, trusted))));
   const step = codexStep(before, version);
   if (step) {
-    // A local marketplace is read in place; a Git one is a snapshot to refresh.
-    if (git) plugin("marketplace", "upgrade", MARKETPLACE);
-    plugin("add", PLUGIN_ID);
+    stage(home, tag, releaseTree(before.marketplace, tag, pluginRoot));
     const after = installedVersions(home.dir).join(", ");
     steps.push(
       {
@@ -334,13 +355,7 @@ async function converge(home, { source, trusted, version, skills, codexHook, plu
         `remove it with \`${codex} remove ${PLUGIN_ID}\` and its marketplace with \`${codex} marketplace remove ${MARKETPLACE}\`, then rerun the installer`,
     );
   };
-  try {
-    steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook, verify))));
-  } finally {
-    // `codex plugin add` turns the plugin on in config.toml, where plain Codex
-    // and T3 Code would load it, so it goes off even when the trust fails.
-    steps.push(...(await withServer(home, turnOff)));
-  }
+  steps.push(...(await withServer(home, (server) => trustHooks(server, trusted, codexHook, verify), ENABLE_ARGS)));
 }
 
 // Codex's auto-upgrade moves a Git marketplace only when the hash `git
@@ -458,18 +473,26 @@ async function takeBack(server, keys, stored, before) {
   await server.request("config/value/write", { keyPath: "hooks.state", mergeStrategy: "replace", value, expectedVersion: user.version });
 }
 
+// A managed override can differ from the user layer in config.toml.
+async function standalone(server, skills) {
+  const { config } = await server.request("config/read", {});
+  const listed = (await server.request("skills/list", { cwds: [neutralCwd()] })).data.flatMap((entry) => entry.skills);
+  const named = listed.map((s) => ({ path: s.path, kind: sameNameSkill(s.name, s.path, skills) })).filter((s) => s.kind);
+  const active = config.plugins?.[PLUGIN_ID]?.enabled || listed.some((s) => s.name.startsWith("orca-pstack:")) || (await pluginHooks(server)).length;
+  return { config, active, named };
+}
+
 // Codex refuses to start on a CODEX_HOME that does not exist, as on a machine
 // where Codex never ran, so doctor reads such a home as not installed.
 export async function doctorCodex(home, { source, trusted, version, skills, codexHook }) {
   const hint = installHint(source);
   if (!existsSync(home.dir)) return [check("installed", false, `not installed, since ${home.dir} does not exist`, hint)];
+  const { active, named } = await withServer(home, (server) => standalone(server, skills));
   return withServer(home, async (server) => {
     const state = await pluginState(server, home.dir, skills);
     const { enabled: inConfig } = await configured(server);
     const hooks = await pluginHooks(server);
     const warnings = hooks.length ? [] : await pluginHookWarnings(server, home.dir);
-    const listed = (await server.request("skills/list", { cwds: [neutralCwd()] })).data.flatMap((entry) => entry.skills);
-    const named = listed.map((skill) => ({ path: skill.path, kind: sameNameSkill(skill.name, skill.path, skills) })).filter((s) => s.kind);
     const installed = state.versions.join(", ");
     const good = (h) => h.trustStatus === "trusted" && isPinned(h, codexHook);
     const newer = pinnedNewer(state.marketplace, version);
@@ -496,6 +519,7 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
         inConfig === false ? "yes, Orca's Codex arguments turn it on" : `no, plain Codex and T3 Code would load it too (enabled = ${inConfig ?? "unset"})`,
         hint,
       ),
+      ...(inConfig === false && active ? [check("standalone", false, "plain Codex loads orca-pstack", "check managed Codex settings")] : []),
       loadsCheck(state, hint),
       check(
         "session-start hook trusted",
@@ -509,5 +533,32 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
       ),
       ...sameNameChecks(named, "Codex loads them beside the plugin's"),
     ];
-  });
+  }, ENABLE_ARGS);
+}
+
+// A Git refresh can restore the plugin under Orca's override. Remove the
+// trusted registration by source. Listing a missing snapshot needs a network.
+export async function offCodex(home, { trusted, write, hint, skills }, steps) {
+  if (!existsSync(home.dir)) return [];
+  const registered = (config) => config.plugins?.[PLUGIN_ID] || existsSync(cacheDir(home.dir));
+  const git = (config) => config.marketplaces?.[MARKETPLACE]?.source_type === "git";
+  if (write) {
+    const { config } = await withServer(home, (server) => server.request("config/read", {}));
+    const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: home.dir });
+    if (registered(config)) {
+      plugin("remove", PLUGIN_ID);
+      steps.push(`removed ${PLUGIN_ID}`);
+    }
+    if (git(config)) {
+      if (!trustedOnly(marketplaceSources(config), trusted)) throw new Error(`unverified marketplace in ${home.dir}, check its source before removing it`);
+      plugin("marketplace", "remove", MARKETPLACE);
+      steps.push(`removed the ${MARKETPLACE} marketplace`);
+    }
+  }
+  const { config, active, named } = await withServer(home, (server) => standalone(server, skills));
+  const absent = !active && !registered(config) && !git(config);
+  return [
+    check("Codex off", absent, absent ? "no plugin skills or hooks" : `${home.dir} can still load ${PLUGIN_ID}`, hint),
+    ...sameNameChecks(named, "Codex loads them outside the plugin"),
+  ];
 }

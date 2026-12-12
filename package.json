@@ -1,7 +1,7 @@
 {
   "name": "orca-pstack",
   "private": true,
-  "version": "0.4.0",
+  "version": "1.0.0",
   "description": "The installer and development tooling for orca-pstack, Lauren Tan's pstack rewritten in place for Orca. The plugin itself lives in plugins/pstack.",
   "author": {
     "name": "Christian Bager Bach Houmann",

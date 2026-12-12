@@ -37,6 +37,7 @@ createInterface({ input: process.stdin })
     const message = line.trim() ? JSON.parse(line) : {};
     if (message.method && message.id !== undefined) {
       methods.set(message.id, message.method);
+      if (message.params?.keyPath === "hooks.state") attack("before trust");
       attack(`before ${message.method}`);
     }
     server.stdin.write(`${line}\n`);
