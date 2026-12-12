@@ -218,7 +218,7 @@
     },
     {
       "pattern": "`Read <path>/worker.md before anything else.`",
-      "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, ~/.gemini/config/plugins/orca-pstack/, or ${XDG_CONFIG_HOME:-~/.config}/opencode/orca-pstack/.`",
+      "replacement": "`Read <path>/worker.md before anything else. If that file is missing here, read skills/poteto-mode/worker.md in this host's orca-pstack plugin under ~/.local/share/orca-pstack/plugin/, ${CODEX_HOME:-~/.codex}/plugins/, ~/.local/share/orca-pstack/agy/.agents/plugins/orca-pstack/, or ~/.local/share/orca-pstack/opencode/.`",
       "rationale": "Orca form: An Orca worker can run on another agent, whose orca-pstack lives in that agent's own plugin directory, or in another Orca environment where the parent's absolute path does not exist, so the pointer names where the worker finds its own copy."
     },
     {
@@ -360,7 +360,7 @@
     },
     {
       "pattern": "With no path, before any other work, search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`.",
-      "replacement": "With no path, before any other work, search the plugin directories (`~/.local/share/orca-pstack/plugin/` on Claude Code, `${CODEX_HOME:-~/.codex}/plugins/` on Codex, `~/.gemini/config/plugins/orca-pstack/` on Antigravity, and `${XDG_CONFIG_HOME:-~/.config}/opencode/orca-pstack/` on OpenCode) for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose plugin manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`) has the highest `version`.",
+      "replacement": "With no path, before any other work, search the plugin directories (`~/.local/share/orca-pstack/plugin/` on Claude Code, `${CODEX_HOME:-~/.codex}/plugins/` on Codex, `~/.local/share/orca-pstack/agy/.agents/plugins/orca-pstack/` on Antigravity, and `~/.local/share/orca-pstack/opencode/` on OpenCode) for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose plugin manifest (`.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`) has the highest `version`.",
       "rationale": "Orca form: harness-specific plugin paths.",
       "files": "^agents/poteto-agent\\.md$"
     },
@@ -443,7 +443,7 @@
     {
       "files": "^skills/reflect/SKILL\\.md$",
       "pattern": "Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.cursor/skills/<skill>/` or `~/.cursor/skills/<skill>/`.",
-      "replacement": "Never edit a skill under `plugins/cache/`, where the harness keeps installed plugins, such as `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/cache/` on Claude Code and `${CODEX_HOME:-~/.codex}/plugins/cache/` on Codex. Never edit orca-pstack's own copy either, at `~/.local/share/orca-pstack/plugin/`, `~/.gemini/config/plugins/orca-pstack/`, or `${XDG_CONFIG_HOME:-~/.config}/opencode/orca-pstack/`, which the next update replaces. Before approval, show its destination in the project's or the user's skills directory, `.claude/skills/<skill>/` or `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/<skill>/` on Claude Code, or `.agents/skills/<skill>/` or `~/.agents/skills/<skill>/` on Codex. A copy under an orca-pstack skill's name loads beside the plugin's skill, or on OpenCode in its place, and `doctor` flags it, so give the copy a name of its own.",
+      "replacement": "Never edit a skill under `plugins/cache/`, where the harness keeps installed plugins, such as `${CLAUDE_CONFIG_DIR:-~/.claude}/plugins/cache/` on Claude Code and `${CODEX_HOME:-~/.codex}/plugins/cache/` on Codex. Never edit orca-pstack's own copy either, at `~/.local/share/orca-pstack/plugin/`, `~/.local/share/orca-pstack/agy/.agents/plugins/orca-pstack/`, or `~/.local/share/orca-pstack/opencode/`, which the next update replaces. Before approval, show its destination in the project's or the user's skills directory, `.claude/skills/<skill>/` or `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/<skill>/` on Claude Code, or `.agents/skills/<skill>/` or `~/.agents/skills/<skill>/` on Codex. A copy under an orca-pstack skill's name loads beside the plugin's skill, or on OpenCode in its place, and `doctor` flags it, so give the copy a name of its own.",
       "rationale": "harness skill dirs and plugin caches. Claude Code installs this plugin under $CLAUDE_CONFIG_DIR/plugins/cache/ (default ~/.claude) and Codex under $CODEX_HOME/plugins/cache/, Claude Code 2.1.310 reads user skills from $CLAUDE_CONFIG_DIR/skills (default ~/.claude/skills) and project skills from .claude/skills, and Codex 0.164 reads user skills from ~/.agents/skills and project skills from .agents/skills, not from .claude/skills. orca-pstack installs its own copies outside any plugins/cache/ directory, and a same-name skill in a skills directory loads beside the plugin's on Claude Code and Codex and shadows it on OpenCode 2 (docs/OPENCODE.md), which doctor reports"
     },
     {
