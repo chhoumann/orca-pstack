@@ -121,7 +121,7 @@ Playbooks launch workers through `skills/poteto-mode/scripts/fanout`:
 - **`some targets unchecked`:** one or more supported CLIs (`claude`, `codex`, `agy`, `opencode`/`opencode2`) were not found on your user `PATH` (which ignores relative entries and `node_modules/.bin`). Normal if you do not use all four CLIs; otherwise install the CLI, ensure it is on `PATH`, and run `update`.
 - **`no verified install`:** no checked target passed its `installed` check. Run `install`, or run `doctor` to see why checks failed.
 - **`session hook on` / `session hook off, skills available on request` / `session hook unchecked`:** shows the `session hook:` state in `~/.config/orca-pstack/models.md` (`on` when no sheet exists, `unchecked` if unreadable). Edit the sheet or rerun `setup-pstack`.
-- **`host settings unverified`:** always appended when `Orca on`, because the installer cannot read Orca's saved **Settings > Agents** profile directly.
+- **`host settings unverified`:** always appended when `Orca on`, because the installer cannot read Orca's saved **Settings > Agents** profile directly. Even before you add Orca's agent settings, `install` and `status` exit `0` with warnings from a plain shell, so verify settings with `doctor` inside a fresh Orca chat after setup.
 
 ### What `doctor` can see
 
@@ -161,3 +161,10 @@ Follow these steps in order before deleting files:
    - `~/.cache/orca-pstack` (or `$XDG_CACHE_HOME/orca-pstack` when `XDG_CACHE_HOME` is set; vendored script dependency cache).
    - Local Codex marketplace, if you installed from a local `--source`: run `codex plugin marketplace remove orca-pstack` (with `CODEX_HOME=<dir>` for each affected Codex home; `disable` removes trusted Git marketplaces automatically).
    - Per-Codex-home remnants in `$CODEX_HOME` (or `~/.codex`), Orca's own Codex homes under Orca's data directory, and any custom `--codex-home`: delete `plugins/cache/orca-pstack` if present, and remove the `[hooks.state."orca-pstack@orca-pstack:hooks/codex-hooks.json:session_start:0:0"]` table from `config.toml` if present.
+
+<!-- README artwork
+Edit docs/readme/hero.svg and docs/readme/review.svg directly. Outline orca-pstack in Inter Display Bold 700 at 70 px, tracking -1.5 px, x 36, baseline 99, fitted width 384.
+Field #101827, boxes #19273B, frame and dots #425775, text #F5F8FF, arrows #C3CDDF, prefix and left #63E6D0, right #93B8FF.
+For docs/readme/install-status.png (1.0.1), run the README install and status commands in a clean home with the Orca runtime and real CLIs, before agent settings. Use a $ prompt, 48 columns, DejaVu Sans Mono 16 px at 2x, 22 px rows, 16 px padding and gaps. Crop whole unedited rows, retain warnings and verify exits. Export opaque RGB without metadata.
+Refresh for release, output, setup or default changes. Recheck both backgrounds at 768, 309 and 239 px.
+-->

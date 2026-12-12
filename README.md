@@ -1,4 +1,4 @@
-# orca-pstack
+<h1 align="center"><img src="docs/readme/hero.svg" width="768" alt="orca-pstack"></h1>
 
 Give one Orca chat a change to build or review and choose the model for each worker.
 
@@ -45,7 +45,7 @@ Restart agent servers and open a fresh Orca chat.
 
 ### Check the install
 
-Run `status` from your home folder for a one-line summary. When pstack is on, `status` always appends `host settings unverified` because the installer cannot read Orca's saved settings.
+Run `status` from your home folder for a one-line summary. When pstack is on, both `install` and `status` report `host settings unverified` even before you enter Orca settings, because a plain shell cannot read Orca's saved settings.
 
 ```shell
 npx -y github:chhoumann/orca-pstack status
@@ -59,11 +59,34 @@ npx -y github:chhoumann/orca-pstack doctor
 
 Next, run `setup-pstack` in that chat to configure your models.
 
+<details>
+<summary>See install and status output</summary>
+
+Terminal excerpts from orca-pstack 1.0.1 before entering the Orca settings.
+
+<p align="center">
+  <a href="docs/readme/install-status.png"><img src="docs/readme/install-status.png" width="512" alt="Orca install reports three warnings. Before agent setup, status says the session hook is on and host settings are unverified."></a>
+</p>
+
+Both `install` and `status` exited 0 and printed
+`Orca on | session hook on | host settings unverified`.
+
+Install reported `9 changes. No checks failed, 3 warnings.`
+The shell couldn't check the Claude Code and OpenCode environments or the
+Antigravity arguments. After setup, run `doctor` in a fresh Orca chat
+for the agent you use.
+
+</details>
+
 ## Choose models
 
 Run setup in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes your per-machine model sheet at `~/.config/orca-pstack/models.md` (under `$XDG_CONFIG_HOME` when set) to assign models to jobs. Unlisted jobs use each skill's defaults.
 
-As an example, you can set `interrogate reviewers` to Opus and Gemini from the three-entry default panel ([Model sheet](docs/SETUP.md#model-sheet)). With two briefs, `fanout` starts two Orca workers, and your Orca chat reruns their commands.
+As an example, you can set `interrogate reviewers` to Opus and Gemini from the three-entry default panel ([Model sheet](docs/SETUP.md#model-sheet)). With two specs, `fanout` starts two Orca workers, and your Orca chat reruns their commands.
+
+<p align="center">
+  <img src="docs/readme/review.svg" width="480" alt="The interrogate reviewers role selects Opus and Gemini. With two specs, fanout starts two Orca workers. The chat reruns their commands.">
+</p>
 
 Change the reviewers in your model sheet, then ask for another review in the same Orca chat. The next review uses your new choices. If the chat asks for a model you removed from that role, the review stops before any worker starts. An OpenCode 2 chat can coordinate, though `opencode2` cannot be a sheet target; use OpenCode 1 or another agent instead.
 
