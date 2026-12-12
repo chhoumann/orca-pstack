@@ -84,6 +84,48 @@ jobs:
               node tools/install.mjs "$command" --source "$GITHUB_WORKSPACE"
           done
 
+  # The installer against the real Codex CLI, tests/install-e2e.test.mjs: hook
+  # trust, the marketplace pin, and Orca's own Codex homes, which no other job
+  # reaches. A job of its own, so its few minutes run beside the others. Codex
+  # runs signed out and needs no secret: each probe turn fails at the model
+  # call, after the session-start hook has run.
+  install-e2e:
+    name: Installer end to end with Codex
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      # Codex's GitHub release, checked against the SHA-256 the release's
+      # codex-package_SHA256SUMS lists. Its bin/codex is the binary npm
+      # installs as @openai/codex@0.177.1.
+      - name: Install Codex
+        env:
+          VERSION: "0.177.1"
+          SHA256: adddda54e486a41e38b700771d4bb0da1a1d51cc77a2b57dbd0ebfb08f06abf3
+        run: |
+          archive="$RUNNER_TEMP/codex.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/openai/codex/releases/download/rust-v$VERSION/codex-package-x86_64-unknown-linux-musl.tar.gz"
+          echo "$SHA256  $archive" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/codex"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/codex"
+          echo "$RUNNER_TEMP/codex/bin" >> "$GITHUB_PATH"
+      - name: Test the installer against Codex
+        env:
+          ORCA_PSTACK_E2E: "1"
+          GIT_CONFIG_GLOBAL: /dev/null
+        run: |
+          codex --version
+          bun test tests/install-e2e.test.mjs
+
   forks:
     name: Fork registry
     runs-on: ubuntu-latest

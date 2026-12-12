@@ -68,7 +68,7 @@ bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/
 
 Upstream's scripts are not Prettier output, so the format check covers the port's own TypeScript only.
 
-If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about four and a half minutes:
+If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test, which CI runs too, against the Codex release its `install-e2e` job pins. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about four and a half minutes:
 
 ```shell
 ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
@@ -88,7 +88,7 @@ uvx zizmor@1.29.0 --persona pedantic --min-severity low --collect all -- .
 
 ## Pull requests from a fork
 
-CI runs every check on a pull request from a fork. No job needs a secret, and each job's token can only read. GitHub holds a first-time contributor's run until a maintainer approves it. CI does not run the installer's or OpenCode's end-to-end tests above, so a PR that touches either names the run and what it printed.
+CI runs every check on a pull request from a fork. No job needs a secret, and each job's token can only read. GitHub holds a first-time contributor's run until a maintainer approves it. CI does not run OpenCode's end-to-end test above, so a PR that touches the OpenCode target names the run and what it printed.
 
 ## Things that will fail CI
 
