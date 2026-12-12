@@ -89,14 +89,14 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   // background service.
   async function session(extra = {}) {
     state.requests = [];
-    const turn = await run(["run", ...(cli.major >= 2 ? ["--standalone"] : []), "--print-logs", "Reply with exactly: OK"], extra);
+    const turn = await run(["run", ...(cli.major >= 2 ? ["--standalone"] : []), "--model", "e2e/echo", "--print-logs", "Reply with exactly: OK"], extra);
     expect(turn.code, turn.out).toBe(0);
     expect(turn.out.match(/.*(?:failed to load plugin|disabled plugin).*/)?.[0] ?? "no plugin failed to load").toBe("no plugin failed to load");
     const system = (body) => body.messages.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n");
     const systems = state.requests.filter((body) => body.tools?.length).map(system);
     // Every test reads these in a loop, which would pass on none.
     expect(systems.length, "requests that offered tools").toBeGreaterThan(0);
-    return { systems, requests: state.requests };
+    return { systems, requests: state.requests, logs: turn.out };
   }
 
   beforeAll(() => {
@@ -126,6 +126,13 @@ describe.each(CLIS.map((cli) => [cli.version, cli]))("OpenCode %s, end to end", 
   afterAll(() => {
     server?.stop(true);
     if (root) rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a standalone launch never imports the orca-pstack plugin", async () => {
+    const { logs } = await session();
+    const discovery = cli.major === 1 ? (await run(["debug", "config"])).out : logs;
+    expect(discovery, "OpenCode loaded the global plugin").not.toContain("orca-pstack.js");
+    expect(discovery).not.toContain("/orca-pstack/opencode");
   });
 
   // OpenCode refuses `orca-pstack:poteto-mode`, so the text names the skill bare.
