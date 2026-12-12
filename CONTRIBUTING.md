@@ -54,6 +54,8 @@ The generator stamps `VERSION` into the Claude Code manifest, the Codex and Anti
 
 Change model defaults in `models.json`, never in a skill body. A role names a tier (`default`, `fast`, `panel`, or `judges`), and each tier holds Orca entries in the grammar `orca-sheet.mjs` checks. `panel` and `judges` are lists, and each must span two model families. A role may carry an `alias`, the label a sheet written before upstream renamed the role still uses. When upstream drops a role, move its label to `retired`, so the checker and `doctor` pass the line a released sheet still carries.
 
+Run the installer tests below in a checkout without `plugins/pstack/skills/poteto-mode/scripts/node_modules`. The tests use this checkout as `--source`, and the installer refuses the symlinks Bun creates inside the plugin. Run the script checks in a separate checkout if you need both.
+
 If you touched `plugins/pstack/skills/poteto-mode/scripts/`:
 
 ```shell
@@ -106,7 +108,9 @@ Dependabot keeps the pinned action SHAs current. The vendored scripts' one runti
 
 ## Releasing
 
-Each Codex home installs the release's tag, so a skill fix merged without a version bump never reaches Codex. The Claude Code, Antigravity, and OpenCode copies take every file of the installer that runs, which for a plain `npx -y github:chhoumann/orca-pstack` is `main`'s, so between releases those agents can hold text Codex does not. The bump is three steps: edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and run `bun tools/generate.mjs` to stamp the manifests. Once `VERSION` changes, forgetting either of the other two fails CI. Nothing in CI asks for the bump itself, so a reviewer checks that a change to the installed plugin carries one.
+Each Codex home installs the release's tag, so a skill fix merged without a version bump never reaches Codex. For Claude Code, Antigravity, and OpenCode, a plain `npx -y github:chhoumann/orca-pstack update` copies the plugin from `main`. Between releases those agents can hold text Codex lacks. The installer leaves unmarked copies alone and keeps newer versions unless you pass `--allow-downgrade`.
+
+Edit the root `VERSION` file, add a `CHANGES.md` entry under a `## <version> - <title>` heading, and update the README's pinned installer command. Run `bun tools/generate.mjs` to stamp the manifests. Once `VERSION` changes, CI checks the heading, the README tag, and the generated files. Nothing in CI asks for the bump itself, so a reviewer checks that a change to the installed plugin carries one.
 
 Versions follow semantic versioning, and each sync of Lauren's pstack is its own release. A patch release carries fixes and reworded text, whether Lauren's or the port's. A minor release adds a skill, a capability, or a harness. A major release is for a change the user must act on, such as rerunning the installer or editing the model sheet. When a release spans more than one kind, the largest wins. The `CHANGES.md` entry of a sync names the pstack version it moves to. Each release gets a `v<version>` tag and a GitHub release whose notes are its `CHANGES.md` entry. Make the tag a lightweight one, as `git tag v<version>` makes without `-a`, `-s`, or `tag.gpgSign`, and push it as soon as the release merges. The installer pins each Codex home's marketplace to it, and until it exists, `update` leaves each Codex home on the ref it had and installs and trusts nothing there. Codex compares the hash that `git ls-remote` reports for the tag with the commit it installed, and for an annotated tag they never match, so every Codex start would clone the marketplace and reinstall the plugin again.
 

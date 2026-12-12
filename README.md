@@ -6,7 +6,7 @@ The skill text is Lauren's. A generated set of substitutions rewrites only what 
 
 ## Install, update, and check
 
-Install Orca and the agent CLIs you use in it first. The installer sets up orca-pstack for each agent CLI it finds on your PATH and skips the others with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
+Install Orca and the agent CLIs you use in it first. The installer looks for the four supported CLIs on your PATH. It ignores relative paths and `node_modules/.bin` folders. It skips missing CLIs with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
 
 ```shell
 npx -y github:chhoumann/orca-pstack install
@@ -16,7 +16,7 @@ npx -y github:chhoumann/orca-pstack doctor
 
 Run them from your home folder, not from inside a project. npm reads the `.npmrc` of the folder it runs in before the installer starts, and a project's `.npmrc` can name the program npm runs to fetch the package.
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.3.4 doctor`. `install` and `update` are the same command, and a second run changes nothing. For each agent CLI it finds, it installs:
+`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v0.4.0 doctor`. `install` and `update` are the same command, and a second run changes nothing. For each agent CLI it finds, it installs:
 
 - **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
 - **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's Codex chats run on Orca's own Codex homes in its data folder, which link `~/.codex/plugins` and copy `~/.codex/config.toml` at each launch, except a hook trust they already hold, so the installer trusts the hook in each of them too, unless `--codex-home` names the homes to use. It finds them where Orca does, under `$ORCA_USER_DATA_PATH`, which Orca sets in its own terminals, or else the platform's folder for app data, such as `~/Library/Application Support/orca` on macOS. The Orca setting below turns the plugin on for Orca's launches only.
@@ -35,9 +35,13 @@ On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the install
 
 Orca keeps its settings where no CLI reads them, so only an Orca Claude Code chat can check the Claude Code line: ask one to run `cd ~ && npx -y github:chhoumann/orca-pstack doctor`, since a chat runs in a project's folder. Anywhere else, `doctor` warns that it did not check that line, and, if no `orca` command answers there, that Orca did not answer. Those two warnings are expected.
 
-Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash. An installer older than what it finds, such as a pinned release's, keeps the newer install and says so; `--allow-downgrade` replaces it.
+Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
 
-Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one Orca entry per role (`<agentId>/<modelId>` plus an optional `effort=<level>`), and checks it against the agents and models this machine has. OpenCode 2 cannot be named on the sheet: Orca starts `opencode2` only on the model in its own config and refuses any `--model` for it, while every entry names a model. An OpenCode 2 chat can still coordinate, and a role on an `opencode/<provider>/<model>` entry runs on OpenCode 1. Without a sheet, every role runs on the defaults in its skill's Models section.
+If you installed with 0.3.4 or earlier, the Claude Code, Antigravity, and OpenCode copies have no `.orca-pstack-install.json` ownership record. On the first update, move aside each folder flagged as missing that record and run `update` again. Leave the Codex home and OpenCode's `plugins/orca-pstack.js` in place. Keep your own files outside the new copies. An update replaces a copy in full if any file differs.
+
+Starting with 0.4.0, an installer that finds a newer copy or a newer Codex release tag keeps it and says so. Use `--allow-downgrade` to replace it. Older installers lack this check.
+
+Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one or more entries per role (`<agentId>/<modelId>` plus an optional `effort=<level>`, or `inherit-parent`). It checks the sheet against Orca's catalog and warns when it cannot check a model. OpenCode 2 cannot be named on the sheet: Orca starts `opencode2` only on the model in its own config and refuses any `--model` for it, while every entry names a model. An OpenCode 2 chat can still coordinate, and a role on an `opencode/<provider>/<model>` entry runs on OpenCode 1. Without a sheet, every role runs on the defaults in its skill's Models section.
 
 ## Use
 
@@ -45,9 +49,9 @@ Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Cod
 Use poteto-mode to fix the search filter resetting when I change pages.
 ```
 
-The session-start hook tells each new Orca chat when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. It also shows the chat the model sheet's role lines, so the chat has each role's agent and model before it starts a worker. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/orca-pstack:<name>` on Claude Code and Antigravity, `$orca-pstack:<name>` on Codex, and the bare name, such as `poteto-mode`, on OpenCode, whose skills have no namespace).
+The session-start hook tells each new Orca chat when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. If the sheet has role lines the hook can parse, it shows those lines and the `# defaults:` and `# budget:` lines setup-pstack writes. Set `session hook: off` on its own line to silence the hook. OpenCode subagents get no routing text. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/orca-pstack:<name>` on Claude Code and Antigravity, `$orca-pstack:<name>` on Codex, and the bare name, such as `poteto-mode`, on OpenCode, whose skills have no namespace).
 
-A delegated step runs as an Orca worker that `skills/poteto-mode/scripts/fanout` starts from the role's sheet line, at most four at a time. The reply ends with a dispatch ledger that `fanout ledger` reads from each worker's effective launch, and `fanout cleanup` releases each worker and removes the worktree and branch it made.
+A delegated step runs as an Orca worker that `skills/poteto-mode/scripts/fanout` starts from the role's sheet line, at most four at a time. If the sheet fails validation, `fanout start --role` stops and names the problems. The reply ends with a dispatch ledger. `fanout ledger` shows the requested launch when Orca recorded no effective launch. `fanout cleanup` releases the worker and checks which worktree and branch it can safely remove. It reports what it keeps and why.
 
 The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents.
 
@@ -57,7 +61,7 @@ Remove the lines you added in Orca's **Settings > Agents**, then delete what orc
 
 ```shell
 # Claude Code: the plugin copy, and the data folder Claude Code makes when it loads it
-rm -rf ~/.local/share/orca-pstack ~/.claude/plugins/data/orca-pstack-inline
+rm -rf ~/.local/share/orca-pstack/plugin ~/.claude/plugins/data/orca-pstack-inline
 # Codex: the plugin, its marketplace, and the staging folder Codex leaves in its cache
 codex plugin remove orca-pstack@orca-pstack
 codex plugin marketplace remove orca-pstack
