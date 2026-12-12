@@ -820,6 +820,17 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(status).toBe(1);
     expect(failing(row(report, ".codex").checks)[0]).toStartWith(`install: ${extra} is not the ${tag} release's, so the installer trusts no hook in this plugin; `);
   });
+
+  test("a Git marketplace refresh cannot restore a disabled plugin", async () => {
+    const options = { source: null, homes: [".codex-switch"] };
+    expect(installer("install", options).status).toBe(0);
+    const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), "disable", "--codex-home", join(home, ".codex-switch")], { cwd: root });
+    expect(r.status, "disable must retire the Git registration").toBe(0);
+    expect(marketplace(".codex-switch")).toBeUndefined();
+    expect((await probe(join(home, ".codex-switch"))).routedMessages).toBe(0);
+    expect(installer("enable", options).status).toBe(0);
+    expect((await probe(join(home, ".codex-switch"))).routedMessages).toBe(1);
+  });
 });
 
 // tests/codex-attacker.mjs stands in for `codex` and changes the home at one
@@ -984,5 +995,35 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     expect(row(report, ".codex").steps).toEqual([]);
     expect(failing(row(report, ".codex").checks)).toContain(`marketplace: ${counterfeit}, which is neither ${HOME_REPO} nor --source`);
     expect(await trustState()).toBe(null);
+  });
+});
+
+describe.skipIf(!enabled)("Codex discovery across installer commands", () => {
+  isolate([".codex"]);
+  test("a failed plugin add cannot publish a standalone enable", () => {
+    const bin = join(root, "bin/codex");
+    rmSync(bin);
+    writeFileSync(bin, `#!/bin/sh
+"${TOOLS.codex}" "$@" || exit 1
+if [ "$1 $2" = "plugin add" ]; then exit 1; fi
+`, { mode: 0o755 });
+    expect(installer("install").status).toBe(1);
+    expect(sh("codex", ["plugin", "list"]), "interrupted install left the standalone plugin enabled").not.toContain("installed, enabled");
+  });
+});
+
+describe.skipIf(!enabled)("Codex with Orca's launch argument left in place", () => {
+  isolate([".codex"]);
+  test("disable survives update and removes discovery, enable restores the trusted hook", async () => {
+    expect(installer("install").status).toBe(0);
+    for (const command of ["disable", "update", "disable", "status"]) {
+      const r = spawnSync("node", [join(repoRoot, "tools/install.mjs"), command, "--source", repoRoot], { cwd: root, encoding: "utf8" });
+      expect(r.status, command + " should keep Codex off").toBe(0);
+      expect(sh("codex", [...ENABLE_ARGS, "plugin", "list"])).not.toContain("installed, enabled");
+      expect(await probe(join(home, ".codex"))).toEqual({ hookEvents: [], routedMessages: 0 });
+    }
+    expect(installer("enable").status).toBe(0);
+    expect((await probe(join(home, ".codex"))).routedMessages).toBe(1);
+    expect(sh("codex", ["plugin", "list"])).toContain("installed, disabled");
   });
 });

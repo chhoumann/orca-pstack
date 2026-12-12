@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ANTIGRAVITY_MANIFEST, doctorAntigravity, hooksFile, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, t3PstackInClaude } from "../tools/install/claude.mjs";
@@ -1251,5 +1251,101 @@ describe("the CLI", () => {
       expect(lstatSync(path).isDirectory()).toBe(true);
       expect(readdirSync(dirname(path)).filter((name) => name.endsWith(".orca-pstack.tmp"))).toEqual([]);
     }
+  });
+});
+
+describe("Orca launch settings and the installer switch", () => {
+  const data = () => join(home, ".local/share/orca-pstack");
+  const globalPlugin = () => join(home, ".gemini/config/plugins/orca-pstack");
+  const legacy = () => join(home, ".config/opencode/plugins/orca-pstack.js");
+  const overlay = () => join(data(), "opencode.json");
+  function run(verb, extra = {}, bins = ["claude", "agy", "opencode"]) {
+    const env = { HOME: home, PATH: fakeBin(join(home, "bin-" + bins.join("-")), ...bins), ...extra };
+    return spawnSync(process.execPath, [cli, verb, "--source", root], { cwd: home, env, encoding: "utf8" });
+  }
+
+  test("plain agy has no global plugin and Orca gets only the dedicated extra directory", () => {
+    const result = run("install");
+    expect(existsSync(globalPlugin()), "plain agy discovers every global plugin").toBe(false);
+    expect(result.stdout).toContain("--add-dir ~/.local/share/orca-pstack/agy");
+    expect(existsSync(join(data(), "agy/.agents/plugins/orca-pstack/hooks.json"))).toBe(true);
+    expect(lstatSync(join(data(), "agy")).mode & 0o077).toBe(0);
+  });
+
+  test("no global OpenCode loader remains, and both majors get the package through OPENCODE_CONFIG", () => {
+    const result = run("install");
+    expect(existsSync(legacy()), "OpenCode imports the global loader even with a silent hook").toBe(false);
+    expect(result.stdout).toContain("OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json");
+    expect(JSON.parse(readFileSync(overlay())).plugin).toHaveLength(1);
+  });
+
+  test("update retires the marked global copies and exact loader even after the CLIs leave PATH", () => {
+    installClaude({ dir: globalPlugin() }, context);
+    const copy = join(home, ".config/opencode/orca-pstack");
+    installClaude({ dir: copy }, context);
+    mkdirSync(dirname(legacy()), { recursive: true });
+    writeFileSync(legacy(), `export { default } from "${pathToFileURL(join(copy, "hooks/opencode.mjs")).href}";\n`);
+    expect(run("status", {}, []).status).toBe(1);
+    expect(existsSync(globalPlugin())).toBe(true);
+    expect(run("update", {}, []).status).toBe(0);
+    for (const path of [globalPlugin(), legacy(), copy]) expect(existsSync(path), path).toBe(false);
+  });
+
+  test("disable and update leave empty launch paths, enable restores the skills, and the sheet is independent", () => {
+    const sheet = join(home, ".config/orca-pstack/models.md");
+    mkdirSync(dirname(sheet), { recursive: true });
+    writeFileSync(sheet, "session hook: off\n");
+    expect(run("install").status).toBe(0);
+    for (const verb of ["disable", "disable", "update", "status", "doctor"]) {
+      const result = run(verb);
+      expect(result.status, verb + " keeps Orca off").toBe(0);
+      expect(result.stdout).toContain("Orca off");
+      expect(readdirSync(join(data(), "plugin"))).toEqual([]);
+      expect(existsSync(join(data(), "agy/.agents/plugins/orca-pstack"))).toBe(false);
+      expect(JSON.parse(readFileSync(overlay())).plugin).toBeUndefined();
+      expect(readFileSync(sheet, "utf8")).toBe("session hook: off\n");
+    }
+    for (const verb of ["enable", "enable", "status"]) {
+      const result = run(verb);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Orca on");
+      expect(result.stdout).toContain("session hook off");
+      expect(JSON.parse(readFileSync(overlay())).plugin).toHaveLength(1);
+      expect(existsSync(join(data(), "plugin/skills/poteto-mode/SKILL.md"))).toBe(true);
+    }
+  });
+
+  test("the marker alone cannot hide a remaining install, including when a CLI is missing", () => {
+    run("install");
+    writeFileSync(join(data(), "off"), "");
+    expect(run("status", {}, []).status, "partial disable is incomplete").toBe(1);
+    expect(run("disable", {}, []).status).toBe(0);
+    expect(run("status").status).toBe(0);
+    writeFileSync(join(data(), "off"), "mine");
+    expect(run("enable").status).not.toBe(0);
+    expect(readFileSync(join(data(), "off"), "utf8")).toBe("mine");
+  });
+
+  test("foreign loaders, global copies and overlays are reported and left alone", () => {
+    mkdirSync(globalPlugin(), { recursive: true });
+    mkdirSync(dirname(legacy()), { recursive: true });
+    mkdirSync(data(), { recursive: true });
+    for (const path of [legacy(), overlay()]) writeFileSync(path, "mine");
+    for (const verb of ["disable", "update", "status", "enable"]) {
+      expect(run(verb).status, verb + " fails on unknown ownership").toBe(1);
+      expect(existsSync(globalPlugin())).toBe(true);
+      for (const path of [legacy(), overlay()]) expect(readFileSync(path, "utf8")).toBe("mine");
+    }
+  });
+
+  test("doctor flags shell exports and existing OpenCode config without printing its value", () => {
+    run("install");
+    for (const env of [{ OPENCODE_CONFIG: overlay() }, { CLAUDE_CODE_PLUGIN_DIRS: join(data(), "plugin") }, { OPENCODE_CONFIG: "/other/config.json" }]) {
+      const result = run("doctor", env);
+      expect(result.status, Object.keys(env)[0]).toBe(1);
+      expect(result.stdout).not.toContain("/other/config.json");
+    }
+    expect(run("doctor", { ORCA_AGENT_SESSION_ID: "test", OPENCODE_CLIENT: "acp", OPENCODE_CONFIG: overlay() }).status).toBe(0);
+    expect(run("doctor", { ORCA_AGENT_SESSION_ID: "test", OPENCODE_CLIENT: "acp" }).status).toBe(1);
   });
 });
