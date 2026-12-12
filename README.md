@@ -1,14 +1,14 @@
 <h1 align="center"><img src="docs/readme/hero.svg" width="768" alt="orca-pstack"></h1>
 
-Give one Orca chat a change to build or review, and choose the model for each worker.
+orca-pstack is a set of agent skills for [Orca](https://github.com/stablyai/orca), ported from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). It lets one Orca chat hand parts of a coding or review job to different models as separate workers and verify their work before reporting back. Instead of relying on one model for everything, you pick which models build, compare, and challenge your changes.
 
-Once configured, orca-pstack loads only when [Orca](https://github.com/stablyai/orca) starts an agent, leaving plain terminal sessions untouched.
+Once set up, orca-pstack loads only when Orca starts an agent. Plain terminal sessions stay untouched.
 
 [Install](#install-update-and-check) · [Choose models](#choose-models) · [T3 Code](https://github.com/chhoumann/t3-pstack)
 
 ## Try a review
 
-After setup, open a branch with changes and paste this in a new Orca chat.
+After setup, open a branch with changes and paste this into a new Orca chat.
 
 ```text
 Use poteto-mode to run
@@ -16,15 +16,15 @@ interrogate on my diff.
 Report only. No fixes.
 ```
 
-Reviewers test your diff in separate worktrees. Your chat reruns their commands, merges duplicates, and reports only reproducible failures, so "no verified findings" is normal. "No fixes" is an instruction to the models, not a read-only sandbox.
+Your chat launches separate reviewers in isolated worktrees to challenge your diff, then reruns every command they report, merges duplicates, and keeps only reproducible failures. "No verified findings" is normal. "No fixes" tells the models to leave edits to you, though Orca does not lock worktrees read-only.
 
 ## Install, update, and check
 
-Install Orca, Git, npm/npx, Node 18.11 or later, and the agent CLIs you use on `PATH` (Claude Code, Codex, Antigravity, or OpenCode 1 or 2). The installer skips missing CLIs with a warning.
+Run the installer from your home folder on the machine that runs your agents, outside any project folder so a local `.npmrc` cannot interfere with npm. It installs the plugin for each supported CLI on your `PATH` (Claude Code, Codex, Antigravity, or OpenCode 1 or 2) and skips missing ones with a warning.
 
-Upgrading from 0.4.0 or earlier? Antigravity and OpenCode need new settings, so read [Upgrading](docs/SETUP.md#upgrading) first.
+You need Orca, Git, npm/npx, and Node 18.11 or later. Without a release tag, `npx` runs the latest commit on `main`.
 
-Run this from your home folder on the machine running the agents, not inside a project whose `.npmrc` can affect npm. Unpinned `npx` runs `main`.
+If you installed 0.4.0 or earlier, read [Upgrading](docs/SETUP.md#upgrading) first because Antigravity and OpenCode now need new Orca settings.
 
 ```shell
 npx -y github:chhoumann/orca-pstack install
@@ -32,18 +32,20 @@ npx -y github:chhoumann/orca-pstack install
 
 ### Set up Orca
 
-The installer cannot edit Orca settings. Open **Settings > Agents**, expand each agent you use, and append the printed values while keeping existing options:
+The installer prints the lines Orca needs, since it cannot edit Orca's settings itself. Open **Settings > Agents**, expand each agent you use, and add the printed value while keeping existing options:
 
 - **Claude Code:** add `CLAUDE_CODE_PLUGIN_DIRS` to **Environment**.
 - **Codex:** add the `-c` enable flag to **Arguments**.
-- **Antigravity:** add `--add-dir` to **Arguments**, and keep personal files out of that workspace.
-- **OpenCode 1 and 2:** set `OPENCODE_CONFIG` in **Environment** on each agent, with a dedicated server for Orca.
+- **Antigravity:** add `--add-dir` to **Arguments**, and keep personal files out of that folder.
+- **OpenCode 1 and 2:** set `OPENCODE_CONFIG` in **Environment** on each agent, and use a dedicated server for Orca.
 
-Keep these out of your shell profile and project configs, and on remote workspaces enter them on the runtime machine. Restart agent servers and open a fresh chat. See [Agent settings](docs/SETUP.md#agent-settings) for exact values, separators, coexistence flags, and config conflicts.
+Keep these lines out of your shell profile and project configs so plain terminal sessions stay separate. For remote workspaces, enter them on the machine running the agents. Restart agent servers and open a fresh chat.
+
+See [Agent settings](docs/SETUP.md#agent-settings) for exact values and edge cases.
 
 ### Check the install
 
-Run `status` from your home folder for a one-line summary. Both `install` and `status` print `host settings unverified` while pstack is on, even before Orca setup, because a plain shell cannot read Orca's settings.
+Run `status` from your home folder to confirm pstack is on and its files are intact. Both `install` and `status` print `host settings unverified` because a plain terminal cannot read Orca's settings.
 
 ```shell
 npx -y github:chhoumann/orca-pstack status
@@ -55,7 +57,7 @@ Run `doctor` from your home folder inside a fresh Orca chat to verify what that 
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-Once `doctor` checks out, run `setup-pstack` in that chat to pick your models.
+Next, run `setup-pstack` in that chat to pick your models.
 
 <details>
 <summary>See install and status output</summary>
@@ -68,66 +70,78 @@ Terminal excerpts from orca-pstack 1.0.1 before adding Orca's agent settings.
 
 Both `install` and `status` exited 0 with `Orca on | session hook on | host settings unverified`.
 
-`install` reported `9 changes. No checks failed, 3 warnings.` because a plain shell cannot check Claude Code or OpenCode environments or Antigravity arguments. After setup, run `doctor` in a fresh Orca chat to verify them.
+`install` ended with `9 changes. No checks failed, 3 warnings.` Those warnings are expected outside Orca, which is why you run `doctor` inside a fresh Orca chat after setup.
 
 </details>
 
 ## Choose models
 
-Run `/orca-pstack:setup-pstack` in Claude Code or Antigravity, `$orca-pstack:setup-pstack` in Codex, or `setup-pstack` in OpenCode to write `~/.config/orca-pstack/models.md` (under `$XDG_CONFIG_HOME` when set). This model sheet assigns models to jobs; unlisted jobs use each skill's defaults.
+Pick which models run each job in `~/.config/orca-pstack/models.md` (under `$XDG_CONFIG_HOME` when set). Create this model sheet from an Orca chat:
 
-For example, narrow `interrogate reviewers` from its three-model default to Opus and Gemini ([Model sheet](docs/SETUP.md#model-sheet)). Given two specs, `fanout` launches two Orca workers and your chat reruns their commands.
+- **Claude Code and Antigravity:** `/orca-pstack:setup-pstack`
+- **Codex:** `$orca-pstack:setup-pstack`
+- **OpenCode:** `setup-pstack`
+
+Unlisted jobs use each skill's defaults.
+
+For example, you can narrow `interrogate reviewers` from its three-model default to Opus and Gemini ([Model sheet](docs/SETUP.md#model-sheet)). Given two specs, the bundled `fanout` script starts one Orca worker per reviewer, and your chat reruns every command they report.
 
 <p align="center">
-  <img src="docs/readme/review.svg" width="480" alt="The interrogate reviewers role selects Opus and Gemini; with two specs, fanout starts two Orca workers and the chat reruns their commands.">
+  <img src="docs/readme/review.svg" width="480" alt="An example interrogate reviewers setting picks Opus and Gemini. With two specs, fanout starts two Orca workers and the chat reruns their commands.">
 </p>
 
-Edit the sheet and ask for another review in the same chat to use the new models immediately. If the chat asks for a model you removed from that role, `fanout` stops before any worker starts.
+Sheet edits apply on the next launch in the same chat. If a chat asks for a model you removed from that role, the launch stops before any worker starts.
 
-An OpenCode 2 chat can coordinate, though `opencode2` cannot be a sheet target; use OpenCode 1 or another agent.
+An OpenCode 2 chat can coordinate workers, though you cannot assign workers to `opencode2`; use OpenCode 1 or another agent instead.
 
-Test your sheet with the prompt in [Try a review](#try-a-review). The same file picks models for [`arena`](plugins/pstack/skills/arena/SKILL.md) (compare solutions) and [`swarm`](plugins/pstack/skills/swarm/SKILL.md) (split independent work).
+Try your sheet with [Try a review](#try-a-review). It also drives [`arena`](plugins/pstack/skills/arena/SKILL.md) (compare solutions) and [`swarm`](plugins/pstack/skills/swarm/SKILL.md) (split independent work).
 
 ## Turn pstack off or on
 
-Run `disable` or `enable` from your home folder on the machine running the agents.
+`disable` turns orca-pstack off: agents started by Orca stop loading it, while your Orca settings and chat histories stay. Run it from your home folder:
 
 ```shell
 npx -y github:chhoumann/orca-pstack disable
 ```
 
+`enable` turns it back on and reinstalls (which may need network access):
+
 ```shell
 npx -y github:chhoumann/orca-pstack enable
 ```
 
-Leave your Orca settings in place, restart agent servers, and open fresh chats; old histories stay. `disable` writes `~/.local/share/orca-pstack/off` and removes owned copies so agents stop loading pstack. `install` and `update` respect that marker until `enable` clears it and reinstalls (which may need network access).
+Restart agent servers and open fresh chats. While off, `~/.local/share/orca-pstack/off` keeps `install` and `update` from turning pstack back on.
 
-To stop automatic routing while keeping skills callable by name, add `session hook: off` to your model sheet. Check the state with `status` ([Check the install](#check-the-install)), or see [Uninstall](docs/SETUP.md#uninstall) to remove everything.
+To stop automatic routing while keeping skills callable by name, add `session hook: off` to your model sheet. Check the state with `status`, or see [Uninstall](docs/SETUP.md#uninstall) to remove files.
 
 ## Updates
 
-Run `update` from your home folder after each release so Codex trusts the new hook hash, or whenever you add an agent CLI. It behaves like `install` and respects the off marker.
+Run `update` from your home folder after each release or when you add an agent CLI. Codex turns off a plugin's startup hook when its files change, so `update` re-approves it.
 
 ```shell
 npx -y github:chhoumann/orca-pstack update
 ```
 
-See [releases](https://github.com/chhoumann/orca-pstack/releases) and [CHANGES.md](CHANGES.md) for release notes. To check one pinned release, run `npx -y github:chhoumann/orca-pstack#v1.0.1 doctor`. Repeat custom paths or a local `--source` on every run ([Custom locations](docs/SETUP.md#custom-locations)).
+It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.0.1 doctor`.
+
+See [releases](https://github.com/chhoumann/orca-pstack/releases) and [CHANGES.md](CHANGES.md) for changes, and [Custom locations](docs/SETUP.md#custom-locations) for custom paths or local checkouts.
 
 ## Coexistence
 
-orca-pstack and [t3-pstack](https://github.com/chhoumann/t3-pstack) coexist on one machine when [Orca](https://github.com/stablyai/orca) and [T3 Code](https://github.com/pingdotgg/t3code) each scope their launches. Use [t3-pstack 3.0.0](https://github.com/chhoumann/t3-pstack/releases/tag/v3.0.0) or later, and see [Agent settings](docs/SETUP.md#agent-settings) for coexistence flags.
+You can install orca-pstack for [Orca](https://github.com/stablyai/orca) and [t3-pstack](https://github.com/chhoumann/t3-pstack) for [T3 Code](https://github.com/pingdotgg/t3code) on one machine, because each app loads only its own plugin. Use [t3-pstack 3.0.0](https://github.com/chhoumann/t3-pstack/releases/tag/v3.0.0) or later so T3 Code keeps plain terminals separate too, and add any coexistence flags the installer prints ([Agent settings](docs/SETUP.md#agent-settings)).
 
 ## Data handling
 
-orca-pstack runs no server and collects no telemetry. Anything your agents read, including session transcripts, can go to your chosen model providers. Local scripts run with your local permissions, and GitHub workflows use your `gh` CLI login. See [SECURITY.md](SECURITY.md) for private security reports and [CONTRIBUTING.md](CONTRIBUTING.md) for bug reports.
+orca-pstack runs no server and collects no telemetry. Anything your agents read, including session transcripts, can be sent to the model providers you choose. Helper scripts run locally with your normal permissions, and pull request skills use your GitHub CLI (`gh`) login.
+
+Report security issues privately via [SECURITY.md](SECURITY.md), and file regular bugs through [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Contributing and license
 
-The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents. Those bundled personas are separate from your installed agent CLIs and your model-sheet role defaults. This port is synced against upstream `aa9d1df`.
+The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents. Those `principle-*` skills are coding rules `poteto-mode` loads when needed; the bundled agent definitions are worker personas, separate from your CLIs and model-sheet defaults. This port is synced against upstream `aa9d1df`.
 
-Bug reports, documentation fixes, and Orca improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for required checks, the sync boundary, and where changes belong.
+Bug reports, documentation fixes, and Orca improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for required checks and the sync boundary with upstream.
 
-orca-pstack is [MIT-licensed](LICENSE) (Orca modifications and additions © 2026 Christian Bager Bach Houmann). It builds on Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, © 2026 Lauren Tan), [t3-pstack](https://github.com/chhoumann/t3-pstack) (MIT, © 2026 Christian Bager Bach Houmann), [pstack-claude](https://github.com/michael-denyer/pstack-claude) (MIT, © 2026 Michael Denyer), and [jutsu](https://github.com/sergchil/jutsu) (MIT, © 2026 Sergey Chilingaryan), along with skills and review agents from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) ([LICENSE-cursor-team-kit](LICENSE-cursor-team-kit)) and [thermos](https://github.com/cursor/plugins/tree/main/thermos) ([LICENSE-thermos](LICENSE-thermos)), both MIT, © 2026 Cursor. See [NOTICE.md](NOTICE.md) for upstream source commits, tooling genealogy, and license files.
+orca-pstack is [MIT-licensed](LICENSE) (Orca changes and additions © 2026 Christian Bager Bach Houmann). It builds on Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, © 2026 Lauren Tan), [t3-pstack](https://github.com/chhoumann/t3-pstack) (MIT, © 2026 Christian Bager Bach Houmann), [pstack-claude](https://github.com/michael-denyer/pstack-claude) (MIT, © 2026 Michael Denyer), and [jutsu](https://github.com/sergchil/jutsu) (MIT, © 2026 Sergey Chilingaryan), plus skills and review agents from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) ([LICENSE-cursor-team-kit](LICENSE-cursor-team-kit)) and [thermos](https://github.com/cursor/plugins/tree/main/thermos) ([LICENSE-thermos](LICENSE-thermos)), both MIT, © 2026 Cursor. See [NOTICE.md](NOTICE.md) for upstream commit pins, tooling history, and license files.
 
 orca-pstack is an independent project, not affiliated with or endorsed by the makers of Orca, Cursor, T3 Code, or any agent or model it names.
