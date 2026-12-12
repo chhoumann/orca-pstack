@@ -97,6 +97,59 @@ describe("start", () => {
     expect(starts()[0]).toContain("gpt-6.2-sol");
   });
 
+  test("a stale --entry from session start cannot override the role after a sheet edit", () => {
+    const args = ["start", "--role", "bug-fix", "--spec", spec("a.md")];
+    const before = run(args, { sheet: "bug-fix: claude/claude-opus-5-5 effort=high\n" });
+    expect(before.status).toBe(0);
+    const sheet = "bug-fix: codex/gpt-6.3-astra effort=xhigh\n";
+    const stale = run([...args, "--entry", before.lines[0].entry], { sheet });
+    expect(starts(), "stale session entry started a worker after the sheet changed").toHaveLength(1);
+    expect(stale.status).toBe(2);
+    expect(stale.stderr).toContain("bug-fix");
+    const fresh = run(args, { sheet });
+    expect(fresh.status).toBe(0);
+    const c = starts()[1];
+    expect(c.slice(c.indexOf("--agent"), c.indexOf("--json"))).toEqual(["--agent", "codex", "--model", "gpt-6.3-astra", "--effort", "xhigh"]);
+  });
+
+  test("a stale reviewer or effort stops the whole panel before Orca creates a Run", () => {
+    const first = "antigravity/gemini-4-neon-xhigh";
+    const current = "codex/gpt-6.3-astra effort=xhigh";
+    const sheet = `interrogate reviewers: ${first}, ${current}\n`;
+    const args = ["start", "--role", "interrogate reviewers", "--spec", spec("a.md")];
+    for (const old of ["codex/gpt-6.2-astra effort=high", "codex/gpt-6.3-astra effort=high"]) {
+      const r = run([...args, "--entry", first, "--entry", old, "--spec", spec("b.md")], { sheet });
+      expect(calls(), "stale reviewer bypassed the current panel").toEqual([]);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain(current);
+    }
+    const r = run([...args, "--entry", current], { sheet });
+    expect(r.status).toBe(0);
+    expect(starts()[0]).toContain("gpt-6.3-astra");
+  });
+
+  test("a selected entry cannot bypass sheet validation", () => {
+    const r = run(["start", "--role", "bug-fix", "--entry", "codex/gpt-6.3-astra", "--spec", spec("a.md")], { sheet: "bug-fix: bad\n" });
+    expect(calls(), "an explicit entry bypassed a broken role line").toEqual([]);
+    expect(r.stderr).toContain("does not start with <agentId>/<modelId>");
+  });
+
+  test("adjusting effort keeps the role's current model and its agent's level syntax", () => {
+    const args = ["start", "--role", "bug-fix", "--effort", "medium", "--spec", spec("a.md")];
+    const codex = run(args, { sheet: "bug-fix: codex/gpt-6.3-astra effort=xhigh\n" });
+    expect(codex.lines[0]).toMatchObject({ entry: "codex/gpt-6.3-astra effort=medium", model: "gpt-6.3-astra", effort: "medium" });
+    const agy = run(args, { sheet: "bug-fix: antigravity/gemini-4-neon-xhigh\n" });
+    expect(agy.lines[0]).toMatchObject({ entry: "antigravity/gemini-4-neon-medium", model: "gemini-4-neon-medium", effort: null });
+  });
+
+  test("an invalid effort or an adjustment to a panel or inherited role starts nothing", () => {
+    const args = ["start", "--spec", spec("a.md"), "--role"];
+    expect(run([...args, "bug-fix", "--effort", "max"]).stderr).toContain("--effort must be one of");
+    expect(run([...args, "arena runners", "--effort", "low"]).stderr).toContain("single-model role");
+    expect(run([...args, "bug-fix", "--effort", "low"], { sheet: "bug-fix: auto\n" }).stderr).toContain("inherit-parent takes no --effort");
+    expect(calls()).toEqual([]);
+  });
+
   // The session-start hooks read this sheet too, so the chat sees the line it names.
   test("a sheet in UTF-16 LE, as Windows PowerShell 5.1 writes it, selects its line", () => {
     const sheet = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("bug-fix: codex/gpt-6.2-sol effort=high\r\n", "utf16le")]);

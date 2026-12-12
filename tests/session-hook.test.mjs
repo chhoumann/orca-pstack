@@ -109,6 +109,7 @@ const textOf = (runtime, stdout) =>
 const ROUTING = (runtime) => [
   runtime in OPENCODE_MAJORS ? "Invoke the `poteto-mode` skill" : "Invoke the `orca-pstack:poteto-mode` skill",
   "runs as an Orca worker on that role's sheet entry, started with poteto-mode's `scripts/fanout`",
+  "fanout start --role <role> --spec <file>",
   "An Orca worker is a leaf instead.",
 ];
 

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.1 - Use the current model sheet for every role dispatch
+
+A long-lived chat could copy a model from its startup snapshot into `--entry`, overriding even a newer sheet passed to `fanout start --role`. Fanout now checks every selected entry against the current role before starting any worker. If a seat changed, it stops and lists the current choices. Use `--role` alone for the role's normal lineup or add `--effort <level>` to adjust a single model's level. Explicit targets without a role still use `--entry`.
+
+After updating the plugin, start a new chat to load the revised instructions. Subsequent role edits take effect on the next dispatch in that chat.
+
 ## 1.0.0 - Load pstack only inside Orca
 
 **Upgrading requires a one-time change to Orca settings for Antigravity and OpenCode.**

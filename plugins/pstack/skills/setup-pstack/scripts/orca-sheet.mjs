@@ -59,6 +59,20 @@ export function parseEntry(text) {
   return { agent: match[1], model: match[2], effort };
 }
 
+// Adjust a single role's level without asking the chat to repeat its model.
+export function withEffort(entry, effort) {
+  if (!entry) throw new Error("inherit-parent takes no --effort");
+  if (!LEVELS.has(effort)) throw new Error(`--effort must be one of ${[...LEVELS].join(", ")}`);
+  const { agent, model } = entry;
+  let text = `${agent}/${model} effort=${effort}`;
+  if (LEVEL_IN_MODEL_ID.has(agent)) {
+    const level = model.lastIndexOf("-");
+    if (level < 0 || !LEVELS.has(model.slice(level + 1))) throw new Error(`${agent}/${model} has no level to adjust`);
+    text = `${agent}/${model.slice(0, level)}-${effort}`;
+  }
+  return { text, entry: parseEntry(text) };
+}
+
 // The worker-start flags for an entry. An inherit entry runs on `self`, the
 // coordinator's own `<agentId>/<modelId>`.
 export function workerArgs(entry, self) {
