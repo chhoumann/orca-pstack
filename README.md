@@ -1,4 +1,10 @@
-<h1 align="center"><img src="docs/readme/hero.svg" width="768" alt="orca-pstack"></h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.svg">
+    <img src="docs/readme/hero-light.svg" width="428" alt="orca-pstack">
+  </picture>
+</h1>
 
 orca-pstack is a set of agent skills for [Orca](https://github.com/stablyai/orca), ported from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). It lets one Orca chat hand parts of a coding or review job to different models as separate workers and verify their work before reporting back. Instead of relying on one model for everything, you pick which models build, compare, and challenge your changes.
 
@@ -87,7 +93,11 @@ Unlisted jobs use each skill's defaults.
 For example, you can narrow `interrogate reviewers` from its three-model default to Opus and Gemini ([Model sheet](docs/SETUP.md#model-sheet)). Given two specs, the bundled `fanout` script starts one Orca worker per reviewer, and your chat reruns every command they report.
 
 <p align="center">
-  <img src="docs/readme/review.svg" width="480" alt="An example interrogate reviewers setting picks Opus and Gemini. With two specs, fanout starts two Orca workers and the chat reruns their commands.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/review-light.svg">
+    <img src="docs/readme/review-light.svg" width="440" alt="An example interrogate reviewers setting picks Opus and Gemini. With two specs, fanout starts two Orca workers and the chat reruns their commands.">
+  </picture>
 </p>
 
 Sheet edits apply on the next launch in the same chat. If a chat asks for a model you removed from that role, the launch stops before any worker starts.

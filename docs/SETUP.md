@@ -165,8 +165,9 @@ Follow these steps in order before deleting files:
    - Per-Codex-home remnants in `$CODEX_HOME` (or `~/.codex`), Orca's own Codex homes under Orca's data folder, and any custom `--codex-home`: delete `plugins/cache/orca-pstack` if present, and remove the `[hooks.state."orca-pstack@orca-pstack:hooks/codex-hooks.json:session_start:0:0"]` table from `config.toml` if present.
 
 <!-- README artwork
-Edit docs/readme/hero.svg and docs/readme/review.svg directly. Outline orca-pstack in Inter Display Bold 700 at 70 px, tracking -1.5 px, x 36, baseline 99, fitted width 384.
-Field #101827, boxes #19273B, frame and dots #425775, text #F5F8FF, arrows #C3CDDF, prefix and left #63E6D0, right #93B8FF.
-For docs/readme/install-status.png (1.0.1), run the README install and status commands in a clean home with the Orca runtime and real CLIs, before agent settings. Use a $ prompt, 57 columns and DejaVu Sans Mono at 14 px. At 2x, use 17 × 40 px cells, 32 px top and bottom padding, 27 px left and 28 px right padding, and 32 px gaps. Display at 512 px wide. Crop whole unedited rows, retain warnings and verify exits. Export opaque RGB without metadata.
-Refresh for release, output, setup or default changes. Recheck both backgrounds at 768, 309 and 239 px.
+Edit docs/readme/hero-light.svg, hero-dark.svg, review-light.svg and review-dark.svg directly. All four SVGs have transparent backgrounds and pair through <picture> prefers-color-scheme sources (light fallback).
+Wordmarks (643 x 107 viewBox, displayed at 428 px) are path-only double-stem p marks with lowercase lettering. Light: mark #007966, lettering #15191F. Dark: mark #50D6B2, lettering #F1F4F7.
+Review diagrams (440 x 358 viewBox, displayed at 440 px) use SVG text in Inter, Arial, sans-serif (23 and 27 px) and 2.25 px strokes. Light: text #15191F, secondary #515C66, lines #69737D, reviewers #007966. Dark: text #F1F4F7, secondary #ABB5C1, lines #909BA6, reviewers #50D6B2.
+For docs/readme/install-status.png (1.0.1), run the README install and status commands in a clean home with the Orca runtime and real CLIs, before agent settings. Use a $ prompt, 57 columns and DejaVu Sans Mono at 14 px. At 2x, use 17 x 40 px cells, 32 px top and bottom padding, 27 px left and 28 px right padding, and 32 px gaps. Display at 512 px wide. Crop whole unedited rows, retain warnings and verify exits. Export opaque RGB without metadata.
+Refresh for release, output, setup or default changes. Recheck both GitHub light and dark themes at 1280, 390 and 320 px.
 -->
