@@ -1,124 +1,157 @@
-# orca-pstack
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.svg">
+    <img src="docs/readme/hero-light.svg" width="428" alt="orca-pstack">
+  </picture>
+</h1>
 
-pstack for [Orca](https://github.com/stablyai/orca). It is Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack), with its Cursor mechanics rewritten in place for Orca. Every subagent, panel, and fan-out runs as an Orca worker, so an `interrogate` or `arena` panel can run Claude, Gemini, GPT, and Grok reviewers side by side from a Claude Code, Codex, Antigravity, or OpenCode chat.
+orca-pstack is a set of agent skills for [Orca](https://github.com/stablyai/orca), ported from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack). It lets one Orca chat hand parts of a coding or review job to different models as separate workers and verify their work before reporting back. Instead of relying on one model for everything, you pick which models build, compare, and challenge your changes.
 
-The skill text is Lauren's. A generated set of substitutions rewrites only what names Cursor (its `Task` tool, its model slugs, its `.mdc` rule, its cloud agents, `/loop`), and a few declared forks carry what a substitution cannot. orca-pstack works only inside Orca, and it can live beside [t3-pstack](https://github.com/chhoumann/t3-pstack) on one machine (see [Coexistence](#coexistence)).
+Once set up, orca-pstack loads only when Orca starts an agent. Plain terminal sessions stay untouched.
 
-## Turn pstack off or on
+[Install](#install-update-and-check) · [Choose models](#choose-models) · [T3 Code](https://github.com/chhoumann/t3-pstack)
 
-Run one command from your home folder on the machine that runs the agents.
+## Try a review
 
-```shell
-npx -y github:chhoumann/orca-pstack disable
-npx -y github:chhoumann/orca-pstack enable
-npx -y github:chhoumann/orca-pstack status
+After setup, open a branch with changes and paste this into a new Orca chat.
+
+```text
+Use poteto-mode to run
+interrogate on my diff.
+Report only. No fixes.
 ```
 
-Leave the Orca settings in place. Restart agent servers and open new chats after switching. Existing chats keep their history. `disable` removes the active Claude Code and Antigravity copies, removes its entry from OpenCode's private config, and removes the Codex plugin and its trusted Git marketplace. Claude Code keeps the copy's ownership record so the configured path stays valid and 0.4.0 can reinstall. A marketplace refresh could otherwise bring it back. `enable` reinstalls for the CLIs on PATH and may need network access.
-
-`install` and `update` respect the empty `~/.local/share/orca-pstack/off` file that `disable` creates. `status` checks the files and reports incomplete changes. Run `doctor` for details. Repeat custom home flags on every command, including `--claude-dir`, `--codex-home`, `--gemini-home` and `--opencode-config`. Repeat a local `--source` when turning pstack on or updating it. Disable works even if the checkout is gone. The installer keeps no list of past locations. If you need to switch off offline, run `node tools/install.mjs disable` from an available copy of this release. Fetching the installer through npx can require network access.
-
-To silence automatic routing while keeping the skills, use `session hook: off` in the [model sheet](#use).
+Your chat launches separate reviewers in isolated worktrees to challenge your diff, then reruns every command they report, merges duplicates, and keeps only reproducible failures. "No verified findings" is normal. "No fixes" tells the models to leave edits to you, though Orca does not lock worktrees read-only.
 
 ## Install, update, and check
 
-Install Orca and the agent CLIs you use in it first. The installer looks for the four supported CLIs on your PATH. It ignores relative paths and `node_modules/.bin` folders. It skips missing CLIs with a warning, so run it again after you add one. It needs Node 18.11 or later, the first Node 18 whose `util.parseArgs` takes default values, and git, which npm uses to fetch a `github:` package. The skills that read and update pull requests use the GitHub CLI, `gh`, and the pull request watcher in poteto-mode's Babysit playbook runs on [Bun](https://bun.sh).
+Run the installer from your home folder on the machine that runs your agents, outside any project folder so a local `.npmrc` cannot interfere with npm. It installs the plugin for each supported CLI on your `PATH` (Claude Code, Codex, Antigravity, or OpenCode 1 or 2) and skips missing ones with a warning.
+
+You need Orca, Git, npm/npx, and Node 18.11 or later. Without a release tag, `npx` runs the latest commit on `main`.
+
+If you installed 0.4.0 or earlier, read [Upgrading](docs/SETUP.md#upgrading) first because Antigravity and OpenCode now need new Orca settings.
 
 ```shell
 npx -y github:chhoumann/orca-pstack install
-npx -y github:chhoumann/orca-pstack update
+```
+
+### Set up Orca
+
+The installer prints the lines Orca needs, since it cannot edit Orca's settings itself. Open **Settings > Agents**, expand each agent you use, and add the printed value while keeping existing options:
+
+- **Claude Code:** add `CLAUDE_CODE_PLUGIN_DIRS` to **Environment**.
+- **Codex:** add the `-c` enable flag to **Arguments**.
+- **Antigravity:** add `--add-dir` to **Arguments**, and keep personal files out of that folder.
+- **OpenCode 1 and 2:** set `OPENCODE_CONFIG` in **Environment** on each agent, and use a dedicated server for Orca.
+
+Keep these lines out of your shell profile and project configs so plain terminal sessions stay separate. For remote workspaces, enter them on the machine running the agents. Restart agent servers and open a fresh chat.
+
+See [Agent settings](docs/SETUP.md#agent-settings) for exact values and edge cases.
+
+### Check the install
+
+Run `status` from your home folder to confirm pstack is on and its files are intact. Both `install` and `status` print `host settings unverified` because a plain terminal cannot read Orca's settings.
+
+```shell
+npx -y github:chhoumann/orca-pstack status
+```
+
+Run `doctor` from your home folder inside a fresh Orca chat to verify what that agent sees.
+
+```shell
 npx -y github:chhoumann/orca-pstack doctor
 ```
 
-Run them from your home folder, not from inside a project. npm reads the `.npmrc` of the folder it runs in before the installer starts, and a project's `.npmrc` can name the program npm runs to fetch the package.
+Next, run `setup-pstack` in that chat to pick your models.
 
-`npx -y github:chhoumann/orca-pstack` runs the installer from the latest commit on `main`. To run one release's installer, name its tag, as in `npx -y github:chhoumann/orca-pstack#v1.0.1 doctor`. `install` and `update` are the same command, and a second run changes nothing. For each agent CLI it finds, it installs:
+<details>
+<summary>See install and status output</summary>
 
-- **Claude Code**: a copy of the plugin at `~/.local/share/orca-pstack/plugin`. It never enters `~/.claude`, so T3 Code and plain terminals never load it.
-- **Codex**: the `orca-pstack` marketplace in `~/.codex` (or `$CODEX_HOME`, or each `--codex-home <dir>`), pinned to the release's tag, with its session-start hook trusted, and off in `config.toml`. Orca's Codex chats run on Orca's own Codex homes in its data folder, which link `~/.codex/plugins` and copy `~/.codex/config.toml` at each launch, except a hook trust they already hold, so the installer trusts the hook in each of them too, unless `--codex-home` names the homes to use. It finds them where Orca does, under `$ORCA_USER_DATA_PATH`, which Orca sets in its own terminals, or else the platform's folder for app data, such as `~/Library/Application Support/orca` on macOS. The Orca setting below turns the plugin on for Orca's launches only.
-- **Antigravity** uses a private workspace at `~/.local/share/orca-pstack/agy`. The plugin lives under `.agents/plugins/orca-pstack` there. Keep everything else outside that directory. Antigravity can read the entire workspace. Your existing sign-in stays in place.
-- **OpenCode 1 and 2** load a package at `~/.local/share/orca-pstack/opencode` through an extra config file. Use a dedicated server for Orca. A shared server loads plugins for all its clients.
+Terminal excerpts from orca-pstack 1.0.1 before adding Orca's agent settings.
 
-**Upgrading from 0.4.0 or earlier requires one settings change for each Antigravity and OpenCode agent you use.** Run `update` first. It removes the old marked copies and the exact OpenCode loader. Until you add the new settings, these agents will start without pstack.
+<p align="center">
+  <a href="docs/readme/install-status.png"><img src="docs/readme/install-status.png" width="512" alt="Orca install reports no failed checks and three warnings. Before agent setup, status shows Orca and the session hook on, with host settings unverified."></a>
+</p>
 
-Then add the lines the installer prints to Orca's agent settings. Open **Settings > Agents** and expand the agent's row to reach its **Environment** and **Arguments**. Keep what a field already holds, such as the flags Orca puts in Arguments, and add the value after it. The `~` can stay as printed, because Orca expands it.
+Both `install` and `status` exited 0 with `Orca on | session hook on | host settings unverified`.
 
-| Agent | Setting | Value |
-| --- | --- | --- |
-| Claude Code | Environment | `CLAUDE_CODE_PLUGIN_DIRS=~/.local/share/orca-pstack/plugin` |
-| Claude Code | Arguments, while t3-pstack is installed in `~/.claude` | `--settings '{"enabledPlugins":{"t3-pstack@t3-pstack":false}}'` |
-| Codex | Arguments | `-c plugins.orca-pstack@orca-pstack.enabled=true`, plus `-c plugins.t3-pstack@t3-pstack.enabled=false` while t3-pstack is on in that home |
-| Antigravity | Arguments | `--add-dir ~/.local/share/orca-pstack/agy` |
-| OpenCode and OpenCode 2 | Environment in each agent | `OPENCODE_CONFIG=~/.local/share/orca-pstack/opencode.json` |
+`install` ended with `9 changes. No checks failed, 3 warnings.` Those warnings are expected outside Orca, which is why you run `doctor` inside a fresh Orca chat after setup.
 
-Keep these settings out of your shell and projects. If you already set `OPENCODE_CONFIG`, keep its options in your normal OpenCode config before you change that variable. See [OpenCode](docs/OPENCODE.md#6-the-design). Restart the agents and open new chats.
+</details>
 
-On a [Remote Orca Server](https://orca.dev/docs/remote-servers), run the installer on the server. Orca's [settings reference](https://orca.dev/docs/settings#agents) says a remote workspace uses the agent settings of the machine that runs it, so set these lines in the server's agent settings, from a desktop app paired with it.
+## Choose models
 
-The installer never edits Orca settings. Run `cd ~ && npx -y github:chhoumann/orca-pstack doctor` from the relevant Orca chat. It checks Claude Code and OpenCode environment settings and, on Linux, the arguments of a parent `agy` process. Elsewhere it warns about settings it cannot see. For Codex it tests the printed argument with a temporary app-server. That check cannot confirm what you pasted in Orca.
+Pick which models run each job in `~/.config/orca-pstack/models.md` (under `$XDG_CONFIG_HOME` when set). Create this model sheet from an Orca chat:
 
-Each release appears on the [releases page](https://github.com/chhoumann/orca-pstack/releases) with its [CHANGES.md](CHANGES.md) entry as notes, so watching the repository's releases tells you when one is out. Run `update` after each release, because Codex trusts the session-start hook only once the installer records its hash.
+- **Claude Code and Antigravity:** `/orca-pstack:setup-pstack`
+- **Codex:** `$orca-pstack:setup-pstack`
+- **OpenCode:** `setup-pstack`
 
-If you installed with 0.3.4 or earlier, the Claude Code, Antigravity, and OpenCode copies have no `.orca-pstack-install.json` ownership record. On the first update, move aside each folder flagged as missing that record and run `update` again. Leave the Codex home in place. Move aside a flagged OpenCode loader too if you recognize it. Keep your own files outside the new copies. An update replaces a copy in full if any file differs.
+Unlisted jobs use each skill's defaults.
 
-Starting with 0.4.0, an installer that finds a newer copy or a newer Codex release tag keeps it and says so. Use `--allow-downgrade` to replace it. Older installers lack this check.
+For example, you can narrow `interrogate reviewers` from its three-model default to Opus and Gemini ([Model sheet](docs/SETUP.md#model-sheet)). Given two specs, the bundled `fanout` script starts one Orca worker per reviewer, and your chat reruns every command they report.
 
-Then run setup-pstack in an Orca chat: `/orca-pstack:setup-pstack` on Claude Code and Antigravity, `$orca-pstack:setup-pstack` on Codex, or `setup-pstack` on OpenCode. It writes the model sheet, `~/.config/orca-pstack/models.md`, with one or more entries per role (`<agentId>/<modelId>` plus an optional `effort=<level>`, or `inherit-parent`). It checks the sheet against Orca's catalog and warns when it cannot check a model. OpenCode 2 cannot be named on the sheet: Orca starts `opencode2` only on the model in its own config and refuses any `--model` for it, while every entry names a model. An OpenCode 2 chat can still coordinate, and a role on an `opencode/<provider>/<model>` entry runs on OpenCode 1. Without a sheet, every role runs on the defaults in its skill's Models section.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/review-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/review-light.svg">
+    <img src="docs/readme/review-light.svg" width="440" alt="An example interrogate reviewers setting picks Opus and Gemini. With two specs, fanout starts two Orca workers and the chat reruns their commands.">
+  </picture>
+</p>
 
-## Use
+Sheet edits apply on the next launch in the same chat. If a chat asks for a model you removed from that role, the launch stops before any worker starts.
 
-```text
-Use poteto-mode to fix the search filter resetting when I change pages.
-```
+An OpenCode 2 chat can coordinate workers, though you cannot assign workers to `opencode2`; use OpenCode 1 or another agent instead.
 
-The session-start hook tells each new Orca chat when to enter `poteto-mode` on its own: work that touches more than one file, a design choice, or a bug whose cause is unknown. If the sheet has role lines the hook can parse, it shows a startup snapshot of those lines and the `# defaults:` and `# budget:` lines setup-pstack writes. Set `session hook: off` on its own line to silence the hook. OpenCode subagents get no routing text. `poteto-mode` matches the task to a playbook and opens the other skills from there. They ship as upstream ships them, invoked by `poteto-mode` or typed by you (`/orca-pstack:<name>` on Claude Code and Antigravity, `$orca-pstack:<name>` on Codex, and the bare name, such as `poteto-mode`, on OpenCode, whose skills have no namespace).
+Try your sheet with [Try a review](#try-a-review). It also drives [`arena`](plugins/pstack/skills/arena/SKILL.md) (compare solutions) and [`swarm`](plugins/pstack/skills/swarm/SKILL.md) (split independent work).
 
-Each `skills/poteto-mode/scripts/fanout start --role <role> --spec <file>` reads the current sheet and starts at most four Orca workers at a time. Role edits take effect on the next start in the same chat. Use `--effort <level>` to adjust a single model's effort or `--entry` to select specific seats from the role. An invalid sheet or a selection outside that role stops the start before any worker runs. An explicit `--entry` without `--role` bypasses role selection. The reply ends with a dispatch ledger. `fanout ledger` shows the requested launch when Orca recorded no effective launch. `fanout cleanup` releases the worker and checks which worktree and branch it can safely remove. It reports what it keeps and why.
+## Turn pstack off or on
 
-The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents.
-
-## Uninstall
-
-Run `disable` first. Resolve any failed checks before you continue. Remove the lines you added in Orca's **Settings > Agents**. Then remove the remaining private files, including the off marker, model sheet and script dependencies.
+`disable` turns orca-pstack off: agents started by Orca stop loading it, while your Orca settings and chat histories stay. Run it from your home folder:
 
 ```shell
-rm -rf ~/.local/share/orca-pstack ~/.claude/plugins/data/orca-pstack-inline
-rm -rf ~/.config/orca-pstack ~/.cache/orca-pstack
+npx -y github:chhoumann/orca-pstack disable
 ```
 
-If you used a local Codex marketplace, remove it with `codex plugin marketplace remove orca-pstack`. In each Codex home remove the remaining `plugins/cache/orca-pstack` staging folder and the `[hooks.state."orca-pstack@orca-pstack:hooks/codex-hooks.json:session_start:0:0"]` table in `config.toml`, if present. Paths under `~/.config` follow `$XDG_CONFIG_HOME`, and `~/.cache` follows `$XDG_CACHE_HOME`.
+`enable` turns it back on and reinstalls (which may need network access):
+
+```shell
+npx -y github:chhoumann/orca-pstack enable
+```
+
+Restart agent servers and open fresh chats. While off, `~/.local/share/orca-pstack/off` keeps `install` and `update` from turning pstack back on.
+
+To stop automatic routing while keeping skills callable by name, add `session hook: off` to your model sheet. Check the state with `status`, or see [Uninstall](docs/SETUP.md#uninstall) to remove files.
+
+## Updates
+
+Run `update` from your home folder after each release or when you add an agent CLI. Codex turns off a plugin's startup hook when its files change, so `update` re-approves it.
+
+```shell
+npx -y github:chhoumann/orca-pstack update
+```
+
+It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.0.1 doctor`.
+
+See [releases](https://github.com/chhoumann/orca-pstack/releases) and [CHANGES.md](CHANGES.md) for changes, and [Custom locations](docs/SETUP.md#custom-locations) for custom paths or local checkouts.
 
 ## Coexistence
 
-orca-pstack and t3-pstack can both be installed. Each plugin loads only in its own app: t3-pstack from the homes T3 Code runs, and orca-pstack through the Orca settings above. Use t3-pstack 3.0.0 or later for standalone isolation on the T3 side too. orca-pstack's session-start hook speaks only when Orca's markers (`ORCA_AGENT_SESSION_ID` or `ORCA_PANE_KEY`) are set and none of T3 Code's exact markers are. On OpenCode the same check also decides whether the skills load. [docs/COEXISTENCE.md](docs/COEXISTENCE.md) has the measurements, [docs/SPIKES.md](docs/SPIKES.md) the live checks behind each setting, and [docs/OPENCODE.md](docs/OPENCODE.md) the OpenCode spikes.
-
-## Status
-
-On Linux, direct launches of Claude Code 2.1.346, Codex 0.177.3, Antigravity 1.5.29, and OpenCode 1.19.6 and 2.5.1 sent no pstack skills or routing to a local test provider. With the Orca settings and session markers supplied, each ran the hook and loaded `poteto-mode`. These checks simulated Orca launches. They did not exercise a signed-in app, remote settings forwarding, macOS or Windows. CI checks the PowerShell hook and CLI argument handling on Windows.
-
-## Staying current
-
-This repository syncs from Lauren's tree directly, synced against upstream `aa9d1df`. `tools/upstream.json` pins each component, `tools/substitutions.json` holds the rewrite rules and a denylist of Cursor and T3 terms, and `tools/forks.json` declares every file the port keeps in its own form and why. `bun tools/sync.mjs <component> <sha>` derives each upstream file through the rules, merges it three ways with the port's copy, and fails on an undeclared fork, a denylist hit, or a rule that no longer matches upstream. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
+You can install orca-pstack for [Orca](https://github.com/stablyai/orca) and [t3-pstack](https://github.com/chhoumann/t3-pstack) for [T3 Code](https://github.com/pingdotgg/t3code) on one machine, because each app loads only its own plugin. Use [t3-pstack 3.0.0](https://github.com/chhoumann/t3-pstack/releases/tag/v3.0.0) or later so T3 Code keeps plain terminals separate too, and add any coexistence flags the installer prints ([Agent settings](docs/SETUP.md#agent-settings)).
 
 ## Data handling
 
-orca-pstack has no server or telemetry. Anything its skills ask your agent to read, including session transcripts, goes to your model provider. Scripts run locally, and PR tools use your GitHub CLI login.
+orca-pstack runs no server and collects no telemetry. Anything your agents read, including session transcripts, can be sent to the model providers you choose. Helper scripts run locally with your normal permissions, and pull request skills use your GitHub CLI (`gh`) login.
 
-## Contributing
+Report security issues privately via [SECURITY.md](SECURITY.md), and file regular bugs through [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Bug reports, documentation fixes, and Orca improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks and where your change belongs. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+## Contributing and license
 
-## License
+The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents. Those `principle-*` skills are coding rules `poteto-mode` loads when needed; the bundled agent definitions are worker personas, separate from your CLIs and model-sheet defaults. This port is synced against upstream `aa9d1df`.
 
-orca-pstack is [MIT-licensed](LICENSE). Its Orca modifications and additions are © 2026 Christian Bager Bach Houmann. It builds on:
+Bug reports, documentation fixes, and Orca improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for required checks and the sync boundary with upstream.
 
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack) in cursor/plugins, MIT, © 2026 Lauren Tan (poteto), the skill stack itself.
-- [t3-pstack](https://github.com/chhoumann/t3-pstack), MIT, © 2026 Christian Bager Bach Houmann, whose sync, generator, and validation tooling this port re-targets at Orca.
-- [pstack-claude](https://github.com/michael-denyer/pstack-claude), MIT, © 2026 Michael Denyer, whose tooling t3-pstack carries.
-- [jutsu](https://github.com/sergchil/jutsu), MIT, © 2026 Sergey Chilingaryan, whose worktree-cleanup prune rule and playbook check t3-pstack carries.
-- The skills imported from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit), MIT, © 2026 Cursor. See [LICENSE-cursor-team-kit](LICENSE-cursor-team-kit).
-- The skills and review agents imported from [thermos](https://github.com/cursor/plugins/tree/main/thermos), MIT, © 2026 Cursor. See [LICENSE-thermos](LICENSE-thermos).
-
-[NOTICE.md](NOTICE.md) lists each upstream component with its source commit and license file.
+orca-pstack is [MIT-licensed](LICENSE) (Orca changes and additions © 2026 Christian Bager Bach Houmann). It builds on Lauren Tan's (poteto's) [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, © 2026 Lauren Tan), [t3-pstack](https://github.com/chhoumann/t3-pstack) (MIT, © 2026 Christian Bager Bach Houmann), [pstack-claude](https://github.com/michael-denyer/pstack-claude) (MIT, © 2026 Michael Denyer), and [jutsu](https://github.com/sergchil/jutsu) (MIT, © 2026 Sergey Chilingaryan), plus skills and review agents from [cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) ([LICENSE-cursor-team-kit](LICENSE-cursor-team-kit)) and [thermos](https://github.com/cursor/plugins/tree/main/thermos) ([LICENSE-thermos](LICENSE-thermos)), both MIT, © 2026 Cursor. See [NOTICE.md](NOTICE.md) for upstream commit pins, tooling history, and license files.
 
 orca-pstack is an independent project, not affiliated with or endorsed by the makers of Orca, Cursor, T3 Code, or any agent or model it names.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="358" viewBox="0 0 440 358">
+  <title>Two Orca workers review a change</title>
+  <desc>In models.md, the interrogate reviewers role selects Opus and Gemini. With two specs, fanout starts two workers. The chat reruns their commands.</desc>
+  <g fill="none" stroke="#69737D" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M220 84V106m-7 -7 7 7 7 -7"/>
+    <path d="M220 154V158A18 18 0 0 1 202 176H130A18 18 0 0 0 112 194V200m-7 -7 7 7 7 -7 M220 158A18 18 0 0 0 238 176H310A18 18 0 0 1 328 194V200m-7 -7 7 7 7 -7"/>
+    <path d="M112 256V260A18 18 0 0 0 130 278H202A18 18 0 0 1 220 296V306m-7 -7 7 7 7 -7 M328 256V260A18 18 0 0 1 310 278H238A18 18 0 0 0 220 296"/>
+  </g>
+  <g font-family="Inter, Arial, sans-serif" font-size="23" text-anchor="middle" fill="#15191F">
+    <text x="220" y="33" fill="#515C66">models.md</text>
+    <text x="220" y="68" font-size="27" font-weight="600">interrogate reviewers</text>
+    <text x="220" y="137" font-weight="500">fanout · 2 specs</text>
+    <g fill="#007966" font-size="27" font-weight="600">
+      <text x="112" y="236">Opus</text>
+      <text x="328" y="236">Gemini</text>
+    </g>
+    <text x="220" y="340" font-weight="500">Chat reruns each command</text>
+  </g>
+</svg>
