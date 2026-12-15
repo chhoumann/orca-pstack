@@ -4,7 +4,12 @@
 
 Use `control-ui` to reproduce a UI bug or capture before and after screenshots. If you or your project specify a tool, `control-ui` uses it. Otherwise it drives web pages in Orca's built-in browser and targets each action and screenshot by tab ID. It also covers Playwright and isolated Electron sessions.
 
-`poteto-mode` still uses the project's verify skill first. Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat to pick up the skill.
+`poteto-mode` still uses the project's verify skill first.
+
+- The installer reads large Codex marketplace replies faster by scanning each chunk once (#98, [t3-pstack#120](https://github.com/chhoumann/t3-pstack/issues/120)).
+- The Windows hook and CLI test suites now set their own two-minute limit so Bun's five-second default no longer cuts off slow PowerShell starts (#97).
+
+Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat to pick up the skill.
 
 ## 1.0.1 - Use the current model sheet for every role dispatch
 
