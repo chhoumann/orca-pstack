@@ -894,6 +894,30 @@ describe("codex app-server output that is not JSON-RPC", () => {
   });
 });
 
+test("codex app-server never rescans earlier chunks for a newline", async () => {
+  // Feed exact read boundaries. Count characters searched instead of timing a
+  // large reply, so a busy runner cannot change the result.
+  const server = new AppServer({ dir: home, bin: "sh" }, ["-c", "cat >/dev/null"]);
+  const listed = server.request("plugin/list", {});
+  const chunks = ['{"id":1,"result":"', "first", ' last"}\n{"method":"do', 'ne"}\n'];
+  const indexOf = String.prototype.indexOf;
+  let searched = 0;
+  try {
+    String.prototype.indexOf = function (needle, start = 0) {
+      const end = indexOf.call(this, needle, start);
+      if (needle === "\n") searched += (end < 0 ? this.length : end + 1) - start;
+      return end;
+    };
+    for (const chunk of chunks) server.proc.stdout.emit("data", chunk);
+  } finally {
+    String.prototype.indexOf = indexOf;
+    server.close();
+  }
+  expect(await listed).toBe("first last");
+  expect(server.notifications).toEqual([{ method: "done" }]);
+  expect(searched, "newline search revisited earlier chunks").toBe(chunks.join("").length);
+});
+
 // A home or plugin path can hold any character, and a pipe can split a
 // character's bytes across two reads.
 describe("a codex app-server reply split inside a character", () => {
