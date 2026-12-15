@@ -21,7 +21,7 @@ The remaining triggers live only here:
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **unslop**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before commit → `/deslop`. Before review → **no-comments**.
-- Shipping UI / IDE / CLI → the matching control skill. That is the project's verify skill when it has one (`/create-verification-skill` makes one). Otherwise web UIs run through Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca click`, `orca screenshot`), simulators through `orca emulator`, native windows through `orca computer`, and CLIs and TUIs through their own commands. The evidence is the artifact, such as a saved screenshot, a recording, or the real output.
+- Shipping UI / IDE / CLI → use the project's verify skill when it has one (`/create-verification-skill` makes one). Otherwise use [`control-ui`](../control-ui/SKILL.md) for web and Electron apps, `orca emulator` for simulators, and `orca computer` for native windows. Run CLIs and TUIs through their own commands. The evidence is the artifact, such as a saved screenshot, a recording, or the real output.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook.
 - Deploying to a managed platform (Cloudflare, Vercel, Fly, Netlify, and the like) → load that platform's skill, project-local or installed, before running its CLI, the same way Shipping step 1 resolves the forge before the first PR operation.

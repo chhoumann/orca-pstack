@@ -139,7 +139,9 @@ describe("applySubstitutions", () => {
     ["skills/poteto-mode/SKILL.md", "its checkout, its uncommitted changes, or a process it still runs.", ["**Dispatch on Orca.**", "dispatch ledger", "`launch.effective`", "`BLOCKED: independent review`", "you are a leaf", "`--placement new-child`", "`--base-branch`", "`git branch -d`", "`orca worktree rm`", "`orca orchestration worker-stop --dispatch <id>`", "`stop_unknown`", "after the worker.md pointer", "never a heredoc"]],
     ["skills/poteto-mode/SKILL.md", "- Starting any agent, whether a Task subagent or a Project worker → the first line of its kickoff is `Read <path>/worker.md before anything else.`", ["as an Orca worker", "~/.local/share/orca-pstack/plugin/", "${CODEX_HOME:-~/.codex}/plugins/", "~/.local/share/orca-pstack/agy/.agents/plugins/orca-pstack/"]],
     ["skills/poteto-mode/worker.md", "- If you start an agent, the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of the folder that holds this file.", ["On Orca your kickoff is an Orca worker spec", "`worker_done --report-path <file>`", "three sentences"]],
-    ["skills/poteto-help/SKILL.md", "Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words.", ["session-start hook tells the agent when to enter `/poteto-mode`", "`/deslop`"]],
+    ["skills/poteto-help/SKILL.md", "Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words.", ["session-start hook tells the agent when to enter `/poteto-mode`", "`/control-ui`", "`/deslop`"]],
+    ["skills/poteto-help/SKILL.md", "Not in pstack:\n\n- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n", ["`/deslop` and [`/control-ui`](../control-ui/SKILL.md) ship in this plugin"]],
+    ["skills/poteto-mode/SKILL.md", "- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.", ["the project's verify skill", "Otherwise use [`control-ui`](../control-ui/SKILL.md)", "`orca emulator`", "`orca computer`", "CLIs and TUIs through their own commands"]],
     ["skills/poteto-help/SKILL.md", "1. Install with `/add-plugin pstack` in chat, or from Customize in the sidebar.", ["Antigravity, and OpenCode"]],
     ["skills/poteto-mode/worker.md", "- If you start an agent, the first line of its kickoff is `Read <path>/worker.md before anything else.`", ["~/.local/share/orca-pstack/opencode/"]],
     ["agents/poteto-agent.md", "With no path, before any other work, search `~/.cursor/plugins/` for a file whose path ends in `skills/poteto-mode/SKILL.md`. If more than one file matches, use the copy whose `.cursor-plugin/plugin.json` has the highest `version`.", ["`~/.local/share/orca-pstack/plugin/` on Claude Code", "`${CODEX_HOME:-~/.codex}/plugins/` on Codex", "`~/.local/share/orca-pstack/agy/.agents/plugins/orca-pstack/` on Antigravity"]],
@@ -175,6 +177,21 @@ describe("applySubstitutions", () => {
       expect(rule.replacement).not.toMatch(/\bdelegate_task\b|orchestrator_capabilities|\bt3_[a-z_]+|watch_pull_request|schedule_task|\bT3\b|t3-pstack/);
     }
   });
+});
+
+test("control-ui pins the Orca page and keeps project Playwright and Electron CDP probes", () => {
+  const skill = readFileSync(join(import.meta.dir, "../plugins/pstack/skills/control-ui/SKILL.md"), "utf8");
+  expect(skill).toContain("tool the user or project names");
+  expect(skill).toContain("orca tab list --json");
+  expect(skill).toContain("orca tab create --url <url> --json");
+  expect(skill).toContain("orca snapshot --page <browserPageId> --interactive");
+  expect(skill).toMatch(/orca click --page <browserPageId> --element @e\d+ --json/);
+  expect(skill).toContain("result.effects");
+  expect(skill).toContain("orca screenshot --page <browserPageId>");
+  expect(skill).toContain("orca tab close --page <browserPageId> --json");
+  expect(skill).toContain("chromium.launch(");
+  expect(skill).toContain("chromium.connectOverCDP(");
+  expect(skill).not.toMatch(/verify-this|t3_preview/i);
 });
 
 describe("parseSubstitutions", () => {
@@ -255,10 +272,9 @@ describe("denylistHits", () => {
     expect(denylistHits("synthesizer.md", "we renamed `gpt-4` to `gpt-4o` in `encodingForModel`", RULES.denylist)).toEqual([]);
   });
 
-  test("a team-kit driver points at Orca's browser and emulator", () => {
-    const hits = denylistHits("playbook.md", "Drive with control-ui.", RULES.denylist);
-    expect(hits).toHaveLength(1);
-    expect(hits[0]).toContain("orca snapshot");
+  test("control-ui ships here, control-cli stays excluded", () => {
+    expect(denylistHits("playbook.md", "Drive with control-ui.", RULES.denylist)).toEqual([]);
+    expect(denylistHits("playbook.md", "Drive with control-cli.", RULES.denylist)).toHaveLength(1);
   });
 
   test("Orca text that names an agent's own paths and tools passes", () => {
@@ -513,7 +529,7 @@ describe("syncComponent", () => {
     const newUp = tree({
       "skills/a/SKILL.md": "keep\n",
       "docs/guide/01.md": "run control-cli\n",
-      "README.md": "run control-ui\n",
+      "README.md": "run control-cli\n",
       "automations/benny/README.md": "lives in .cursor/\n",
     });
     const local = tree({ "skills/a/SKILL.md": "keep\n", "README.md": "the port's own readme\n" });

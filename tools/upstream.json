@@ -24,7 +24,6 @@
       "exclude": [
         "check-compiler-errors/",
         "control-cli/",
-        "control-ui/",
         "loop-on-ci/",
         "new-branch-and-pr/",
         "pr-review-canvas/",

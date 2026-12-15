@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.0 - Verify a UI with control-ui
+
+Use `control-ui` to reproduce a UI bug or capture before and after screenshots. If you or your project specify a tool, `control-ui` uses it. Otherwise it drives web pages in Orca's built-in browser and targets each action and screenshot by tab ID. It also covers Playwright and isolated Electron sessions.
+
+`poteto-mode` still uses the project's verify skill first. Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat to pick up the skill.
+
 ## 1.0.1 - Use the current model sheet for every role dispatch
 
 A long-lived chat could copy a model from its startup snapshot into `--entry`, overriding even a newer sheet passed to `fanout start --role`. Fanout now checks every selected entry against the current role before starting any worker. If a seat changed, it stops and lists the current choices. Use `--role` alone for the role's normal lineup or add `--effort <level>` to adjust a single model's level. Explicit targets without a role still use `--entry`.
