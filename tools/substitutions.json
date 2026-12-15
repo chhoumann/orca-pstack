@@ -1,6 +1,18 @@
 {
   "substitutions": [
     {
+      "files": "^control-ui/SKILL\\.md$",
+      "pattern": "Use local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port.",
+      "replacement": "Use the tool the user or project names first, including the project's verify skill or Playwright suite. Otherwise use Orca's built-in browser for web pages.\n\n1. Find the intended tab by URL or title in `orca tab list --json`, or open a temporary tab with `orca tab create --url <url> --json`. Keep its `browserPageId` (from `result.browserPageId` on create).\n2. Run `orca snapshot --page <browserPageId> --interactive`. Use a fresh ref from that page for each action, for example `orca click --page <browserPageId> --element @e2 --json` if the target has ref `e2`.\n3. Read `result.effects` to see what changed. Snapshot again after navigation, a tab switch, a stale ref, or a result without effects.\n4. Save and inspect the PNG from `orca screenshot --page <browserPageId>`. Run `orca tab close --page <browserPageId> --json` only for a temporary tab you created.\n\nFor Electron or IDE work, reuse the project's harness or connect over CDP to an isolated test instance. Use `orca computer` for native windows.",
+      "rationale": "Orca form: respect the chosen tool, then use Orca's browser for web pages. Pin each command to the intended tab so it cannot follow a change of active tab."
+    },
+    {
+      "files": "^control-ui/SKILL\\.md$",
+      "pattern": "- Creating before/after evidence for `verify-this`.",
+      "replacement": "- Capturing before/after evidence for the project's verification steps.",
+      "rationale": "Orca form: this plugin excludes verify-this."
+    },
+    {
       "pattern": "Older defaults put another Gemini model, then `gemini-4-neon-high`, in the panel seat. So in any rule, a `gemini-4-neon-high` entry, or a `gemini-4-*` entry other than `gemini-4-neon-*`, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`) is an old default. Each one becomes `gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
       "files": "^skills/setup-pstack/SKILL\\.md$",
       "replacement": "Older defaults put another Gemini model in the panel seat. So in any sheet, an Antigravity entry whose model ID matches `gemini-4-*` other than Gemini 4 Neon, in a panel role (`arena runners`, `arena cross-judge pool`, `interrogate reviewers`), is an old default. Each one becomes `antigravity/gemini-4-neon-xhigh`. A Gemini 4 Neon entry at any other level is the user's choice and stays. Tell the user which entries you replaced.",
@@ -105,8 +117,8 @@
     {
       "pattern": "Installing changes nothing until the user invokes a skill. Only `/setup-pstack` loads from the user's words.",
       "files": "^skills/poteto-help/SKILL\\.md$",
-      "replacement": "In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words.",
-      "rationale": "Orca form: upstream's pstack hides every skill but setup-pstack from the model, while orca-pstack routes each new Orca chat into poteto-mode with its session-start hook, lets the model load poteto-mode, and carries six cursor-team-kit skills that the model can load."
+      "replacement": "In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/control-ui`, `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words.",
+      "rationale": "Orca form: upstream's pstack hides every skill but setup-pstack from the model, while orca-pstack routes each new Orca chat into poteto-mode with its session-start hook, lets the model load poteto-mode, and carries seven cursor-team-kit skills that the model can load."
     },
     {
       "pattern": "| A skill didn't load on its own | Only `/setup-pstack` loads from the user's words. The others load",
@@ -145,9 +157,9 @@
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
-      "pattern": "- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n",
-      "replacement": "- `/deslop` ships in this plugin. The team kit's app drivers have no Orca port. The project's verify skill, Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca screenshot`), and `orca emulator` drive apps instead.\n- Loops run on the agent's own timer where it has one, such as Claude Code's `loop` skill, and skill authoring through the agent's own skill-authoring skill.\n",
-      "rationale": "Orca form: the team kit's drivers and Cursor's /loop and create-skill do not exist on Orca, so the lines name this plugin's /deslop, Orca's browser and emulator, and the agent's own timer and skill-authoring skill.",
+      "pattern": "Not in pstack:\n\n- `/deslop`, `control-cli`, and `control-ui` ship in the `cursor-team-kit` plugin.\n- `/loop` and `/create-skill` are Cursor built-ins.\n",
+      "replacement": "### Where to find related tools\n\n- `/deslop` and [`/control-ui`](../control-ui/SKILL.md) ship in this plugin. Use the project's verify skill first. Otherwise `/control-ui` covers web and Electron apps, `orca emulator` drives simulators, and `orca computer` drives native windows. Run CLIs and TUIs through their own commands.\n- Loops run on the agent's own timer where it has one, such as Claude Code's `loop` skill, and skill authoring through the agent's own skill-authoring skill.\n",
+      "rationale": "Orca form: this plugin bundles deslop and control-ui. The agent supplies its own timer and skill authoring.",
       "files": "^skills/poteto-help/SKILL\\.md$"
     },
     {
@@ -241,8 +253,8 @@
     },
     {
       "pattern": "- Shipping UI / IDE / CLI → `control-ui` or `control-cli` from `cursor-team-kit`.",
-      "replacement": "- Shipping UI / IDE / CLI → the matching control skill. That is the project's verify skill when it has one (`/create-verification-skill` makes one). Otherwise web UIs run through Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca click`, `orca screenshot`), simulators through `orca emulator`, native windows through `orca computer`, and CLIs and TUIs through their own commands. The evidence is the artifact, such as a saved screenshot, a recording, or the real output.",
-      "rationale": "Orca form: the team kit's control-ui and control-cli have no Orca port, so UI proof runs through the project's verify skill or Orca's browser, emulator, and computer commands.",
+      "replacement": "- Shipping UI / IDE / CLI → use the project's verify skill when it has one (`/create-verification-skill` makes one). Otherwise use [`control-ui`](../control-ui/SKILL.md) for web and Electron apps, `orca emulator` for simulators, and `orca computer` for native windows. Run CLIs and TUIs through their own commands. The evidence is the artifact, such as a saved screenshot, a recording, or the real output.",
+      "rationale": "Orca form: this plugin carries control-ui but excludes control-cli. Keep project verification first and name the driver for each target.",
       "files": "^skills/poteto-mode/SKILL\\.md$"
     },
     {
@@ -630,7 +642,7 @@
       "files": "^skills/poteto-mode/playbooks/",
       "pattern": "through its control skill (such as `control-ui` or `control-cli` from `cursor-team-kit`) or a named driver",
       "replacement": "through its control skill (see poteto-mode's Non-negotiables) or a named driver",
-      "rationale": "the team kit's control-ui and control-cli have no Orca port, so the step points at the control skill poteto-mode's Non-negotiables name"
+      "rationale": "Orca form: poteto-mode's Non-negotiables name the control skill or command for each target."
     },
     {
       "files": "^skills/poteto-mode/playbooks/",
@@ -953,8 +965,8 @@
       "hint": "Cursor built-in; the harness's skill-authoring skill"
     },
     {
-      "regex": "control-(?:ui|cli)",
-      "hint": "cursor-team-kit driver; the project's verify skill or Orca's browser (orca tab, orca snapshot) or orca emulator"
+      "token": "control-cli",
+      "hint": "cursor-team-kit driver excluded here. Use the project's verify skill or the CLI's own commands"
     },
     {
       "regex": "cursor-team-kit|Thermos plugin",

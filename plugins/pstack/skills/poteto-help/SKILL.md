@@ -39,7 +39,7 @@ When the model sheet is missing and it matters, ask whether the user wants to pi
 2. Run [`/setup-pstack`](../setup-pstack/SKILL.md). It asks for a reasoning budget, maps an Orca agent and model to each role, and writes the model sheet. Role changes apply to the next dispatch. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/poteto-mode`, a goal, and a check that can pass or fail.
 
-In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words. The [README](https://github.com/chhoumann/orca-pstack/blob/main/README.md) and [guide page 1](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/01-setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
+In an Orca chat, orca-pstack's session-start hook tells the agent when to enter `/poteto-mode` on its own, and `/poteto-mode` runs the other skills its playbooks need. Outside Orca the hook stays silent. Besides `/poteto-mode` and `/setup-pstack`, only `/control-ui`, `/deslop`, `/fix-ci`, `/fix-merge-conflicts`, `/get-pr-comments`, `/make-pr-easy-to-review`, and `/what-did-i-get-done` load from the user's words. The [README](https://github.com/chhoumann/orca-pstack/blob/main/README.md) and [guide page 1](https://github.com/cursor/plugins/blob/main/pstack/docs/guide/01-setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
 
 If cost is the worry, say where the tokens go and how to spend fewer. pstack spends extra tokens on subagents and review panels. Rerun `/setup-pstack` and pick a smaller budget or cheaper models. A role set to `auto` or `inherit-parent` runs on the chat's model, which saves tokens when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/poteto-mode` for work that needs rigor.
 
@@ -112,9 +112,9 @@ Close calls:
 - `/figure-it-out` designs one rigorous run. The Autonomous run playbook drives one task to a finish condition.
 - `/correct` starts from recurring agent mistakes and encodes fixes. `/no-prose` audits existing docs, rules, and skills top-down and deletes prose that fails blinded ablation.
 
-Not in pstack:
+### Where to find related tools
 
-- `/deslop` ships in this plugin. The team kit's app drivers have no Orca port. The project's verify skill, Orca's built-in browser (`orca tab create`, `orca snapshot`, `orca screenshot`), and `orca emulator` drive apps instead.
+- `/deslop` and [`/control-ui`](../control-ui/SKILL.md) ship in this plugin. Use the project's verify skill first. Otherwise `/control-ui` covers web and Electron apps, `orca emulator` drives simulators, and `orca computer` drives native windows. Run CLIs and TUIs through their own commands.
 - Loops run on the agent's own timer where it has one, such as Claude Code's `loop` skill, and skill authoring through the agent's own skill-authoring skill.
 - pstack has no `/orchestrate` skill. If the slash menu shows `/orchestrate`, another plugin provides it.
 

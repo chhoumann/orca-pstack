@@ -132,7 +132,7 @@ Run `update` from your home folder after each release or when you add an agent C
 npx -y github:chhoumann/orca-pstack update
 ```
 
-It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.0.1 doctor`.
+It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.1.0 doctor`.
 
 See [releases](https://github.com/chhoumann/orca-pstack/releases) and [CHANGES.md](CHANGES.md) for changes, and [Custom locations](docs/SETUP.md#custom-locations) for custom paths or local checkouts.
 
@@ -148,7 +148,7 @@ Report security issues privately via [SECURITY.md](SECURITY.md), and file regula
 
 ## Contributing and license
 
-The plugin carries 68 skill directories, 24 of them `principle-*` leaves, and 4 agents. Those `principle-*` skills are coding rules `poteto-mode` loads when needed; the bundled agent definitions are worker personas, separate from your CLIs and model-sheet defaults. This port is synced against upstream `aa9d1df`.
+The plugin carries 69 skill directories, 24 of them `principle-*` leaves, and 4 agents. Those `principle-*` skills are coding rules `poteto-mode` loads when needed; the bundled agent definitions are worker personas, separate from your CLIs and model-sheet defaults. This port is synced against upstream `aa9d1df`.
 
 Bug reports, documentation fixes, and Orca improvements are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for required checks and the sync boundary with upstream.
 
