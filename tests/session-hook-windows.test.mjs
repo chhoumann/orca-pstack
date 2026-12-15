@@ -2,7 +2,7 @@
 // on the same markers as session-start.sh, speak and stay silent in the same
 // cases, and show the same sheet lines, so both write the same bytes. The parity check runs everywhere. The runs need PowerShell, so
 // they run on CI's Windows job, or anywhere pwsh is installed.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 
 import { hooksFile as antigravityHooksFile } from "../tools/install/antigravity.mjs";
 import { naming, sheetCases, withSheet, writeSheet } from "./session-hook-sheets.mjs";
+import { PROCESS_TEST_TIMEOUT } from "./time-limit.mjs";
+
+setDefaultTimeout(PROCESS_TEST_TIMEOUT);
 
 const pluginRoot = fileURLToPath(new URL("../plugins/pstack/", import.meta.url));
 const sh = readFileSync(join(pluginRoot, "hooks/session-start.sh"), "utf8");

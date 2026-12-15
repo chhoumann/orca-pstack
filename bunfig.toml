@@ -2,4 +2,3 @@
 # scripts carry their own dependencies and run from their own directory.
 [test]
 root = "tests"
-preload = ["./tests/time-limit.mjs"]

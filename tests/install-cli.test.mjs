@@ -2,12 +2,16 @@
 // argument intact. On Windows, npm installs claude and codex as .cmd shims,
 // which Node starts only through cmd.exe. CI's Windows job runs this file.
 // The installer runs on Node, so the calls go through a Node child.
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { PROCESS_TEST_TIMEOUT } from "./time-limit.mjs";
+
+setDefaultTimeout(PROCESS_TEST_TIMEOUT);
 
 const common = pathToFileURL(fileURLToPath(new URL("../tools/install/common.mjs", import.meta.url))).href;
 const windows = process.platform === "win32";

@@ -106,15 +106,19 @@ export class AppServer {
     this.proc.on("error", failAll);
     this.proc.stdin.on("error", failAll);
     this.proc.on("exit", (code) => failAll(new Error(`codex app-server exited with ${code}`)));
-    let buffer = "";
+    // A marketplace list can span thousands of reads. Search only the new
+    // chunk and join the pieces once, when the line ends.
+    const parts = [];
     // Decoded as a stream, so a character whose bytes two reads split stays whole.
     this.proc.stdout.setEncoding("utf8");
     this.proc.stdout.on("data", (chunk) => {
-      buffer += chunk;
+      let start = 0;
       let newline;
-      while ((newline = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, newline).trim();
-        buffer = buffer.slice(newline + 1);
+      while ((newline = chunk.indexOf("\n", start)) >= 0) {
+        parts.push(chunk.slice(start, newline));
+        const line = parts.join("").trim();
+        parts.length = 0;
+        start = newline + 1;
         let message;
         try {
           message = line ? JSON.parse(line) : {};
@@ -131,6 +135,7 @@ export class AppServer {
         if (message.error) waiter.reject(new Error(`${waiter.method}: ${JSON.stringify(message.error)}`));
         else waiter.resolve(message.result);
       }
+      if (start < chunk.length) parts.push(chunk.slice(start));
     });
   }
 
