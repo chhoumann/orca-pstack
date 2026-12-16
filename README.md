@@ -132,7 +132,7 @@ Run `update` from your home folder after each release or when you add an agent C
 npx -y github:chhoumann/orca-pstack update
 ```
 
-It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.1.0 doctor`.
+It runs like `install` and respects `disable`. To check a pinned release, run `npx -y github:chhoumann/orca-pstack#v1.1.1 doctor`.
 
 See [releases](https://github.com/chhoumann/orca-pstack/releases) and [CHANGES.md](CHANGES.md) for changes, and [Custom locations](docs/SETUP.md#custom-locations) for custom paths or local checkouts.
 

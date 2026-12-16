@@ -1,0 +1,2 @@
+# Keep the release bytes in every clone. A CRLF shebang breaks the session hook.
+* -text
