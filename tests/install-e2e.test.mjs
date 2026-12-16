@@ -871,7 +871,20 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
   test("a Git marketplace refresh cannot restore a disabled plugin", async () => {
     const options = { source: null, homes: [".codex-switch"] };
     expect(installer("install", options).status).toBe(0);
+    // Force a real refresh under Orca's override just before marketplace
+    // removal. With the snapshot in place Codex skips an up-to-date pin.
+    const bin = join(root, "bin/codex");
+    rmSync(bin);
+    writeFileSync(bin, `#!/bin/sh
+set -e
+if [ "$1 $2 $3" = "plugin marketplace remove" ]; then
+  mv "$CODEX_HOME/.tmp/marketplaces/${MARKETPLACE}" "$CODEX_HOME/old-snapshot"
+  "${TOOLS.codex}" ${ENABLE_ARGS.join(" ")} plugin marketplace upgrade
+fi
+exec "${TOOLS.codex}" "$@"
+`, { mode: 0o755 });
     const r = installer("disable", options);
+    expect(existsSync(cacheDir(join(home, ".codex-switch"))), "a refresh during disable restored the plugin cache").toBe(false);
     expect(r.status, "disable must retire the Git registration").toBe(0);
     expect(marketplace(".codex-switch")).toBeUndefined();
     expect((await probe(join(home, ".codex-switch"))).routedMessages).toBe(0);
@@ -1110,6 +1123,29 @@ describe.skipIf(!enabled)("Codex cache and status", () => {
   });
 });
 
+describe.skipIf(!enabled)("Codex hook cleanup", () => {
+  isolate([".codex"]);
+  test("off update removes a leftover hook approval without changing other hook settings", () => {
+    expect(installer("enable").status).toBe(0);
+    // Replay the off state left by 1.1.1.
+    sh("codex", ["plugin", "marketplace", "remove", MARKETPLACE]);
+    sh("codex", ["plugin", "remove", PLUGIN_ID]);
+    expect(installer("disable", { homes: [".other"] }).status).toBe(0);
+    const file = join(home, ".codex/config.toml");
+    const config = () => readFileSync(file, "utf8");
+    const other = '[hooks.state."other:session_start:0:0"]\nenabled = false\n';
+    edit(file, `[hooks.state."${HOOK}"]`, `${other}\n[hooks.state."${HOOK}"]\nenabled = false`);
+    const before = config();
+    expect(before).toContain("trusted_hash");
+    expect(installer("doctor").status).toBe(0);
+    expect(config()).toBe(before);
+    expect(installer("update").status).toBe(0);
+    expect(config(), "off update left the session-start hook approved").not.toContain("trusted_");
+    expect(config()).toContain(`[hooks.state."${HOOK}"]\nenabled = false`);
+    expect(config()).toContain(other);
+  });
+});
+
 describe.skipIf(!enabled)("Codex with Orca's launch argument left in place", () => {
   isolate([".codex"]);
   test("disable survives update and removes discovery, enable restores the trusted hook", async () => {
@@ -1117,6 +1153,7 @@ describe.skipIf(!enabled)("Codex with Orca's launch argument left in place", () 
     for (const command of ["disable", "update", "disable", "status"]) {
       const r = installer(command);
       expect(r.status, command + " should keep Codex off").toBe(0);
+      expect(readFileSync(join(home, ".codex/config.toml"), "utf8"), command + " left the hook approval behind").not.toContain(HOOK);
       expect(sh("codex", [...ENABLE_ARGS, "plugin", "list"])).not.toContain("installed, enabled");
     }
     expect(await probe(join(home, ".codex"))).toEqual({ hookEvents: [], routedMessages: 0 });
