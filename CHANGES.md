@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.1 - Restore session instructions after Git line ending conversion
+
+On Linux with `core.autocrlf=true`, new Codex chats could miss pstack's routing instructions even when `doctor` reported a trusted session hook. Git had converted the hook's first line to CRLF, so Linux could not start it. Git now preserves the release's line endings on checkout.
+
+Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat.
+
 ## 1.1.0 - Verify a UI with control-ui
 
 Use `control-ui` to reproduce a UI bug or capture before and after screenshots. If you or your project specify a tool, `control-ui` uses it. Otherwise it drives web pages in Orca's built-in browser and targets each action and screenshot by tab ID. It also covers Playwright and isolated Electron sessions.

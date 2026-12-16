@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -28,9 +29,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { AppServer, ENABLE_ARGS } from "../tools/install/codex.mjs";
+import { AppServer, cacheDir, ENABLE_ARGS } from "../tools/install/codex.mjs";
 import { HOME_REPO, MARKETPLACE, PLUGIN_ID, resolveCli } from "../tools/install/common.mjs";
 import { hookDigest } from "../tools/plugin.mjs";
 
@@ -47,6 +48,7 @@ const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "orca-pstack-e2e" };
 // Git config into the CLIs. Every ORCA_ variable goes too.
 const ISOLATED = [
   "HOME",
+  "USERPROFILE",
   "PATH",
   "CODEX_HOME",
   "CLAUDE_CONFIG_DIR",
@@ -139,6 +141,7 @@ async function probe(codexHome, { orca = true, override = true } = {}) {
   } finally {
     for (const name of Object.keys(ORCA_CHAT)) delete process.env[name];
   }
+  const closed = once(server.proc, "close");
   try {
     const { thread } = await server.request("thread/start", { cwd: root, approvalPolicy: "never", sandbox: "read-only" });
     await server.request("turn/start", { threadId: thread.id, input: [{ type: "text", text: "ping" }] });
@@ -155,7 +158,9 @@ async function probe(codexHome, { orca = true, override = true } = {}) {
       routedMessages: developer.filter((text) => text.includes(ROUTING)).length,
     };
   } finally {
-    server.close();
+    // Windows keeps the test directory locked until the turn's server exits.
+    server.proc.stdin.end();
+    await closed;
   }
 }
 
@@ -190,13 +195,19 @@ function isolate(homes) {
       saved.set(name, process.env[name]);
       delete process.env[name];
     }
-    const bin = join(root, "bin");
-    mkdirSync(bin, { recursive: true });
     mkdirSync(home);
-    for (const [name, path] of Object.entries(TOOLS)) symlinkSync(path, join(bin, name));
+    if (process.platform === "win32") {
+      // The Windows runner needs its system tools, including powershell.exe.
+      process.env.PATH = saved.get("PATH");
+      process.env.USERPROFILE = home;
+    } else {
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      for (const [name, path] of Object.entries(TOOLS)) symlinkSync(path, join(bin, name));
+      process.env.PATH = [bin, "/usr/bin", "/bin"].join(delimiter);
+    }
     Object.assign(process.env, {
       HOME: home,
-      PATH: [bin, "/usr/bin", "/bin"].join(delimiter),
       GIT_CONFIG_GLOBAL: "/dev/null",
       ORCA_CLI_COMMAND: join(root, "no-orca"),
     });
@@ -629,6 +640,29 @@ describe.skipIf(!enabled)("the installer, older than the install it finds", () =
     expect(checks.find((c) => c.name === "marketplace pin")).toMatchObject({ ok: false, warn: true, detail: `v${newer}, newer than this installer's v${version}` });
     expect(checks.find((c) => c.name === "installed")).toMatchObject({ ok: false, warn: true, detail: `${newer}, newer than this installer's ${version}` });
   }, 300_000);
+});
+
+describe.skipIf(!enabled)("Codex marketplace checkout", () => {
+  isolate([".codex"]);
+
+  test("the session hook runs from a Git checkout with core.autocrlf=true", async () => {
+    // Both the installer and Codex clone the committed release independently.
+    const origin = join(root, "origin.git");
+    sh("git", ["clone", "-q", "--bare", "--no-tags", repoRoot, origin]);
+    sh("git", ["-C", origin, "tag", `v${version}`]);
+    process.env.GIT_CONFIG_GLOBAL = join(root, "gitconfig");
+    writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[core]\n\tautocrlf = true\n[url "${pathToFileURL(origin)}"]\n\tinsteadOf = https://github.com/${HOME_REPO}.git\n`);
+
+    const { status, report } = installer("install", { source: null });
+    expect(status, JSON.stringify(failing(codexChecks(report)))).toBe(0);
+    const dir = join(home, ".codex");
+    const hook = process.platform === "win32" ? "session-start.ps1" : "session-start.sh";
+    const crlf = readFileSync(join(cacheDir(dir), version, "hooks", hook), "utf8").includes("\r\n");
+    const result = await probe(dir);
+    console.log(hook, crlf ? "CRLF" : "LF", result);
+    expect(result.routedMessages, "the session hook must deliver routing text with core.autocrlf=true").toBe(1);
+    expect(crlf, "the installed hook should keep the release's LF line endings").toBe(false);
+  });
 });
 
 // Git marketplaces, served from repositories in the throwaway root: the global
