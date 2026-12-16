@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.2 - Clear the Codex hook approval when turning pstack off
+
+A Codex marketplace refresh during `disable` could put the plugin back in the cache. `disable` now removes the trusted Git marketplace first and clears the session-start hook approval that Codex leaves behind.
+
+If pstack is already off, run `npx -y github:chhoumann/orca-pstack update` from your home folder to clear the old approval and any remaining plugin cache. Pstack stays off.
+
 ## 1.1.1 - Restore session instructions after Git line ending conversion
 
 On Linux with `core.autocrlf=true`, new Codex chats could miss pstack's routing instructions even when `doctor` reported a trusted session hook. Git had converted the hook's first line to CRLF, so Linux could not start it. Git now preserves the release's line endings on checkout.

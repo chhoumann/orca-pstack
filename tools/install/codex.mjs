@@ -541,26 +541,45 @@ export async function doctorCodex(home, { source, trusted, version, skills, code
   }, ENABLE_ARGS);
 }
 
-// A Git refresh can restore the plugin under Orca's override. Remove the
-// trusted registration by source. Listing a missing snapshot needs a network.
-export async function offCodex(home, { trusted, write, hint, skills }, steps) {
+// Codex keeps approval after plugin removal. Leave the user's other hook
+// settings alone, even when cleaning up an earlier disable on update.
+async function removeTrust(server, hook, steps) {
+  const user = await userLayer(server);
+  const { trusted_hash, trusted_content_hash, ...settings } = user.config.hooks?.state?.[hook] ?? {};
+  if (!trusted_hash && !trusted_content_hash) return;
+  await server.request("config/value/write", {
+    keyPath: `hooks.state.${JSON.stringify(hook)}`,
+    mergeStrategy: "replace",
+    value: Object.keys(settings).length ? settings : null,
+    expectedVersion: user.version,
+  });
+  steps.push(`removed trust for ${hook}`);
+}
+
+export async function offCodex(home, { trusted, write, hint, skills, codexHook }, steps) {
   if (!existsSync(home.dir)) return [];
   const registered = (config) => config.plugins?.[PLUGIN_ID] || existsSync(cacheDir(home.dir));
   const git = (config) => config.marketplaces?.[MARKETPLACE]?.source_type === "git";
   if (write) {
     const { config } = await withServer(home, (server) => server.request("config/read", {}));
     const plugin = (...args) => runCli(home.bin, ["plugin", ...args], { CODEX_HOME: home.dir });
+    // Retire the Git source first so a refresh under Orca's override cannot
+    // restore the cache. Listing a missing snapshot would need a network.
+    const verified = trustedOnly(marketplaceSources(config), trusted);
+    if (git(config) && verified) {
+      plugin("marketplace", "remove", MARKETPLACE);
+      steps.push(`removed the ${MARKETPLACE} marketplace`);
+    }
     if (registered(config)) {
       plugin("remove", PLUGIN_ID);
       steps.push(`removed ${PLUGIN_ID}`);
     }
-    if (git(config)) {
-      if (!trustedOnly(marketplaceSources(config), trusted)) throw new Error(`unverified marketplace in ${home.dir}, check its source before removing it`);
-      plugin("marketplace", "remove", MARKETPLACE);
-      steps.push(`removed the ${MARKETPLACE} marketplace`);
-    }
+    if (git(config) && !verified) throw new Error(`unverified marketplace in ${home.dir}, check its source before removing it`);
   }
-  const { config, active, named } = await withServer(home, (server) => standalone(server, skills));
+  const { config, active, named } = await withServer(home, async (server) => {
+    if (write) await removeTrust(server, `${PLUGIN_ID}:${codexHook.path}:session_start:0:0`, steps);
+    return standalone(server, skills);
+  });
   const absent = !active && !registered(config) && !git(config);
   return [
     check("Codex off", absent, absent ? "no plugin skills or hooks" : `${home.dir} can still load ${PLUGIN_ID}`, hint),
