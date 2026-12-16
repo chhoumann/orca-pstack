@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
@@ -140,6 +141,7 @@ async function probe(codexHome, { orca = true, override = true } = {}) {
   } finally {
     for (const name of Object.keys(ORCA_CHAT)) delete process.env[name];
   }
+  const closed = once(server.proc, "close");
   try {
     const { thread } = await server.request("thread/start", { cwd: root, approvalPolicy: "never", sandbox: "read-only" });
     await server.request("turn/start", { threadId: thread.id, input: [{ type: "text", text: "ping" }] });
@@ -156,7 +158,9 @@ async function probe(codexHome, { orca = true, override = true } = {}) {
       routedMessages: developer.filter((text) => text.includes(ROUTING)).length,
     };
   } finally {
-    server.close();
+    // Windows keeps the test directory locked until the turn's server exits.
+    server.proc.stdin.end();
+    await closed;
   }
 }
 
