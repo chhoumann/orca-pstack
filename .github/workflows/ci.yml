@@ -52,6 +52,19 @@ jobs:
           PSTACK_REQUIRE_WINDOWS_HOOK: "1"
       - name: Test the installer's CLI launch
         run: bun test tests/install-cli.test.mjs
+      - name: Test the Codex session hook with core.autocrlf=true
+        env:
+          ORCA_PSTACK_E2E: "1"
+          VERSION: "0.177.1"
+          SHA256: ac6037c1ffd4c3e9e6bd5681453db41816f94aabf59ebfe84c65ed1186530c90
+        run: |
+          $archive = "$env:RUNNER_TEMP\codex.tar.gz"
+          Invoke-WebRequest "https://github.com/openai/codex/releases/download/rust-v$env:VERSION/codex-package-x86_64-pc-windows-msvc.tar.gz" -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne $env:SHA256) { throw "Codex checksum mismatch" }
+          mkdir "$env:RUNNER_TEMP\codex"
+          tar -xzf $archive -C "$env:RUNNER_TEMP\codex"
+          $env:PATH = "$env:RUNNER_TEMP\codex\bin;$env:PATH"
+          bun test tests/install-e2e.test.mjs --test-name-pattern "Codex marketplace checkout"
 
   # Users run the installer on Node, through npx, from the floor that
   # package.json's engines names. Every other job runs it on bun. Stand-ins
