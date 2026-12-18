@@ -40,7 +40,7 @@ After a sync, write the `CHANGES.md` entry from the printed report, then run the
 
 ## Before you open a PR
 
-Install the root dependencies with [Bun](https://bun.sh) (CI runs 1.4.4), then run the generator and the tests:
+Install the root dependencies with [Bun](https://bun.sh) (CI runs 1.5.0), then run the generator and the tests:
 
 ```shell
 bun install --frozen-lockfile

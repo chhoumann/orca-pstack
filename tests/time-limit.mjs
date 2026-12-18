@@ -1,4 +1,4 @@
-// Bun 1.4.4 resets setDefaultTimeout between files, so each suite that
+// Bun 1.5.0 resets setDefaultTimeout between files, so each suite that
 // waits on slow process starts sets it itself. A preload only covers the
 // first file. In 35 CI runs on 2026-12-11 the first CLI launch on Windows
 // took up to 13.1 s. Two minutes allows nine such starts before treating a
