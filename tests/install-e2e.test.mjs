@@ -1,7 +1,7 @@
 // The installer against the real Codex CLI, in a throwaway HOME per suite,
 // with this checkout as the marketplace source unless a test names another.
 // It needs `codex`, `node`, and `git`, and its watch-pr case needs the network
-// for watch-pr's own dependencies. It takes a few minutes, so it runs when
+// for watch-pr's own dependencies. It takes over a minute, so it runs when
 // ORCA_PSTACK_E2E=1:
 //
 //   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
@@ -74,8 +74,8 @@ const ISOLATED = [
 
 const enabled = process.env.ORCA_PSTACK_E2E === "1";
 // Each test's time limit, so a hung one fails naming itself. With Codex
-// 0.177.1 the slowest test here took 53 s and the file 277 s, so ten minutes,
-// eleven times the slowest, is reached only by a hang.
+// 0.177.1 the slowest test here took 18 s and the file 82 s, so ten minutes is
+// reached only by a hang.
 setDefaultTimeout(600_000);
 // Resolved before any suite narrows PATH. bun runs this file, so it is bun.
 const TOOLS = enabled ? { codex: resolveCli("codex"), node: resolveCli("node"), git: resolveCli("git"), bun: process.execPath } : {};
