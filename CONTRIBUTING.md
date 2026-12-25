@@ -68,7 +68,7 @@ bunx prettier@3.6.2 --check watch-pr/settle.ts watch-pr/settle.test.ts watch-pr/
 
 Upstream's scripts are not Prettier output, so the format check covers the port's own TypeScript only.
 
-If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test, which CI runs too, against the Codex release its `install-e2e` job pins. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about four and a half minutes:
+If you touched the installer (`tools/install.mjs` or `tools/install/`), also run its end-to-end test, which CI runs too, against the Codex release its `install-e2e` job pins. It needs the `codex` CLI and, for its watch-pr case, the network, runs in a throwaway `HOME` and `CODEX_HOME`, and takes about a minute and a half:
 
 ```shell
 ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs

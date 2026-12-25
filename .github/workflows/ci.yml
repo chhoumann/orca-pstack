@@ -32,7 +32,7 @@ jobs:
       - name: Check generated files and plugin invariants
         run: bun tools/generate.mjs --check
       - name: Tool and invariant fixture tests
-        run: bun test tests/
+        run: bun test --parallel tests/
 
   windows-hooks:
     name: Windows session hooks
@@ -97,7 +97,7 @@ jobs:
 
   # The installer against the real Codex CLI, tests/install-e2e.test.mjs: hook
   # trust, the marketplace pin, and Orca's own Codex homes, which no other job
-  # reaches. A job of its own, so its few minutes run beside the others. Codex
+  # reaches. A job of its own, so it runs beside the others. Codex
   # runs signed out and needs no secret: each probe turn fails at the model
   # call, after the session-start hook has run.
   install-e2e:
@@ -129,13 +129,21 @@ jobs:
           mkdir "$RUNNER_TEMP/codex"
           tar -xzf "$archive" -C "$RUNNER_TEMP/codex"
           echo "$RUNNER_TEMP/codex/bin" >> "$GITHUB_PATH"
+      # Each suite has a home of its own. The Git marketplaces suite takes half
+      # the time, so it runs beside every test its name does not match.
       - name: Test the installer against Codex
         env:
+          SUITE: on Git marketplaces
           ORCA_PSTACK_E2E: "1"
           GIT_CONFIG_GLOBAL: /dev/null
         run: |
           codex --version
-          bun test tests/install-e2e.test.mjs
+          bun test tests/install-e2e.test.mjs --test-name-pattern "$SUITE" > "$RUNNER_TEMP/suite.txt" 2>&1 &
+          failed=0
+          bun test tests/install-e2e.test.mjs --test-name-pattern "^(?!.*$SUITE)" || failed=1
+          wait "$!" || failed=1
+          cat "$RUNNER_TEMP/suite.txt"
+          exit "$failed"
 
   forks:
     name: Fork registry
@@ -239,9 +247,21 @@ jobs:
   # passes on a glob that matches nothing, so failglob fails the step
   # instead. The runner has no TLC and no Lean, so the statechart tests that
   # need them skip, as lean-live does without LEAN_SYSROOT.
-  skill-scripts:
-    name: Skill script tests
+  #
+  # node --test runs one file's tests in turn, and cli.test.ts holds most of
+  # the time, in starts of the CLI that keep a runner's cores busy. So one part
+  # takes the tests a name matches, and the other every test it does not match.
+  skill-script-parts:
+    name: Skill script tests (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: committed charts
+            filter: --test-name-pattern
+          - part: all others
+            filter: --test-skip-pattern
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -255,9 +275,24 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Test skill scripts
+        env:
+          FILTER: ${{ matrix.filter }}
         run: |
           shopt -s failglob
-          node --disable-warning=ExperimentalWarning --test plugins/pstack/skills/*/scripts/test/*.test.ts
+          node --disable-warning=ExperimentalWarning --test "$FILTER=writes the committed chart and report" plugins/pstack/skills/*/scripts/test/*.test.ts
+
+  # The check main's ruleset requires, for both parts above. A skipped job
+  # would satisfy the ruleset, so this one always runs.
+  skill-scripts:
+    name: Skill script tests
+    needs: skill-script-parts
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both parts to pass
+        env:
+          RESULT: ${{ needs.skill-script-parts.result }}
+        run: test "$RESULT" = success
 
   shellcheck:
     name: Shell scripts

@@ -2,7 +2,7 @@
 // Nothing here touches the user's own ~/.claude, ~/.codex, ~/.gemini,
 // ~/.config/opencode, or Orca.
 // tests/install-e2e.test.mjs drives the real Codex CLI.
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,9 @@ import { AppServer, loadsCheck, pinCheck } from "../tools/install/codex.mjs";
 import { codexSource, HOME_REPO, marketplaceCheck, npxOrigin, parseSource, treeDiff } from "../tools/install/common.mjs";
 import { orcaCodexHomes, orcaDataDir, sessionChecks, settingsLines } from "../tools/install/orca.mjs";
 import { doctorSheet } from "../tools/install/sheet.mjs";
+import { PROCESS_TEST_TIMEOUT } from "./time-limit.mjs";
+
+setDefaultTimeout(PROCESS_TEST_TIMEOUT);
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const pluginRoot = join(root, "plugins/pstack");

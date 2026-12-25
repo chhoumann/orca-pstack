@@ -1,7 +1,7 @@
 // The installer against the real Codex CLI, in a throwaway HOME per suite,
 // with this checkout as the marketplace source unless a test names another.
 // It needs `codex`, `node`, and `git`, and its watch-pr case needs the network
-// for watch-pr's own dependencies. It takes a few minutes, so it runs when
+// for watch-pr's own dependencies. It takes over a minute, so it runs when
 // ORCA_PSTACK_E2E=1:
 //
 //   ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
@@ -42,6 +42,15 @@ const HOOK = `${PLUGIN_ID}:hooks/codex-hooks.json:session_start:0:0`;
 // The live config must be off before publishing a staged plugin.
 const TURNED_OFF = "turned it off in config.toml, so only Orca's Codex arguments turn it on";
 const LOADED_PLAIN = "off in config.toml: no, plain Codex and T3 Code would load it too (enabled = true)";
+// The built-in provider's endpoint, which refuses a signed-out turn with a 401.
+// The built-in provider retries that refusal for 14 s, and Codex lets only a
+// custom provider set its retries.
+const REFUSED_ONCE = [
+  "-c",
+  'model_provider="refused-once"',
+  "-c",
+  'model_providers.refused-once={name="refused-once",base_url="https://api.openai.com/v1",wire_api="responses",request_max_retries=0,stream_max_retries=0}',
+];
 // The marker an Orca chat carries, which the session-start hook routes on.
 const ORCA_CHAT = { ORCA_AGENT_SESSION_ID: "orca-pstack-e2e" };
 // A run inside Orca or T3 Code must not leak its session's markers, homes, or
@@ -65,8 +74,8 @@ const ISOLATED = [
 
 const enabled = process.env.ORCA_PSTACK_E2E === "1";
 // Each test's time limit, so a hung one fails naming itself. With Codex
-// 0.177.1 the slowest test here took 53 s and the file 277 s, so ten minutes,
-// eleven times the slowest, is reached only by a hang.
+// 0.177.1 the slowest test here took 18 s and the file 82 s, so ten minutes is
+// reached only by a hang.
 setDefaultTimeout(600_000);
 // Resolved before any suite narrows PATH. bun runs this file, so it is bun.
 const TOOLS = enabled ? { codex: resolveCli("codex"), node: resolveCli("node"), git: resolveCli("git"), bun: process.execPath } : {};
@@ -132,12 +141,13 @@ async function until(done) {
 // before the model call. The app server inherits this process's environment,
 // so Orca's marker is set only while it starts. `orca` false starts it as a
 // plain terminal would, and `override` false leaves the plugin as config.toml
-// has it, as T3 Code and plain `codex` do.
-async function probe(codexHome, { orca = true, override = true } = {}) {
+// has it, as T3 Code and plain `codex` do. `linger` keeps the server up through
+// the built-in provider's retries, for a test of what Codex does in the background.
+async function probe(codexHome, { orca = true, override = true, linger = false } = {}) {
   if (orca) Object.assign(process.env, ORCA_CHAT);
   let server;
   try {
-    server = await AppServer.start({ dir: codexHome, bin: "codex" }, override ? ENABLE_ARGS : []);
+    server = await AppServer.start({ dir: codexHome, bin: "codex" }, [...(override ? ENABLE_ARGS : []), ...(linger ? [] : REFUSED_ONCE)]);
   } finally {
     for (const name of Object.keys(ORCA_CHAT)) delete process.env[name];
   }
@@ -805,9 +815,10 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     git("commit", "-qam", "9.9.9");
 
     for (const dir of PINNED) codex(dir, "plugin", "marketplace", "upgrade");
-    for (const dir of [".codex", ".codex-old"]) {
-      // Each app-server start also runs Codex's background marketplace upgrade.
-      const after = await probe(join(home, dir));
+    // Each app-server start also runs Codex's background marketplace upgrade,
+    // which says nothing when it leaves a pinned home alone.
+    const lingering = [".codex", ".codex-old"].map(async (dir) => [dir, await probe(join(home, dir), { linger: true })]);
+    for (const [dir, after] of await Promise.all(lingering)) {
       expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
       expect(after.routedMessages).toBe(1);
       expect(cached(dir)).toEqual([version]);
