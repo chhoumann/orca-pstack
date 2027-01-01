@@ -66,6 +66,8 @@ By default, the installer manages `$CODEX_HOME` (or `~/.codex`) plus Orca's own 
 
 Passing `--codex-home` turns off automatic discovery: the installer touches only the homes you list and leaves `~/.codex` and Orca's data folder alone. If Orca keeps its data in a non-standard folder, run the installer from an Orca terminal or pass `--codex-home` explicitly.
 
+When `HOME` (`USERPROFILE` on Windows) is not your account's own home folder, as in a test run with a throwaway `HOME`, every command leaves folders outside it alone, even ones that `ORCA_USER_DATA_PATH`, `CODEX_HOME`, or `XDG_CONFIG_HOME` leads to. The output lists each one with the flag that includes it.
+
 An admin-managed Codex config above Orca's `-c` override (such as `/etc/codex/managed_config.toml`) can force `plugins."orca-pstack@orca-pstack"` off under Orca or on in plain Codex. Rerunning the installer cannot override that layer. `doctor` flags it under `loads with Orca's override` or `standalone`, and the change must be made in the managed config.
 
 ### Local checkouts, offline disable, and marketplace trust

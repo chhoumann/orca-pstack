@@ -1116,6 +1116,100 @@ describe("Orca's own Codex homes", () => {
   });
 });
 
+// An Orca chat exports ORCA_USER_DATA_PATH, and its Codex chats CODEX_HOME, so
+// a run that changes only HOME still holds the way to the account's real
+// folders. Here `real` stands for those folders, and each codex started is
+// recorded by the home it was started on.
+describe("a HOME that is not the account's own", () => {
+  const codex = (dir) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "config.toml"), "");
+    return dir;
+  };
+  const real = (...path) => join(home, "real", ...path);
+  const own = (...path) => join(home, "throwaway", ...path);
+  const env = (extra) => {
+    const bin = fakeBin(join(home, "bin"), "opencode");
+    writeFileSync(join(bin, "codex"), `#!/bin/sh\necho "$CODEX_HOME" >> '${join(home, "started")}'\nexit 1\n`, { mode: 0o755 });
+    mkdirSync(own(), { recursive: true });
+    return { HOME: own(), PATH: bin, ORCA_CLI_COMMAND: "/nonexistent/orca", ...extra };
+  };
+  const started = () => (existsSync(join(home, "started")) ? [...new Set(readFileSync(join(home, "started"), "utf8").split("\n").filter(Boolean))] : []);
+  const install = (command, extra, ...args) =>
+    spawnSync(process.execPath, [cli, command, "--source", root, ...args], { cwd: home, env: env(extra), encoding: "utf8" });
+  const NOTE = "This run's home folder is not your account's, so what lies outside it was left alone. To include a folder, name it: ";
+
+  const COMMANDS = ["install", "update", "enable", "doctor", "status", "disable"];
+
+  test.each(COMMANDS)("%s leaves Orca's Codex homes outside it alone, and says how to include them", (command) => {
+    const orcaHome = codex(real("orca/codex-runtime-home/home"));
+    const account = codex(real("orca/codex-accounts/a1/home"));
+    codex(own(".codex"));
+    for (const extra of [{ ORCA_USER_DATA_PATH: real("orca") }, ...(process.platform === "linux" ? [{ XDG_CONFIG_HOME: real() }] : [])]) {
+      const r = install(command, extra);
+      expect(started().filter((dir) => dir.startsWith(real())), `${command} ran codex on a real home`).toEqual([]);
+      expect(r.stdout).toContain(`${NOTE}--codex-home ${orcaHome}, --codex-home ${account}`);
+      expect(r.stdout.split("\n").filter((line) => line.startsWith(NOTE))).toHaveLength(1);
+    }
+  });
+
+  test.each(COMMANDS)("%s leaves an inherited CODEX_HOME outside it alone", (command) => {
+    const inherited = codex(real("orca/codex-runtime-home/home"));
+    const r = install(command, { CODEX_HOME: inherited });
+    expect(started(), `${command} ran codex on a real home`).toEqual([]);
+    expect(r.stdout).toContain(`${NOTE}--codex-home ${inherited}`);
+  });
+
+  test("update leaves the OpenCode folder XDG_CONFIG_HOME names outside it alone, unless --opencode-config names it", () => {
+    const dir = real("opencode");
+    const entry = join(dir, "plugins/orca-pstack.js");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(entry, `export { default } from ${JSON.stringify(pathToFileURL(join(dir, "orca-pstack/hooks/opencode.mjs")).href)};\n`);
+    const r = install("update", { XDG_CONFIG_HOME: real() });
+    expect(existsSync(entry), "update removed a file from the real OpenCode folder").toBe(true);
+    expect(r.stdout).toContain(`${NOTE}--opencode-config ${dir}`);
+
+    expect(install("update", { XDG_CONFIG_HOME: real() }, "--opencode-config", dir).stdout).not.toContain(NOTE);
+    expect(existsSync(entry)).toBe(false);
+  });
+
+  test("still uses the Codex homes inside it, through a link too, and any --codex-home", () => {
+    const orcaHome = codex(own("orca/codex-runtime-home/home"));
+    codex(own(".codex"));
+    symlinkSync(own(), join(home, "link"));
+    const linked = join(home, "link/orca");
+    expect(install("doctor", { ORCA_USER_DATA_PATH: linked }).stdout).not.toContain(NOTE);
+    expect(started()).toEqual([own(".codex"), join(linked, "codex-runtime-home/home")]);
+
+    const named = codex(real("orca/codex-runtime-home/home"));
+    rmSync(join(home, "started"));
+    expect(install("doctor", { ORCA_USER_DATA_PATH: real("orca") }, "--codex-home", named, "--codex-home", orcaHome).stdout).not.toContain(NOTE);
+    expect(started()).toEqual([named, orcaHome]);
+  });
+
+  // No test may run on the account's own home, so this names a fake one as it.
+  // null is a user without an account entry, as a container can run.
+  test("the account's own HOME, spelled through a link or not, and one that cannot be compared, still reach Orca's homes outside it", () => {
+    const orcaHome = codex(real("orca/codex-runtime-home/home"));
+    codex(own(".codex"));
+    symlinkSync(own(), join(home, "link"));
+    const script =
+      `import { run } from ${JSON.stringify(pathToFileURL(cli).href)};\n` +
+      "const [home, account] = JSON.parse(process.env.HOMES);\n" +
+      `const { report } = await run(["doctor", "--source", ${JSON.stringify(root)}], process.env, home, account);\n` +
+      "console.log(JSON.stringify(report.homes.filter((row) => row.harness === 'codex').map((row) => row.dir)));\n";
+    writeFileSync(join(home, "run.mjs"), script);
+    for (const [at, account] of [[own(), own()], [own(), join(home, "link")], [join(home, "link"), own()], [own(), null]]) {
+      const r = spawnSync(process.execPath, [join(home, "run.mjs")], {
+        cwd: home,
+        env: env({ HOMES: JSON.stringify([at, account]), ORCA_USER_DATA_PATH: real("orca") }),
+        encoding: "utf8",
+      });
+      expect(JSON.parse(r.stdout), `HOME ${at}, account ${account}`).toEqual([join(at, ".codex"), orcaHome]);
+    }
+  });
+});
+
 describe("the CLI", () => {
   // No claude, codex, or agy on PATH, so each target is skipped with a
   // warning, and nothing outside the temp home is read or written.

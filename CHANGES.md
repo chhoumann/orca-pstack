@@ -1,5 +1,9 @@
 # Changes
 
+## 1.1.4 - Keep a run with a throwaway HOME out of your real folders
+
+Running the installer from an Orca chat with a throwaway `HOME` could still change the plugin in Orca's real Codex homes, because Orca's environment led it there. When `HOME` is not your account's own home folder, every command, including `doctor` and `status`, now leaves folders outside it alone. The output lists each one with the flag that includes it, such as `--codex-home`. Runs with your normal `HOME` work as before.
+
 ## 1.1.3 - Accept Claude model IDs ending in [1m]
 
 Orca lists some Claude models with a `[1m]` suffix, such as `claude-fable-5-1[1m]`. A model sheet that used one failed `doctor`, `update` and `fanout start --role`, and new chats did not see that line. The sheet now accepts one `[1m]` at the end of a model ID and passes it to Orca unchanged. This ports [PohTeyToe's t3-pstack fix](https://github.com/chhoumann/t3-pstack/pull/134).
