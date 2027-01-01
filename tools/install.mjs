@@ -32,6 +32,8 @@
 //     --catalog <file>                    a detect-models.mjs catalog to check the sheet's entries against
 //     --allow-downgrade                   replace an install newer than this installer, which install otherwise keeps
 //     --json
+// A run whose home folder is not the account's own, such as a test's throwaway
+// HOME, leaves each of these folders outside it alone unless its flag names it.
 // Node 18.11 or later, the floor package.json's engines states, no dependencies.
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -42,7 +44,7 @@ import { parseArgs } from "node:util";
 import { doctorAntigravity, installAntigravity, offAntigravity, retireAntigravity } from "./install/antigravity.mjs";
 import { doctorClaude, installClaude, offClaude, t3PstackInClaude } from "./install/claude.mjs";
 import { cacheDir, doctorCodex, installCodex, offCodex, t3PstackInCodex } from "./install/codex.mjs";
-import { check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson, walk } from "./install/common.mjs";
+import { accountHome, check, expandHome, hasCli, HOME_REPO, installHint, npxOrigin, ownFolders, parseSource, readJson, walk } from "./install/common.mjs";
 import { doctorOpenCode, installOpenCode, offOpenCode, retireOpenCode } from "./install/opencode.mjs";
 import { orcaCheck, orcaCodexHomes, sessionChecks, settingsLines } from "./install/orca.mjs";
 import { doctorSheet, sheetPath } from "./install/sheet.mjs";
@@ -50,10 +52,10 @@ import { control, summary } from "./install/control.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
 
 const HARNESSES = {
-  claude: { name: "Claude Code", install: installClaude, doctor: doctorClaude, off: offClaude },
-  codex: { name: "Codex", install: installCodex, doctor: doctorCodex, off: offCodex },
-  antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity, off: offAntigravity, retire: retireAntigravity },
-  opencode: { name: "OpenCode", install: installOpenCode, doctor: doctorOpenCode, off: offOpenCode, retire: retireOpenCode },
+  claude: { name: "Claude Code", flag: "claude-dir", install: installClaude, doctor: doctorClaude, off: offClaude },
+  codex: { name: "Codex", flag: "codex-home", install: installCodex, doctor: doctorCodex, off: offCodex },
+  antigravity: { name: "Antigravity", flag: "gemini-home", install: installAntigravity, doctor: doctorAntigravity, off: offAntigravity, retire: retireAntigravity },
+  opencode: { name: "OpenCode", flag: "opencode-config", install: installOpenCode, doctor: doctorOpenCode, off: offOpenCode, retire: retireOpenCode },
 };
 
 const USAGE =
@@ -86,7 +88,7 @@ function pluginFacts(root) {
   };
 }
 
-export async function run(argv, env, home) {
+export async function run(argv, env, home, account = accountHome()) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -139,15 +141,18 @@ export async function run(argv, env, home) {
   // A --codex-home names every home to use, so a run aimed at a throwaway
   // home leaves Orca's alone.
   const codexHomes = values["codex-home"].length ? values["codex-home"] : [env.CODEX_HOME?.trim() || join(home, ".codex"), ...orcaCodexHomes(env, home)];
-  const targets = [
+  const candidates = [
     { harness: "claude", dir: claudeDir, bin: "claude" },
     ...[...new Set(codexHomes.map((h) => dir(h)))].map((d) => ({ harness: "codex", dir: d, bin: "codex" })),
     { harness: "antigravity", dir: dir(values["gemini-home"], join(home, ".gemini")), bin: "agy" },
     // Orca runs OpenCode 2 as `opencode2`, and this target only copies files, so either name will do.
     { harness: "opencode", dir: dir(values["opencode-config"], join(env.XDG_CONFIG_HOME?.trim() || join(home, ".config"), "opencode")), bin: ["opencode", "opencode2"] },
   ];
+  const own = ownFolders(home, account);
+  const targets = candidates.filter(({ harness, dir }) => values[HARNESSES[harness].flag]?.length || own(dir));
+  const leftAlone = candidates.filter((target) => !targets.includes(target)).map(({ harness, dir }) => ({ harness, dir }));
 
-  const report = { command, on, version: facts.version, source: source.arg, homes: [] };
+  const report = { command, on, version: facts.version, source: source.arg, leftAlone, homes: [] };
   let t3InCodex = false;
   for (const target of targets) {
     const harness = HARNESSES[target.harness];
@@ -196,9 +201,13 @@ const URL_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)(?:([^\s/?#@"'`]*)@)?([^\s?#"'`]*)(?
 export const redact = (text) =>
   text.replace(URL_TEXT, (_, scheme, user, rest) => scheme + (user && /^ssh:/i.test(scheme) && !user.includes(":") ? `${user}@` : "") + rest);
 
-export function render({ command, on, summary, version, source, homes, sheet, orca, failed, warnings }, home) {
+export function render({ command, on, summary, version, source, leftAlone, homes, sheet, orca, failed, warnings }, home) {
   const brief = command === "status";
   const lines = brief ? [summary] : [`orca-pstack ${version} from ${source}`, summary];
+  if (leftAlone.length) {
+    const flags = leftAlone.map(({ harness, dir }) => `--${HARNESSES[harness].flag} ${dir}`).join(", ");
+    lines.push(`This run's home folder is not your account's, so what lies outside it was left alone. To include a folder, name it: ${flags}`);
+  }
   const section = (title, steps, checks) => {
     if (brief) checks = checks.filter((c) => !c.ok && !c.warn);
     if (!checks.length && !steps.length) return;

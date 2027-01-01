@@ -3,8 +3,8 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { tmpdir, userInfo } from "node:os";
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const PLUGIN_ID = "orca-pstack@orca-pstack";
 export { MARKETPLACE } from "../plugin.mjs";
@@ -13,6 +13,40 @@ export const HOME_REPO = "chhoumann/orca-pstack";
 // `~`, `~/` and `~\` expand as a shell expands them, the way t3-pstack did
 // for T3 (provider-core pathExpansion.ts). `~user` does not.
 export const expandHome = (path, home) => (path === "~" ? home : /^~[/\\]/.test(path) ? join(home, path.slice(2)) : path);
+
+// The home folder of the account itself, whatever HOME or USERPROFILE says.
+// userInfo() throws for a user with no account entry, as a container can run.
+export function accountHome() {
+  try {
+    return userInfo().homedir;
+  } catch {
+    return undefined;
+  }
+}
+
+// A path with its links resolved, also where its last folders do not exist
+// yet. `native` gives Windows and macOS paths the case the disk has.
+function realPath(path) {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
+}
+
+// Whether a run on `home` may use a folder that no flag named. On the
+// account's own home, every one. On any other, such as a test's throwaway
+// HOME, only those inside it, because ORCA_USER_DATA_PATH, CODEX_HOME, and
+// XDG_CONFIG_HOME still lead an Orca chat's run to the account's real folders.
+export function ownFolders(home, account) {
+  const root = realPath(resolve(home));
+  if (!account || realPath(account) === root) return () => true;
+  return (path) => {
+    const rel = relative(root, realPath(path));
+    return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  };
+}
 
 // A JSON file's text without the UTF-8 byte-order mark that PowerShell writes
 // and JSON.parse rejects.

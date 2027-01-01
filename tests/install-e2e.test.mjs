@@ -541,7 +541,7 @@ describe.skipIf(!enabled)("the installer, with Orca's own Codex home", () => {
   test("an update trusts the hook again in the home Orca's Codex chats run on, and doctor fails it until then", async () => {
     const source = pluginCopy(join(root, "source"));
     expect(installer("install", { source }).status).toBe(0);
-    const data = join(root, "orca-data");
+    const data = join(home, "orca-data");
     const orcaHome = join(data, "codex-runtime-home", "home");
     mkdirSync(orcaHome, { recursive: true });
     symlinkSync(join(home, ".codex", "plugins"), join(orcaHome, "plugins"));
