@@ -33,7 +33,8 @@ export const LEVEL_IN_MODEL_ID = new Set(["antigravity"]);
 
 // Throws on a malformed entry; returns null for an inherit alias. Spaces and
 // tabs separate an entry's parts, and each part of a model ID starts with a
-// letter or a digit, so no entry reaches worker-start as a flag.
+// letter or a digit, so no entry reaches worker-start as a flag. The ID may end
+// in one `[1m]`, as in claude-fable-5-1[1m], which Orca lists for Claude Code.
 export function parseEntry(text) {
   const shown = text.replace(/^[ \t]+|[ \t]+$/g, "");
   const [target, ...pairs] = shown.split(/[ \t]+/);
@@ -41,7 +42,7 @@ export function parseEntry(text) {
     if (pairs.length) throw new Error(`"${shown}": ${target} takes no options`);
     return null;
   }
-  const match = target.match(/^([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._@:-]*(?:\/[A-Za-z0-9][A-Za-z0-9._@:-]*)*)$/);
+  const match = target.match(/^([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._@:-]*(?:\/[A-Za-z0-9][A-Za-z0-9._@:-]*)*(?:\[1m\])?)$/);
   if (!match) throw new Error(`"${shown}" does not start with <agentId>/<modelId>`);
   let effort = null;
   for (const pair of pairs) {
@@ -91,8 +92,9 @@ export function workerArgs(entry, self) {
 // last `/` part, so a Claude model that Antigravity serves still counts as
 // Claude, and a provider prefix such as `openrouter/` decides nothing. Fable is
 // its own family, `claude-fable`, as Lauren's pstack has it since 0.15.42.
+// A trailing `[1m]` is a context size, so `route[1m]` and `route` are one family.
 export function family(model) {
-  const id = model.split("/").pop();
+  const id = model.split("/").pop().replace(/\[1m\]$/, "");
   return /^claude-fable(?:-|$)/.test(id) ? "claude-fable" : id.split("-")[0];
 }
 

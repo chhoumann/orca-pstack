@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { detect, parseInstalled, parseOrcaModels } from "../plugins/pstack/skills/setup-pstack/scripts/detect-models.mjs";
 import * as orcaSheet from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
-import { checkSheet, family, parseEntry, parseSheet, readSheet, roleEntries, sheetPath, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
+import { checkSheet, family, parseEntry, parseSheet, readSheet, roleEntries, sheetPath, withEffort, workerArgs } from "../plugins/pstack/skills/setup-pstack/scripts/orca-sheet.mjs";
 import { sheetCases } from "./session-hook-sheets.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -50,6 +50,16 @@ describe("parseEntry", () => {
     expect(() => parseEntry("pi/anthropic/-x")).toThrow("does not start with <agentId>/<modelId>");
   });
 
+  // Orca lists some Claude models with a 1M context suffix, such as claude-fable-5-1[1m].
+  test("a model ID may end in one [1m], which worker-start gets whole, and brackets anywhere else fail", () => {
+    const entry = parseEntry("claude/claude-opus-5-6[1m] effort=xhigh");
+    expect(entry).toEqual({ agent: "claude", model: "claude-opus-5-6[1m]", effort: "xhigh" });
+    expect(workerArgs(withEffort(entry, "low").entry)).toEqual(["--agent", "claude", "--model", "claude-opus-5-6[1m]", "--effort", "low"]);
+    for (const target of ["claude/[1m]", "claude/opus[1m", "claude/opus[1m]/other", "claude/opus[1m][1m]", "claude/opus[2m]"]) {
+      expect(() => parseEntry(target)).toThrow("does not start with <agentId>/<modelId>");
+    }
+  });
+
   test("worker-start flags carry --effort only when the entry has one, and inherit runs on --self", () => {
     expect(workerArgs(parseEntry("claude/claude-fable-5-2 effort=high"))).toEqual(["--agent", "claude", "--model", "claude-fable-5-2", "--effort", "high"]);
     expect(workerArgs(parseEntry("antigravity/gemini-4-neon-xhigh"))).toEqual(["--agent", "antigravity", "--model", "gemini-4-neon-xhigh"]);
@@ -63,6 +73,8 @@ describe("parseEntry", () => {
     expect(family("gemini-4-neon-xhigh")).toBe("gemini");
     expect(family("claude-sonnet-5-5-high")).toBe("claude");
     expect(family("openrouter/gpt-6.2-sol")).toBe("gpt");
+    expect(family("route[1m]")).toBe("route");
+    expect(family("openrouter/anthropic/claude-fable[1m]")).toBe("claude-fable");
   });
 });
 
@@ -305,6 +317,19 @@ describe("checkSheet on Orca's catalog", () => {
     expect(checkSheet(parseSheet("arena runners: claude/opus effort=high, claude/sonnet effort=high\n"), opts(ORCA))).toContain(
       "arena runners: a panel needs at least two model families among its targets (inherit-parent does not count), got claude",
     );
+  });
+
+  // The reply Orca 1.4.327 gave for Claude's Fable row, cut to the fields read.
+  test("a [1m] model is looked up by its whole ID, and counts as its own family on a panel", () => {
+    const { models: listed } = parseOrcaModels(JSON.stringify({ ok: true, result: { models: [{ id: "claude-fable-5-1[1m]", resolvedModel: "claude-fable-5-1", efforts: [{ value: "high" }] }] } }));
+    const catalog = { agents: [{ id: "claude", models: listed }, ...ORCA.agents.slice(1)] };
+    const sheet = (effort) => parseSheet(`arena runners: claude/claude-fable-5-1[1m] effort=${effort}, antigravity/gemini-4-neon-xhigh\n`);
+    const found = (effort) => {
+      const { problems, warnings } = orcaSheet.checkSheetFull(sheet(effort), opts(catalog));
+      return [...problems, ...warnings].filter((p) => p.startsWith("arena runners:"));
+    };
+    expect(found("high")).toEqual([]);
+    expect(found("low")[0]).toBe("arena runners: claude/claude-fable-5-1[1m]: effort=low is not one of high for this model");
   });
 
   test("an Antigravity level in the model ID is checked against the base model's levels", () => {
