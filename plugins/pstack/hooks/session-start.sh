@@ -87,7 +87,7 @@ sheet_lines() {
   printf '%s\n' "$normalized" | sheet=$sheet LC_ALL=C awk '
     BEGIN {
       id = "[A-Za-z0-9][A-Za-z0-9._@:-]*"
-      entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/" id "(/" id ")*([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
+      entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/" id "(/" id ")*(\\[1m\\])?([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
       role = "^(feature, refactoring|bug-fix|perf-issue|hillclimb|judgment and prose|arena runners|arena cross-judge pool|swarm workers|interrogate reviewers): " entry "([ \t]*,[ \t]*" entry ")*$"
       # Antigravity takes the level in the model ID, never as effort=.
       agy_effort = "(: |,)[ \t]*antigravity/[^,]*[ \t]effort="

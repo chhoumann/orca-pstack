@@ -97,6 +97,15 @@ describe("start", () => {
     expect(starts()[0]).toContain("gpt-6.2-sol");
   });
 
+  // `[1m]` is a glob to sh and zsh. The working directory holds a file it would match.
+  test("a role's [1m] model reaches worker-start whole", () => {
+    writeFileSync(join(dir, "claude-opus-5-61"), "");
+    const r = run(["start", "--role", "bug-fix", "--spec", spec("a.md")], { sheet: "bug-fix: claude/claude-opus-5-6[1m] effort=high\n" });
+    expect(r.stderr).toBe("");
+    const c = starts()[0];
+    expect(c.slice(c.indexOf("--agent"), c.indexOf("--json"))).toEqual(["--agent", "claude", "--model", "claude-opus-5-6[1m]", "--effort", "high"]);
+  });
+
   test("a stale --entry from session start cannot override the role after a sheet edit", () => {
     const args = ["start", "--role", "bug-fix", "--spec", spec("a.md")];
     const before = run(args, { sheet: "bug-fix: claude/claude-opus-5-5 effort=high\n" });

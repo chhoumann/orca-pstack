@@ -1,5 +1,11 @@
 # Changes
 
+## 1.1.3 - Accept Claude model IDs ending in [1m]
+
+Orca lists some Claude models with a `[1m]` suffix, such as `claude-fable-5-1[1m]`. A model sheet that used one failed `doctor`, `update` and `fanout start --role`, and new chats did not see that line. The sheet now accepts one `[1m]` at the end of a model ID and passes it to Orca unchanged. This ports [PohTeyToe's t3-pstack fix](https://github.com/chhoumann/t3-pstack/pull/134).
+
+Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat.
+
 ## 1.1.2 - Clear the Codex hook approval when turning pstack off
 
 A Codex marketplace refresh during `disable` could put the plugin back in the cache. `disable` now removes the trusted Git marketplace first and clears the session-start hook approval that Codex leaves behind.

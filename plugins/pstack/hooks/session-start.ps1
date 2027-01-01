@@ -55,7 +55,7 @@ if ($Runtime -eq 'opencode') {
 # The sheet's role lines follow the context, with its defaults and budget, as
 # session-start.sh writes them, by the same patterns.
 $id = '[A-Za-z0-9][A-Za-z0-9._@:-]*'
-$entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/$id(/$id)*([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
+$entry = "(inherit-parent|auto|[a-z0-9][a-z0-9-]*/$id(/$id)*(\[1m\])?([ \t]+effort=(minimal|low|medium|high|xhigh))?)"
 $role = "^(feature, refactoring|bug-fix|perf-issue|hillclimb|judgment and prose|arena runners|arena cross-judge pool|swarm workers|interrogate reviewers): $entry([ \t]*,[ \t]*$entry)*`$"
 $agyEffort = '(: |,)[ \t]*antigravity/[^,]*[ \t]effort='
 $shown = @($lines | Where-Object {

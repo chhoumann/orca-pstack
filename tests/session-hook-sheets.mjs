@@ -82,12 +82,22 @@ export const sheetCases = [
     shown: ["bug-fix: auto", "hillclimb: inherit-parent", "perf-issue: pi/anthropic/claude-sonnet-5-5", "swarm workers: claude/claude-opus-5-5\teffort=high", "arena runners: claude/claude-opus-5-5  effort=high ,antigravity/gemini-4-neon-xhigh"],
   },
   {
+    name: "model IDs that end in [1m]",
+    sheet: "bug-fix: claude/claude-opus-5-6[1m]\narena runners: claude/claude-fable-5-1[1m] effort=high, pi/anthropic/claude-opus-5-6[1m] effort=high\n",
+    off: false,
+    shown: ["bug-fix: claude/claude-opus-5-6[1m]", "arena runners: claude/claude-fable-5-1[1m] effort=high, pi/anthropic/claude-opus-5-6[1m] effort=high"],
+  },
+  {
     name: "role lines the parser refuses",
     sheet: [
       `${LINE} `,
       "bug-fix:codex/gpt-6.2-sol",
       "Bug-fix: codex/gpt-6.2-sol",
       "bug-fix: claude/--worktree",
+      "bug-fix: claude/[1m]",
+      "bug-fix: claude/opus[1m",
+      "bug-fix: claude/opus[1m]/other",
+      "bug-fix: claude/opus[1m][1m]",
       "bug-fix: codex/gpt-6.2-sol effort=max",
       "bug-fix: codex/gpt-6.2-sol effort=high effort=low",
       "bug-fix: antigravity/gemini-4-neon effort=high",
