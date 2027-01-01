@@ -74,6 +74,8 @@ If you touched the installer (`tools/install.mjs` or `tools/install/`), also run
 ORCA_PSTACK_E2E=1 GIT_CONFIG_GLOBAL=/dev/null bun test tests/install-e2e.test.mjs
 ```
 
+The tests clear the environment themselves. When you run the installer by hand with a throwaway `HOME` and `CODEX_HOME`, also unset `ORCA_USER_DATA_PATH`, which Orca sets in its chats and terminals, and `XDG_CONFIG_HOME`, because the installer follows either one to Orca's real Codex home and changes the plugin there.
+
 If you touched the OpenCode target or `hooks/opencode.mjs`, also run OpenCode's end-to-end test. It needs the `opencode` CLI and the network, runs real OpenCode sessions in a throwaway `HOME` against a stand-in provider it serves, and takes about a minute and a half:
 
 ```shell
