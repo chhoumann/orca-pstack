@@ -1,5 +1,16 @@
 # Changes
 
+## 1.1.5 - Keep reviews and judges on the models in your sheet
+
+`poteto-mode`'s second opinion, `no-prose`'s judge and `show-me-your-work`'s trail review ask for a model from another vendor, but did not say to take it from your model sheet. A chat could pick an agent you had left out. They now use the same pick as arena's judge.
+
+- With a sheet, the reviewer comes from it. If the list arena's judge uses has only the chat's own vendor, the judge or review is skipped and the reply says so. A skipped trail review reads `reviewed by none` and why. A required review still stays `BLOCKED: independent review` when the sheet has no reviewer from another model family.
+- With no sheet, any other vendor Orca offers can still review.
+
+A chat can still miss the sheet and pick an agent you left out, most often with `session hook: off`, because then it doesn't see the sheet when it starts.
+
+Run `npx -y github:chhoumann/orca-pstack update` from your home folder and start a new chat.
+
 ## 1.1.4 - Keep a run with a throwaway HOME out of your real folders
 
 Running the installer from an Orca chat with a throwaway `HOME` could still change the plugin in Orca's real Codex homes, because Orca's environment led it there. When `HOME` is not your account's own home folder, every command, including `doctor` and `status`, now leaves folders outside it alone. The output lists each one with the flag that includes it, such as `--codex-home`. Runs with your normal `HOME` work as before.

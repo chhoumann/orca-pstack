@@ -103,7 +103,7 @@ The nine current roles come from `plugins/pstack/models.json`:
 - **Default tier** (`claude/claude-opus-5-5 effort=xhigh`): `feature, refactoring` (one role label), `bug-fix`, `perf-issue`, `hillclimb`, `judgment and prose`.
 - **Fast tier** (`claude/claude-opus-5-5 effort=high`): `swarm workers`.
 - **Panels** (`claude/claude-fable-5-2 effort=high`, `claude/claude-opus-5-5 effort=high`, `antigravity/gemini-4-neon-xhigh`): `arena runners`, `interrogate reviewers`. Panels need at least two concrete model families (`inherit-parent` and `auto` do not count; `claude-fable-*` counts as its own family).
-- **Cross-judge pool** (`claude/claude-opus-5-5 effort=high`, `antigravity/gemini-4-neon-xhigh`): `arena cross-judge pool`. Needs at least two concrete model families. Arena picks one judge from a vendor other than the coordinating chat's in list order, never simultaneous judges. Fable and other Claude models share one vendor for this check, and `inherit-parent` and `auto` never judge.
+- **Cross-judge pool** (`claude/claude-opus-5-5 effort=high`, `antigravity/gemini-4-neon-xhigh`): `arena cross-judge pool`. Needs at least two concrete model families. Arena picks one judge from a vendor other than the coordinating chat's in list order, never simultaneous judges. When you have a sheet, second opinions, `show-me-your-work`'s trail review, and `no-prose`'s judge use the same pick. When the list holds only the coordinating chat's vendor, the judge or review is skipped and the reply says so. Fable and other Claude models share one vendor for this check, and `inherit-parent` and `auto` never judge.
 
 ### Dispatch, ledger, and cleanup
 
